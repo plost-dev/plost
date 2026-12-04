@@ -1,8 +1,8 @@
-import { dateInTimezone, isCalendarDate, isDateRange, safeTimezone } from "./date-time"
+import { isCalendarDate, isDateRange } from "./date-time"
 
 export type Range = { from: string, to: string, timezone?: string }
 
-export const PERIODS = ["realtime", "today", "yesterday", "24h", "7d", "28d", "91d", "month", "last_month", "year", "12mo", "all", "custom"] as const
+const PERIODS = ["realtime", "today", "yesterday", "24h", "7d", "28d", "91d", "month", "last_month", "year", "12mo", "all", "custom"] as const
 export type Period = typeof PERIODS[number]
 
 function pad(n: number) {
@@ -82,31 +82,7 @@ export function periodLabel(period: Period, range: Range) {
   return PERIOD_LABEL[period]
 }
 
-export function compareRange(range: Range): Range {
-  return { ...previousRange(range), timezone: range.timezone }
-}
-
-function previousRange(range: Range): Range {
-  if (range.from === "realtime") return { from: "realtime-prev", to: "realtime-prev" }
-  if (range.from === "last24h") return { from: "last24h-prev", to: "last24h-prev" }
-  const from = parseDate(range.from)
-  const to = parseDate(range.to)
-  const days = Math.round((to.getTime() - from.getTime()) / 86400000) + 1
-  const prevTo = new Date(from)
-  prevTo.setDate(prevTo.getDate() - 1)
-  const prevFrom = new Date(prevTo)
-  prevFrom.setDate(prevFrom.getDate() - (days - 1))
-  return { from: isoDate(prevFrom), to: isoDate(prevTo) }
-}
-
-export function rangeFromSearch(s: { period?: string, from?: string, to?: string, days?: number }, timezone?: string): Range {
-  const period = searchPeriod(s)
-  const zone = safeTimezone(timezone)
-  const now = parseDate(dateInTimezone(zone))
-  return { ...rangeFromPeriod(period, s.from, s.to, now), timezone: zone }
-}
-
-export function searchPeriod(s: { period?: string, from?: string, to?: string, days?: number }): Period {
+function searchPeriod(s: { period?: string, from?: string, to?: string, days?: number }): Period {
   return PERIODS.includes(s.period as Period) ? s.period as Period : inferPeriod(s)
 }
 
@@ -253,28 +229,6 @@ export function compactDashSearch<T extends Record<string, unknown>>(input: T): 
     if (result[key] === "" || result[key] === 0 || result[key] == null) delete result[key]
   }
   return result as T
-}
-
-export function dashInput(domain: string, s: DashSearch) {
-  return {
-    domain,
-    period: s.period,
-    days: s.days,
-    from: s.from,
-    to: s.to,
-    interval: s.interval,
-    propKey: s.prop || undefined,
-    funnelId: s.funnel || undefined,
-    source: s.source || undefined,
-    page: s.page || undefined,
-    hostname: s.hostname || undefined,
-    country: s.country || undefined,
-    browser: s.browser || undefined,
-    os: s.os || undefined,
-    device: s.device || undefined,
-    utm: s.utm || undefined,
-    goalId: s.goal || undefined,
-  }
 }
 
 export function delta(now: number, prev?: number | null) {

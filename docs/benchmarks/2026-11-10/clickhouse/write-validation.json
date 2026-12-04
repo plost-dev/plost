@@ -1,0 +1,254 @@
+[
+  {
+    "initial_rows": 100000,
+    "profile": "sqlite",
+    "metric": "bulk_append_64",
+    "expected_rows_after": 124576,
+    "passed": true
+  },
+  {
+    "initial_rows": 100000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_append_64",
+    "expected_rows_after": 124576,
+    "passed": true
+  },
+  {
+    "initial_rows": 100000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_64",
+    "expected_rows_after": 124576,
+    "passed": true
+  },
+  {
+    "initial_rows": 100000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_shuffled_64",
+    "expected_rows_after": 124576,
+    "passed": true
+  },
+  {
+    "initial_rows": 100000,
+    "profile": "sqlite",
+    "metric": "bulk_append_256",
+    "expected_rows_after": 124576,
+    "passed": true
+  },
+  {
+    "initial_rows": 100000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_append_256",
+    "expected_rows_after": 124576,
+    "passed": true
+  },
+  {
+    "initial_rows": 100000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_256",
+    "expected_rows_after": 124576,
+    "passed": true
+  },
+  {
+    "initial_rows": 100000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_shuffled_256",
+    "expected_rows_after": 124576,
+    "passed": true
+  },
+  {
+    "initial_rows": 100000,
+    "profile": "sqlite",
+    "metric": "bulk_append_16384",
+    "expected_rows_after": 198304,
+    "passed": true
+  },
+  {
+    "initial_rows": 100000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_append_16384",
+    "expected_rows_after": 198304,
+    "passed": true
+  },
+  {
+    "initial_rows": 100000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_16384",
+    "expected_rows_after": 198304,
+    "passed": true
+  },
+  {
+    "initial_rows": 100000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_shuffled_16384",
+    "expected_rows_after": 198304,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "profile": "sqlite",
+    "metric": "bulk_append_64",
+    "expected_rows_after": 1024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_append_64",
+    "expected_rows_after": 1024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_64",
+    "expected_rows_after": 1024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_shuffled_64",
+    "expected_rows_after": 1024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "profile": "sqlite",
+    "metric": "bulk_append_256",
+    "expected_rows_after": 1024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_append_256",
+    "expected_rows_after": 1024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_256",
+    "expected_rows_after": 1024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_shuffled_256",
+    "expected_rows_after": 1024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "profile": "sqlite",
+    "metric": "bulk_append_16384",
+    "expected_rows_after": 1098304,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_append_16384",
+    "expected_rows_after": 1098304,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_16384",
+    "expected_rows_after": 1098304,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_shuffled_16384",
+    "expected_rows_after": 1098304,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "profile": "sqlite",
+    "metric": "bulk_append_64",
+    "expected_rows_after": 3024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_append_64",
+    "expected_rows_after": 3024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_64",
+    "expected_rows_after": 3024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_shuffled_64",
+    "expected_rows_after": 3024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "profile": "sqlite",
+    "metric": "bulk_append_256",
+    "expected_rows_after": 3024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_append_256",
+    "expected_rows_after": 3024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_256",
+    "expected_rows_after": 3024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_shuffled_256",
+    "expected_rows_after": 3024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "profile": "sqlite",
+    "metric": "bulk_append_16384",
+    "expected_rows_after": 3098304,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_append_16384",
+    "expected_rows_after": 3098304,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_16384",
+    "expected_rows_after": 3098304,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "profile": "clickhouse_6",
+    "metric": "bulk_shuffled_16384",
+    "expected_rows_after": 3098304,
+    "passed": true
+  }
+]

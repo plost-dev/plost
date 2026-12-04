@@ -1,0 +1,35 @@
+{
+  "completed": "2026-11-11",
+  "existing_instance_accessed": false,
+  "application_backend_changed": false,
+  "cloud_scope": "source inspection only; no live configuration or database access",
+  "reused_engine": "ClickHouse verified earlier run completed 2026-11-11",
+  "input_and_report_hash_validation": "3 input groups + 15 full report groups match across 4 engines",
+  "selected_personal_pass": "100k repeated once after setup-check overlap; first 1m and 3m",
+  "source_current_sha256": {
+    "main.go": "144b6fe3e6ef4cbbbcbb63be78455c3b9286affb542e8081572402108f50535f",
+    "sqlite_study.go": "0785b5cdef17b875536b2f990e920826c21baca536f50aab759003352281f4a7",
+    "duckdb_study.go": "72ad0662417069af14b38e88f9f5934ee6ebf5ccc983cfdcec47ec6eba62b3cb",
+    "duckdb_lookup_probe.go": "308937ded8617888cb79cfab42b1d420931a87d0538490436bb786ef50ddfe46",
+    "postgres_study.go": "dd511cd8afb9ee8c094a48118f4ed2a995b0132c31fed1abe25a07b895ada0bb"
+  },
+  "post_measurement_source_changes": "Optional retained-input flag and reproduction launchers; timed query/write workloads unchanged",
+  "measured_binaries_sha256": {
+    "plost-duckdb-bench": "88a6981ea3737224ba3a63bd307127f3d59922b029dcf33c9a6a24279181a07a",
+    "plost-pg-study": "217d794194d9ba1751b76ab11e4001a1a336c9422faa0124c33eaf5c3783c436",
+    "plost-duckdb-bench-native-probe": "ea3688d0a7b979b1bff1fb998dbba544193c4c76daa26472c238e7e0b463185f"
+  },
+  "module_checks": [
+    "go test -race ./...",
+    "go test -race -tags duckdb_bench ./...",
+    "go vet ./...",
+    "go vet -tags duckdb_bench ./...",
+    "CGO_ENABLED=0 go build",
+    "go build -tags duckdb_bench",
+    "CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build"
+  ],
+  "private_pg_launcher_smoke": "start/exact data_directory/shutdown passed",
+  "servers": "all study PostgreSQL servers stopped; earlier ClickHouse server already stopped",
+  "cleanup": "All task-private servers stopped; generated inputs, database copies, server data/logs and smoke roots removed",
+  "portable_source_checks": "go mod tidy; default/tagged race and vet; Linux amd64 CGO=0 build; native DuckDB build all passed"
+}

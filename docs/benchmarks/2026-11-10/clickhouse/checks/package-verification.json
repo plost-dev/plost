@@ -1,0 +1,11 @@
+{
+  "portable_source": [
+    "go mod tidy",
+    "go test -race ./... passed",
+    "go vet ./... passed",
+    "CGO_ENABLED=0 go build passed"
+  ],
+  "delivery_scan": "PNG integrity, measured-source SHA256, forbidden instance/config/log/credential filenames checked",
+  "production_data": "not accessed or modified",
+  "temporary_servers": "stopped and synthetic study files removed"
+}

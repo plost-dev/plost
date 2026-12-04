@@ -1,5 +1,5 @@
 // plost-import-umami moves history from an Umami PostgreSQL database into a stopped Plost instance.
-// It is a separate program so the PostgreSQL driver never becomes part of the Plost server.
+// Preview and apply share the storage configuration of the target Plost installation.
 package main
 
 import (
@@ -22,7 +22,28 @@ import (
 	"github.com/plost-dev/plost/internal/plost"
 )
 
-const usage = `用法：
+const usage = `plost-import-umami copies history from an Umami PostgreSQL database into a stopped Plost instance.
+
+  plost-import-umami list
+  plost-import-umami import   -data DIR -site UMAMI_ID=domain [-site ...] [options]
+  plost-import-umami rollback -data DIR -site domain [-apply]
+
+The Umami URL is read only from UMAMI_DATABASE_URL
+(for example postgres://user@host/db?sslmode=require). It is not a flag, so it stays out of the
+process list and shell history. Umami is read in a read-only transaction and is never modified.
+
+import is a dry run until you add -apply. Stop Plost before -apply.
+  -create-sites     create a missing Plost site (private by default)
+  -timezone ZONE    time zone for a new site, such as Asia/Shanghai (default Etc/UTC); existing sites keep theirs
+  -since TIME       import events at or after this time: 2026-01-01 or 2026-01-01T00:00:00Z (UTC)
+  -until TIME       import events before this time; set it to the moment the tracker switched to Plost
+  -strict           fail when Plost cannot represent an event, instead of skipping it
+  -allow-overlap    allow the window to overlap data Plost has already collected (counts can double)
+  -report FILE      write the JSON reconciliation report (-apply writes it under DIR/backups/ by default)
+
+Progress lines are printed in Chinese. The same commands:
+
+用法：
   plost-import-umami list
   plost-import-umami import   -data 数据目录 -site Umami站点ID=域名 [-site ...] [选项]
   plost-import-umami rollback -data 数据目录 -site 域名 [-apply]
@@ -32,6 +53,7 @@ Umami 数据库连接地址只从环境变量 UMAMI_DATABASE_URL 读取（例如
 
 import 默认只做预演：完整读取并核对，但不写入任何东西。确认后加 -apply 才真正写入，此时必须先停止 Plost。
 选项：
+  -env-file 文件    读取目标 Plost 的数据库设置（PLOST_DATABASE_DRIVER、PLOST_DATABASE_URL）
   -create-sites     目标域名在 Plost 里不存在时自动创建（默认私有）
   -timezone 时区    新建站点的报表时区，例如 Asia/Shanghai（默认 Etc/UTC）；已有站点沿用它自己的时区
   -since 时间       只导入此时间（含）之后的事件，格式 2026-01-01 或 2026-01-01T00:00:00Z（UTC）
@@ -47,7 +69,7 @@ func (s siteFlags) String() string { return "" }
 func (s siteFlags) Set(v string) error {
 	id, target, ok := strings.Cut(v, "=")
 	if !ok || strings.TrimSpace(id) == "" || strings.TrimSpace(target) == "" {
-		return errors.New("格式应为 Umami站点ID=域名")
+		return errors.New("expected UMAMI_ID=domain（格式应为 Umami站点ID=域名）")
 	}
 	s[strings.TrimSpace(id)] = strings.TrimSpace(target)
 	return nil
@@ -76,7 +98,7 @@ func main() {
 		os.Exit(2)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "错误："+err.Error())
+		fmt.Fprintln(os.Stderr, "error: "+err.Error())
 		os.Exit(1)
 	}
 }
@@ -138,9 +160,18 @@ func parseTime(name, value string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("-%s 的格式应为 2026-01-01 或 2026-01-01T00:00:00Z", name)
 }
 
+func targetImporter(dir, envFile string, apply bool) (*plost.Importer, error) {
+	cfg := plost.Config{DataDir: dir, EnvFile: envFile}
+	if err := plost.DatabaseEnv(&cfg); err != nil {
+		return nil, err
+	}
+	return plost.OpenConfiguredImporter(cfg, apply)
+}
+
 func importCmd(ctx context.Context, args []string) error {
 	fs, sites := newFlags("import"), siteFlags{}
 	data := fs.String("data", "", "")
+	envFile := fs.String("env-file", os.Getenv("PLOST_ENV_FILE"), "")
 	fs.Var(sites, "site", "")
 	create, strict, overlap, apply := fs.Bool("create-sites", false, ""), fs.Bool("strict", false, ""), fs.Bool("allow-overlap", false, ""), fs.Bool("apply", false, "")
 	timezone, since, until, report := fs.String("timezone", "", ""), fs.String("since", "", ""), fs.String("until", "", ""), fs.String("report", "", "")
@@ -158,7 +189,7 @@ func importCmd(ctx context.Context, args []string) error {
 	if window.Until, err = parseTime("until", *until); err != nil {
 		return err
 	}
-	imp, err := plost.OpenImporter(*data, *apply)
+	imp, err := targetImporter(*data, *envFile, *apply)
 	if err != nil {
 		return err
 	}
@@ -312,13 +343,14 @@ func rollbackCmd(ctx context.Context, args []string) error {
 	fs := newFlags("rollback")
 	data, apply := fs.String("data", "", ""), fs.Bool("apply", false, "")
 	domain := fs.String("site", "", "")
+	envFile := fs.String("env-file", os.Getenv("PLOST_ENV_FILE"), "")
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w\n\n%s", err, usage)
 	}
 	if *data == "" || *domain == "" {
 		return fmt.Errorf("需要 -data 和 -site 域名\n\n%s", usage)
 	}
-	imp, err := plost.OpenImporter(*data, *apply)
+	imp, err := targetImporter(*data, *envFile, *apply)
 	if err != nil {
 		return err
 	}

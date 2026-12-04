@@ -8,15 +8,20 @@ function actionVariant(className: string) {
   return /btn-ghost/.test(className) ? "ghost" : "secondary"
 }
 
+export function ButtonSpinner({ className = "" }: { className?: string }) {
+  return <svg className={`button-spinner ${className}`.trimEnd()} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" opacity=".25"/>
+    <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/>
+  </svg>
+}
+
 export function ActionButton({icon,className="",type="button",children,loading=false,disabled,...props}:ButtonHTMLAttributes<HTMLButtonElement> & {icon?:string;loading?:boolean}) {
   const variant = actionVariant(className)
   // Text actions stay text-only; an explicit icon is the content of icon-only controls.
   const glyph=children == null ? icon : undefined
-  return <button {...props} type={type} disabled={disabled || loading} aria-busy={loading || undefined} data-variant={variant} className={`squircle ui-action ${className}`}>
-    {loading ? <svg className="button-spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" opacity=".25"/>
-      <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/>
-    </svg> : glyph ? <UIIcon name={glyph}/> : null}{children}
+  const iconOnly = children == null && !!(glyph || loading)
+  return <button {...props} type={type} disabled={disabled || loading} aria-busy={loading || undefined} data-variant={variant} className={`squircle ui-action${iconOnly ? " ui-icon-button" : ""} ${className}`}>
+    {loading ? <ButtonSpinner/> : glyph ? <UIIcon name={glyph}/> : null}{children}
   </button>
 }
 

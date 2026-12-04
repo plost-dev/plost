@@ -3,8 +3,10 @@ package plost
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"runtime"
 	"sync"
+	"time"
 )
 
 // Report queries run on a separate pool of read-only connections. With WAL they see every committed event, a long
@@ -32,16 +34,34 @@ func openReader(path string) (*sql.DB, error) {
 // parallel runs the tasks at once and returns the first error; a failure cancels the context the others run under.
 // The reader pool's size bounds how many queries really run together.
 func parallel(ctx context.Context, tasks ...func(context.Context) error) error {
+	observe, _ := ctx.Value(reportObserverKey{}).(func(ReportTaskObservation))
+	var caller, engine string
+	if observe != nil {
+		pc, _, line, _ := runtime.Caller(1)
+		if function := runtime.FuncForPC(pc); function != nil {
+			caller = fmt.Sprintf("%s:%d", function.Name(), line)
+		}
+		engine, _ = ctx.Value(reportEngineKey{}).(string)
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var wg sync.WaitGroup
 	var once sync.Once
 	var first error
-	for _, task := range tasks {
+	for index, task := range tasks {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := task(ctx); err != nil {
+			var started time.Time
+			if observe != nil {
+				started = time.Now()
+				observe(ReportTaskObservation{Engine: engine, Caller: caller, Task: index, Started: true})
+			}
+			err := task(ctx)
+			if observe != nil {
+				observe(ReportTaskObservation{Engine: engine, Caller: caller, Task: index, Elapsed: time.Since(started), Failed: err != nil})
+			}
+			if err != nil {
 				once.Do(func() { first = err; cancel() })
 			}
 		}()

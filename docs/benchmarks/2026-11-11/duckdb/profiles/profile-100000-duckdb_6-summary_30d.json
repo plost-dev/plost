@@ -1,0 +1,374 @@
+{
+    "io": {
+        "total_bytes_read": 0,
+        "total_bytes_written": 0
+    },
+    "operator": [
+        {
+            "extra_info": {},
+            "intermediate_rows": 0,
+            "intermediate_size_bytes": 0,
+            "timing": 0.00000275,
+            "type": "RESULT_COLLECTOR",
+            "children": [
+                {
+                    "extra_info": {},
+                    "intermediate_rows": 0,
+                    "intermediate_size_bytes": 0,
+                    "timing": 0.0,
+                    "type": "EXECUTE",
+                    "children": [
+                        {
+                            "extra_info": {
+                                "CTE Name": "ev",
+                                "Table Index": "0",
+                                "Execution Mode": "STREAMING_FANOUT",
+                                "Fanout Mode": "DIRECT",
+                                "Consumers": "2",
+                                "Direct Consumers": "2",
+                                "Buffered Consumers": "0",
+                                "Chunk Storage": "NONE",
+                                "Order Mode": "BATCH_INDEX",
+                                "Estimated Cardinality": "1"
+                            },
+                            "intermediate_rows": 0,
+                            "intermediate_size_bytes": 0,
+                            "timing": 0.0016515799999999997,
+                            "type": "CTE",
+                            "children": [
+                                {
+                                    "extra_info": {
+                                        "Projections": [
+                                            "visitor",
+                                            "visit",
+                                            "timestamp"
+                                        ],
+                                        "Estimated Cardinality": "9091"
+                                    },
+                                    "intermediate_rows": 60000,
+                                    "intermediate_size_bytes": 23790768,
+                                    "timing": 0.000117959,
+                                    "type": "PROJECTION",
+                                    "children": [
+                                        {
+                                            "extra_info": {
+                                                "Table": "\"duckdb-100000\".main.events_v2",
+                                                "Type": "Sequential Scan",
+                                                "Projections": [
+                                                    "timestamp",
+                                                    "session_visitor_id",
+                                                    "user_id",
+                                                    "session_id"
+                                                ],
+                                                "Filters": [
+                                                    "(site_id = 1)",
+                                                    "(name = 'pageview')"
+                                                ],
+                                                "Estimated Cardinality": "9091"
+                                            },
+                                            "intermediate_rows": 60000,
+                                            "intermediate_size_bytes": 69554816,
+                                            "row_groups_scanned": 2,
+                                            "rows_scanned": 100000,
+                                            "timing": 0.0013907929999999991,
+                                            "total_row_groups_to_scan": 2,
+                                            "type": "TABLE_SCAN"
+                                        }
+                                    ]
+                                },
+                                {
+                                    "extra_info": {
+                                        "Projections": [
+                                            "visitors",
+                                            "visits",
+                                            "pageviews",
+                                            "bounce",
+                                            "duration"
+                                        ],
+                                        "Estimated Cardinality": "1"
+                                    },
+                                    "intermediate_rows": 1,
+                                    "intermediate_size_bytes": 48,
+                                    "timing": 1.25e-7,
+                                    "type": "PROJECTION",
+                                    "children": [
+                                        {
+                                            "extra_info": {},
+                                            "intermediate_rows": 1,
+                                            "intermediate_size_bytes": 48,
+                                            "timing": 0.000003666,
+                                            "type": "CROSS_PRODUCT",
+                                            "children": [
+                                                {
+                                                    "extra_info": {
+                                                        "Projections": [
+                                                            "visits",
+                                                            "pageviews",
+                                                            "bounce",
+                                                            "duration"
+                                                        ],
+                                                        "Estimated Cardinality": "1"
+                                                    },
+                                                    "intermediate_rows": 1,
+                                                    "intermediate_size_bytes": 40,
+                                                    "timing": 0.000003334,
+                                                    "type": "PROJECTION",
+                                                    "children": [
+                                                        {
+                                                            "extra_info": {
+                                                                "Projections": [
+                                                                    "#0",
+                                                                    "#1",
+                                                                    "#2",
+                                                                    "\"/\"(CAST(#3 AS DOUBLE), CAST(#4 AS DOUBLE))"
+                                                                ],
+                                                                "Estimated Cardinality": "1"
+                                                            },
+                                                            "intermediate_rows": 1,
+                                                            "intermediate_size_bytes": 48,
+                                                            "timing": 0.000001042,
+                                                            "type": "PROJECTION",
+                                                            "children": [
+                                                                {
+                                                                    "extra_info": {
+                                                                        "Aggregates": [
+                                                                            "count_star()",
+                                                                            "sum(#0)",
+                                                                            "sum_no_overflow(#1)",
+                                                                            "sum_no_overflow(#2)",
+                                                                            "count(#3)"
+                                                                        ],
+                                                                        "Estimated Cardinality": "1"
+                                                                    },
+                                                                    "intermediate_rows": 1,
+                                                                    "intermediate_size_bytes": 64,
+                                                                    "timing": 0.000030584000000000004,
+                                                                    "type": "UNGROUPED_AGGREGATE",
+                                                                    "children": [
+                                                                        {
+                                                                            "extra_info": {
+                                                                                "Projections": [
+                                                                                    "pv",
+                                                                                    "CASE  WHEN ((pv = 1)) THEN (1) ELSE 0 END",
+                                                                                    "dur",
+                                                                                    "dur"
+                                                                                ],
+                                                                                "Estimated Cardinality": "8690"
+                                                                            },
+                                                                            "intermediate_rows": 28000,
+                                                                            "intermediate_size_bytes": 784000,
+                                                                            "timing": 0.000059124,
+                                                                            "type": "PROJECTION",
+                                                                            "children": [
+                                                                                {
+                                                                                    "extra_info": {
+                                                                                        "Projections": [
+                                                                                            "pv",
+                                                                                            "dur"
+                                                                                        ],
+                                                                                        "Estimated Cardinality": "8690"
+                                                                                    },
+                                                                                    "intermediate_rows": 28000,
+                                                                                    "intermediate_size_bytes": 448000,
+                                                                                    "timing": 0.000011166999999999998,
+                                                                                    "type": "PROJECTION",
+                                                                                    "children": [
+                                                                                        {
+                                                                                            "extra_info": {
+                                                                                                "Groups": "#0",
+                                                                                                "Aggregates": [
+                                                                                                    "count_star()",
+                                                                                                    "max(#1)",
+                                                                                                    "min(#2)"
+                                                                                                ],
+                                                                                                "Estimated Cardinality": "8690"
+                                                                                            },
+                                                                                            "intermediate_rows": 28000,
+                                                                                            "intermediate_size_bytes": 1120000,
+                                                                                            "timing": 0.0024626300000000004,
+                                                                                            "type": "HASH_GROUP_BY",
+                                                                                            "children": [
+                                                                                                {
+                                                                                                    "extra_info": {
+                                                                                                        "Projections": [
+                                                                                                            "visit",
+                                                                                                            "timestamp",
+                                                                                                            "timestamp"
+                                                                                                        ],
+                                                                                                        "Estimated Cardinality": "9091"
+                                                                                                    },
+                                                                                                    "intermediate_rows": 60000,
+                                                                                                    "intermediate_size_bytes": 23310768,
+                                                                                                    "timing": 0.0000022850000000000006,
+                                                                                                    "type": "PROJECTION",
+                                                                                                    "children": [
+                                                                                                        {
+                                                                                                            "extra_info": {
+                                                                                                                "CTE Index": "0",
+                                                                                                                "CTE Mode": "DIRECT",
+                                                                                                                "Consumer": "0",
+                                                                                                                "Estimated Cardinality": "9091"
+                                                                                                            },
+                                                                                                            "intermediate_rows": 60000,
+                                                                                                            "intermediate_size_bytes": 23790768,
+                                                                                                            "timing": 0.0000010399999999999998,
+                                                                                                            "type": "CTE_SCAN"
+                                                                                                        }
+                                                                                                    ]
+                                                                                                }
+                                                                                            ]
+                                                                                        }
+                                                                                    ]
+                                                                                }
+                                                                            ]
+                                                                        }
+                                                                    ]
+                                                                }
+                                                            ]
+                                                        }
+                                                    ]
+                                                },
+                                                {
+                                                    "extra_info": {
+                                                        "Aggregates": "count(#0)",
+                                                        "Estimated Cardinality": "1"
+                                                    },
+                                                    "intermediate_rows": 1,
+                                                    "intermediate_size_bytes": 8,
+                                                    "timing": 0.0000010019999999999999,
+                                                    "type": "UNGROUPED_AGGREGATE",
+                                                    "children": [
+                                                        {
+                                                            "extra_info": {
+                                                                "Projections": "#0",
+                                                                "Estimated Cardinality": "4545"
+                                                            },
+                                                            "intermediate_rows": 14000,
+                                                            "intermediate_size_bytes": 224000,
+                                                            "timing": 3.3300000000000003e-7,
+                                                            "type": "PROJECTION",
+                                                            "children": [
+                                                                {
+                                                                    "extra_info": {
+                                                                        "Groups": "#0",
+                                                                        "Aggregates": "",
+                                                                        "Estimated Cardinality": "4545"
+                                                                    },
+                                                                    "intermediate_rows": 14000,
+                                                                    "intermediate_size_bytes": 224000,
+                                                                    "timing": 0.000654837,
+                                                                    "type": "HASH_GROUP_BY",
+                                                                    "children": [
+                                                                        {
+                                                                            "extra_info": {
+                                                                                "Projections": "visitor",
+                                                                                "Estimated Cardinality": "9091"
+                                                                            },
+                                                                            "intermediate_rows": 60000,
+                                                                            "intermediate_size_bytes": 960000,
+                                                                            "timing": 0.0000020799999999999996,
+                                                                            "type": "PROJECTION",
+                                                                            "children": [
+                                                                                {
+                                                                                    "extra_info": {
+                                                                                        "CTE Index": "0",
+                                                                                        "CTE Mode": "DIRECT",
+                                                                                        "Consumer": "1",
+                                                                                        "Estimated Cardinality": "9091"
+                                                                                    },
+                                                                                    "intermediate_rows": 60000,
+                                                                                    "intermediate_size_bytes": 23790768,
+                                                                                    "timing": 8.779999999999997e-7,
+                                                                                    "type": "CTE_SCAN"
+                                                                                }
+                                                                            ]
+                                                                        }
+                                                                    ]
+                                                                }
+                                                            ]
+                                                        }
+                                                    ]
+                                                }
+                                            ]
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "optimizer": {
+        "aggregate_function_rewriter": 0.000006584,
+        "aggregate_reuse": 0.000001792,
+        "build_side_probe_side": 0.000001166,
+        "column_lifetime": 0.000003667,
+        "common_aggregate": 0.000001625,
+        "common_subexpressions": 0.000007042,
+        "common_subplan": 0.000009042,
+        "cte_filter_pusher": 0.000002333,
+        "cte_inlining": 5.84e-7,
+        "deliminator": 1.66e-7,
+        "duplicate_groups": 0.000003208,
+        "empty_result_pullup": 1.25e-7,
+        "expression_rewriter": 0.000038792,
+        "filter_pullup": 2.09e-7,
+        "filter_pushdown": 0.000011083,
+        "grouping_sets": 7.08e-7,
+        "in_clause": 5.83e-7,
+        "join_elimination": 0.000001875,
+        "join_filter_pushdown": 5.42e-7,
+        "join_order": 0.000028375,
+        "late_materialization": 1.25e-7,
+        "limit_pushdown": 1.67e-7,
+        "outer_join_simplification": 0.000002292,
+        "partial_aggregate_pushdown": 0.000001041,
+        "partitioned_execution": 2.08e-7,
+        "projection_placement": 0.000003125,
+        "projection_pullup": 0.000003,
+        "redundant_order_keys": 0.0000015,
+        "regex_range": 8.3e-8,
+        "reorder_filter": 6.67e-7,
+        "row_group_pruner": 8.3e-8,
+        "row_number_rewriter": 8.3e-8,
+        "sampling_pushdown": 8.4e-8,
+        "scalar_fn_pushdown": 4.2e-8,
+        "statistics_propagation": 0.000018334,
+        "top_n": 8.3e-8,
+        "top_n_window_elimination": 2.91e-7,
+        "total_time": 0.000182833,
+        "type_pushdown": 8.3e-8,
+        "unnest_rewriter": 1.25e-7,
+        "unused_columns": 0.000014083,
+        "window_self_join": 8.3e-8
+    },
+    "physical_planner": {
+        "column_binding": 0.000002167,
+        "create_plan": 0.000007125,
+        "resolve_types": 1.67e-7,
+        "total_time": 0.000010834
+    },
+    "planner": {
+        "binding_time": 0.000233708,
+        "total_time": 0.000164166
+    },
+    "query": {
+        "cpu_time": 0.006397208999999998,
+        "sql": "WITH ev AS MATERIALIZED (SELECT COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_v2 WHERE site_id=? AND timestamp>=? AND timestamp<? AND name='pageview'), visits AS (SELECT count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit) SELECT u.visitors,v.visits,v.pageviews,v.bounce,v.duration FROM (SELECT count(DISTINCT visitor) AS visitors FROM ev) AS u CROSS JOIN (SELECT count(*) AS visits,COALESCE(sum(pv),0) AS pageviews,COALESCE(100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*),0) AS bounce,COALESCE(avg(dur),0) AS duration FROM visits) AS v",
+        "total_intermediate_rows": 472006,
+        "total_intermediate_size_bytes": 167998144,
+        "total_row_groups_scanned": 2,
+        "total_row_groups_to_scan": 2,
+        "total_rows_scanned": 100000,
+        "total_time": 0.004140125
+    },
+    "system": {
+        "blocked_thread_time": 0.0,
+        "peak_buffer_memory": 30167040,
+        "peak_streaming_buffer_size": 0,
+        "peak_temp_dir_size": 0,
+        "total_memory_allocated": 42205184
+    }
+}

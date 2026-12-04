@@ -1,0 +1,175 @@
+--- a/internal/plost/report.go
++++ b/internal/plost/report.go
+@@ -10,6 +10,8 @@
+ 	"strconv"
+ 	"strings"
+ 	"time"
++
++	"github.com/plost-dev/plost/internal/reportquery"
+ )
+ 
+ func strconvID(id int64) string { return strconv.FormatInt(id, 10) }
+@@ -189,6 +191,10 @@
+ func (a *App) rangeOverview(ctx context.Context, site int64, r Range, q url.Values) (Overview, error) {
+ 	w, args := where(site, r, q)
+ 	var o Overview
++	if a.cfg.DatabaseEngine != "postgres" {
++		err := a.rdb.QueryRowContext(ctx, reportquery.SQLiteOverview(w, visitorSQL, visitSQL), args...).Scan(&o.Visitors, &o.Visits, &o.Pageviews, &o.BounceRate, &o.Duration)
++		return o, err
++	}
+ 	err := a.rdb.QueryRowContext(ctx, "SELECT count(DISTINCT "+visitorSQL+"),count(DISTINCT "+visitSQL+"),count(*) FROM events_v2 WHERE "+w+" AND name='pageview'", args...).Scan(&o.Visitors, &o.Visits, &o.Pageviews)
+ 	if err != nil {
+ 		return o, err
+@@ -328,6 +334,9 @@
+ 		"va AS (SELECT bucket,count(*) AS n,100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*) AS bounce,avg(dur) AS dur FROM vi GROUP BY bucket), " +
+ 		"vu AS (" + visitorBucket + ") " +
+ 		"SELECT b.bucket,COALESCE(vu.n,0),b.pv,COALESCE(va.n,0),COALESCE(va.bounce,0),COALESCE(va.dur,0) FROM b LEFT JOIN vu ON vu.bucket=b.bucket LEFT JOIN va ON va.bucket=b.bucket"
++	if a.cfg.DatabaseEngine != "postgres" {
++		query = reportquery.MaterializeEvents(query)
++	}
+ 	rows, err := a.rdb.QueryContext(ctx, query, args...)
+ 	if err != nil {
+ 		return nil, err
+--- /dev/null
++++ b/internal/reportquery/sqlite.go
+@@ -0,0 +1,24 @@
++// Package reportquery holds pure SQL builders shared by reports and their benchmark.
++package reportquery
++
++import "strings"
++
++// SQLiteOverview reads the filtered pageviews once. Visit grouping supplies visit
++// count and pageview totals without a second DISTINCT(session_id) temporary tree.
++// Visitors stay independently distinct, even if imported events carry different
++// visitor identifiers within the same visit.
++func SQLiteOverview(where, visitor, visit string) string {
++	return "WITH ev AS MATERIALIZED (SELECT " + visitor + " AS visitor," + visit + " AS visit,timestamp FROM events_v2 WHERE " + where + " AND name='pageview'), " +
++		"visits AS (SELECT count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit) " +
++		"SELECT u.visitors,v.visits,v.pageviews,v.bounce,v.duration FROM " +
++		"(SELECT count(DISTINCT visitor) AS visitors FROM ev) AS u CROSS JOIN " +
++		"(SELECT count(*) AS visits,COALESCE(sum(pv),0) AS pageviews," +
++		"COALESCE(100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*),0) AS bounce," +
++		"COALESCE(avg(dur),0) AS duration FROM visits) AS v"
++}
++
++// MaterializeEvents stops SQLite from expanding the same filtered event range
++// into each trend branch. Keep the narrow projection and calendar CASE unchanged.
++func MaterializeEvents(query string) string {
++	return strings.Replace(query, "WITH ev AS (", "WITH ev AS MATERIALIZED (", 1)
++}
+--- /dev/null
++++ b/internal/plost/report_sqlite_test.go
+@@ -0,0 +1,113 @@
++package plost
++
++import (
++	"context"
++	"math"
++	"net/url"
++	"path/filepath"
++	"reflect"
++	"testing"
++	"time"
++)
++
++// The reference executes the previous, engine-neutral SQL on the same new
++// SQLite database. It never opens PostgreSQL or an existing instance.
++func TestSQLiteReportOptimizationPreservesMetrics(t *testing.T) {
++	db, err := openDB(filepath.Join(t.TempDir(), "synthetic.db"))
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer db.Close()
++	if err = migrate(db); err != nil {
++		t.Fatal(err)
++	}
++	if _, err = db.Exec("INSERT INTO sites(id,domain,name,created_at) VALUES(1,'synthetic.test','Synthetic',0)"); err != nil {
++		t.Fatal(err)
++	}
++	base := time.Date(2026, 11, 1, 4, 0, 0, 0, time.UTC)
++	fixtures := []struct {
++		at                                          int
++		name, visitor, browser, visit, path, source string
++	}{
++		{0, "pageview", "a", "legacy-a", "v1", "/one", "Direct"},
++		{3600, "pageview", "b", "legacy-b", "v1", "/two", "google.com"}, // distinct visitor within one imported visit
++		{7200, "pageview", "", "browser-c", "v2", "/one", "Direct"},     // fallback identity
++		{7200, "pageview", "", "browser-c", "v2", "/tie", "Direct"},
++		{9000, "purchase", "a", "legacy-a", "custom-only", "/one", "Direct"},
++		{86400, "pageview", "a", "legacy-a", "v3", "/two", "Direct"},
++		{90000, "pageview", "a", "legacy-a", "v3", "/one", "Direct"},
++		{172800, "pageview", "z", "late", "v4", "/late", "Direct"},
++	}
++	for _, e := range fixtures {
++		_, err = db.Exec("INSERT INTO events_v2(site_id,timestamp,name,hostname,pathname,user_id,session_id,session_visitor_id,referrer_source,country_code) VALUES(1,?,?,'synthetic.test',?,?,?,?,?,'US')", base.Unix()+int64(e.at), e.name, e.path, e.browser, e.visit, e.visitor, e.source)
++		if err != nil {
++			t.Fatal(err)
++		}
++	}
++	optimized := &App{cfg: Config{DatabaseEngine: "sqlite"}, db: db, rdb: db}
++	previous := &App{cfg: Config{DatabaseEngine: "postgres"}, db: db, rdb: db}
++	watermark := int64(6)
++	for _, zone := range []string{"Etc/UTC", "America/New_York", "Asia/Kathmandu"} {
++		loc, err := time.LoadLocation(zone)
++		if err != nil {
++			t.Fatal(err)
++		}
++		for _, interval := range []string{"hour", "day", "week", "month"} {
++			for _, filter := range []url.Values{{}, {"page": {"/one"}}, {"source": {"Direct"}}, {"country": {"ZZ"}}} {
++				for _, snapshot := range []bool{false, true} {
++					rng := Range{From: base.In(loc), To: base.Add(4 * 24 * time.Hour).In(loc), Period: "custom"}
++					if snapshot {
++						rng.maxEventID = &watermark
++						rng.eventCutoff = base.Add(25 * time.Hour).Unix()
++					}
++					q := url.Values{"interval": {interval}}
++					for k, v := range filter {
++						q[k] = v
++					}
++					a, err := optimized.rangeOverview(context.Background(), 1, rng, q)
++					if err != nil {
++						t.Fatal(err)
++					}
++					b, err := previous.rangeOverview(context.Background(), 1, rng, q)
++					if err != nil {
++						t.Fatal(err)
++					}
++					if a.Visitors != b.Visitors || a.Visits != b.Visits || a.Pageviews != b.Pageviews || math.Abs(a.BounceRate-b.BounceRate) > 1e-9 || math.Abs(a.Duration-b.Duration) > 1e-9 {
++						t.Fatalf("overview differs %s/%s/%v/snapshot=%v: %+v != %+v", zone, interval, filter, snapshot, a, b)
++					}
++					x, err := optimized.series(context.Background(), 1, rng, q)
++					if err != nil {
++						t.Fatal(err)
++					}
++					y, err := previous.series(context.Background(), 1, rng, q)
++					if err != nil {
++						t.Fatal(err)
++					}
++					if !reflect.DeepEqual(x, y) {
++						t.Fatalf("series differs %s/%s/%v/snapshot=%v", zone, interval, filter, snapshot)
++					}
++				}
++			}
++		}
++	}
++	// Empty windows and minute buckets are separate from the longer calendar cases.
++	for _, r := range []Range{{From: base.Add(-time.Hour), To: base.Add(-time.Minute), Period: "custom"}, {From: base, To: base.Add(30 * time.Minute), Period: "custom"}} {
++		q := url.Values{"interval": {"minute"}}
++		a, err := optimized.rangeOverview(context.Background(), 1, r, q)
++		if err != nil {
++			t.Fatal(err)
++		}
++		b, err := previous.rangeOverview(context.Background(), 1, r, q)
++		if err != nil || a != b {
++			t.Fatalf("empty/minute overview differs: %v %+v %+v", err, a, b)
++		}
++		x, err := optimized.series(context.Background(), 1, r, q)
++		if err != nil {
++			t.Fatal(err)
++		}
++		y, err := previous.series(context.Background(), 1, r, q)
++		if err != nil || !reflect.DeepEqual(x, y) {
++			t.Fatal("empty/minute series differs", err)
++		}
++	}
++}

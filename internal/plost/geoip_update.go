@@ -85,10 +85,13 @@ func (a *App) geoSettings(ctx context.Context) (source, edition string, state ge
 	return source, edition, state
 }
 
-func (a *App) saveGeoState(state geoState) {
+func (a *App) saveGeoState(state geoState, epoch uint64) {
 	data, _ := json.Marshal(state)
 	a.mu.RLock()
 	defer a.mu.RUnlock()
+	if epoch != a.epoch {
+		return
+	}
 	if _, err := a.db.ExecContext(context.Background(), "INSERT INTO settings(key,value) VALUES('geoip_state',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", string(data)); err != nil {
 		log.Printf("GeoIP state not saved: %v", err)
 	}
@@ -138,7 +141,12 @@ func (a *App) updateGeoIP(ctx context.Context) (geoState, error) {
 	if !a.geoUpdating.CompareAndSwap(false, true) {
 		return geoState{}, failure(409, "IP 数据库正在更新，请稍后再试")
 	}
-	defer a.geoUpdating.Store(false)
+	defer func() {
+		a.geoUpdating.Store(false)
+		if a.geoAgain.Swap(false) {
+			a.startGeoUpdate()
+		}
+	}()
 	return a.runGeoUpdate(ctx)
 }
 
@@ -146,26 +154,28 @@ func (a *App) updateGeoIP(ctx context.Context) (geoState, error) {
 func (a *App) runGeoUpdate(ctx context.Context) (geoState, error) {
 	a.mu.RLock()
 	source, edition, state := a.geoSettings(ctx)
-	a.mu.RUnlock()
+	epoch := a.epoch
 	now := time.Now()
 	if source == "off" || source == "online" {
 		a.geo.unload()
 		err := a.clearGeoDir("")
+		a.mu.RUnlock()
 		state = geoState{}
 		if err != nil {
 			state.Error = "删除 IP 数据库失败：" + err.Error()
 		}
-		a.saveGeoState(state)
+		a.saveGeoState(state, epoch)
 		return state, nil
 	}
-	next, err := a.downloadGeoIP(ctx, source, edition, state)
+	a.mu.RUnlock()
+	next, err := a.downloadGeoIP(ctx, source, edition, state, epoch)
 	if err != nil {
 		state.CheckedAt, state.Error = now.Unix(), err.Error()
-		a.saveGeoState(state)
+		a.saveGeoState(state, epoch)
 		return state, failure(502, err.Error())
 	}
 	next.CheckedAt = time.Now().Unix()
-	a.saveGeoState(next)
+	a.saveGeoState(next, epoch)
 	return next, nil
 }
 
@@ -265,7 +275,7 @@ func (a *App) geoLatest(ctx context.Context, source, edition string) (geoRelease
 	return r, nil
 }
 
-func (a *App) downloadGeoIP(ctx context.Context, source, edition string, state geoState) (geoState, error) {
+func (a *App) downloadGeoIP(ctx context.Context, source, edition string, state geoState, epoch uint64) (geoState, error) {
 	latest, err := a.geoLatest(ctx, source, edition)
 	if err != nil {
 		return state, err
@@ -326,6 +336,13 @@ func (a *App) downloadGeoIP(ctx context.Context, source, edition string, state g
 	}
 	if err := os.Chmod(unpacked.Name(), 0o600); err != nil {
 		return state, err
+	}
+	// The transfer runs without the database lock. A restore may have selected another source in the meantime;
+	// never install an old job's file or reopen a database that the restored settings turned off.
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if epoch != a.epoch {
+		return state, context.Canceled
 	}
 	// Renaming replaces the previous version in one step; lookups keep the old mapping until they switch.
 	if err := os.Rename(unpacked.Name(), a.geoFile()); err != nil {

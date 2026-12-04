@@ -1,0 +1,7 @@
+{
+  "100000": "Once repeated after initial setup checks overlapped the start of the first run; repeat selected without outcome-based filtering",
+  "1000000": "first complete pass",
+  "3000000": "first complete pass",
+  "first_pass": "results-first-pass.jsonl",
+  "repeat": "results-100k-repeat.jsonl"
+}

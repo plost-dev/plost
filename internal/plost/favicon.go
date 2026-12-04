@@ -13,9 +13,7 @@ import (
 	"golang.org/x/net/idna"
 )
 
-// The dashboard asks this server for every site and source icon. Public names are sent on to favicon.la by the
-// browser; everything that is not a public domain is answered here with a local picture, so private, synthetic
-// and reserved hostnames never leave the instance.
+// The server validates and caches public icons. Private, synthetic and reserved hostnames never leave the instance.
 
 //go:embed referer-domains.json
 var refererDomainsJSON []byte
@@ -93,7 +91,9 @@ func publicFaviconHost(value string) (string, bool) {
 
 func faviconPlaceholder(w http.ResponseWriter, svg string) {
 	w.Header().Set("Content-Type", "image/svg+xml")
-	w.Header().Set("Cache-Control", "public, max-age=86400")
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+	}
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	_, _ = w.Write([]byte(svg))
 }
@@ -122,8 +122,10 @@ func (a *App) faviconSource(w http.ResponseWriter, r *http.Request) {
 		faviconPlaceholder(w, sitePlaceholder)
 		return
 	}
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Location", "https://favicon.la/"+url.PathEscape(host))
-	w.WriteHeader(http.StatusFound)
+	if a.serveSiteIcon(w, r, host) || a.serveCachedFavicon(w, r, host) {
+		return
+	}
+	// Failed cold fetches are short-lived fallbacks, never written as successful cache entries.
+	w.Header().Set("Cache-Control", "no-store")
+	faviconPlaceholder(w, sitePlaceholder)
 }

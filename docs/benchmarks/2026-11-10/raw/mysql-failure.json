@@ -1,0 +1,25 @@
+{
+  "engine": "mysql",
+  "version": "8.4.7",
+  "rows": 3000000,
+  "config": {
+    "innodb_buffer_pool_size": 134217728,
+    "innodb_flush_log_at_trx_commit": 1,
+    "binlog": false
+  },
+  "failures": [
+    {
+      "metric": "entry_pages_30d",
+      "status": "context deadline exceeded",
+      "threshold_ms": 180000,
+      "attempts": 2,
+      "second_attempt": "same configuration, restarted isolated server"
+    }
+  ],
+  "observation": "server thread sampling showed buf_LRU_get_free_block waits during a temporary-table/filesort path; administrative processlist query also stalled",
+  "interpretation": "failed attempts, not numeric latency; root cause not established; do not generalize to all MySQL versions/configurations",
+  "recovery": {
+    "trend": "separate fresh-server read probe, same configuration, 30s per-query timeout; completed 5 samples",
+    "writes": "separate probe after the trend run, same configuration; see mysql-writes.jsonl"
+  }
+}

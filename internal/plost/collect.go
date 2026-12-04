@@ -18,8 +18,8 @@ import (
 )
 
 type Event struct {
-	SiteID                                                                                                                                                                                  int64
-	At                                                                                                                                                                                      int64
+	SiteID                                                                                                                                                                                                int64
+	At                                                                                                                                                                                                    int64
 	Name, Hostname, Path, Source, Referrer, UserID, SessionID, SessionVisitor, Country, Region, City, CityZh, Browser, OS, Device, Language, Screen, Title, UTMSource, UTMMedium, UTMCampaign, Props, Via string
 }
 type ingest struct {
@@ -199,8 +199,21 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	language := first(data, "l", "language")
+	rawScreen := first(data, "s", "screen")
+	hints := r.Header.Values("Sec-CH-UA")
+	if (len(hints) == 1 && matchesCleanIPCrawler(domain, ua, hints[0], language, rawScreen)) ||
+		(matchesCleanIPTraversal(r, domain, language, rawScreen, u, data) && a.requestCountry(r, time.Now()) == "CN") {
+		accepted(w, r)
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
+	// Collection releases the database lock while it locates the visitor. Keep those lookups, their counters and
+	// retry bookkeeping on the same side of a restore as the event. Restore takes this lock before a.mu, so the
+	// ingestion worker can finish writing while restore waits here.
+	a.collectMu.RLock()
+	defer a.collectMu.RUnlock()
 	a.mu.RLock()
 	site, err := readSite(ctx, a.db, domain)
 	if err != nil {
@@ -208,6 +221,13 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 		if !errors.Is(err, sql.ErrNoRows) {
 			writeError(w, err)
 		} else {
+			// A valid browser pageview can verify an installation before the administrator commits the site.
+			// It marks only the memory-only draft; no event or site is persisted at this stage.
+			visitor := first(data, "v", "visitor")
+			name := first(data, "n", "name")
+			if (name == "" || name == "pageview") && (visitor == "" || visitorPattern.MatchString(visitor)) {
+				a.noteSiteDraftVisit(domain)
+			}
 			accepted(w, r)
 		}
 		return
@@ -277,6 +297,13 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 			writeError(w, failure(400, "事件属性名称过长"))
 			return
 		}
+		if a.cfg.DatabaseEngine == "postgres" {
+			text, _ := v.(string)
+			if strings.IndexByte(k, 0) >= 0 || strings.IndexByte(text, 0) >= 0 {
+				writeError(w, failure(400, "事件属性不能含有空字符"))
+				return
+			}
+		}
 		switch v := v.(type) {
 		case string:
 			props[k] = short(v, 2000)
@@ -297,7 +324,7 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 	if device != "Tablet" && device != "Mobile" && width > 0 && width < 768 {
 		device = "Mobile"
 	}
-	screen := strings.ToLower(first(data, "s", "screen"))
+	screen := strings.ToLower(rawScreen)
 	if !screenPattern.MatchString(screen) {
 		screen = ""
 	}
@@ -309,7 +336,18 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 		pathname = "/"
 	}
 	place := a.requestPlace(r, country, now)
-	ev := Event{SiteID: site.ID, At: now.Unix(), Name: name, Hostname: canonicalHost(u.Hostname()), Path: short(pathname, 2048), Source: source, Referrer: short(ref, 2048), UserID: userID, SessionVisitor: sessionVisitor, Country: country, Region: place.region, City: place.city, CityZh: place.cityZh, Browser: browser, OS: osName, Device: device, Language: short(first(data, "l", "language"), 64), Screen: screen, Title: short(first(data, "t", "title"), 500), UTMSource: short(q.Get("utm_source"), 200), UTMMedium: short(q.Get("utm_medium"), 200), UTMCampaign: short(q.Get("utm_campaign"), 200), Props: string(propsJSON)}
+	ev := Event{SiteID: site.ID, At: now.Unix(), Name: name, Hostname: canonicalHost(u.Hostname()), Path: short(pathname, 2048), Source: source, Referrer: short(ref, 2048), UserID: userID, SessionVisitor: sessionVisitor, Country: country, Region: place.region, City: place.city, CityZh: place.cityZh, Browser: browser, OS: osName, Device: device, Language: short(language, 64), Screen: screen, Title: short(first(data, "t", "title"), 500), UTMSource: short(q.Get("utm_source"), 200), UTMMedium: short(q.Get("utm_medium"), 200), UTMCampaign: short(q.Get("utm_campaign"), 200), Props: string(propsJSON)}
+	// PostgreSQL text cannot store NUL. Reject the event before it can abort
+	// the transaction shared with other visitors' events.
+	if a.cfg.DatabaseEngine == "postgres" {
+		for _, value := range []string{ev.Name, ev.Hostname, ev.Path, ev.Source, ev.Referrer, ev.Region, ev.City, ev.CityZh, ev.Language, ev.Title, ev.UTMSource, ev.UTMMedium, ev.UTMCampaign} {
+			if strings.IndexByte(value, 0) >= 0 {
+				writeError(w, failure(400, "事件内容不能含有空字符"))
+				return
+			}
+		}
+	}
+
 	if via := first(data, "x"); retryTransports[via] {
 		ev.Via = via
 	} else if r.URL.Path == "/api/send" {

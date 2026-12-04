@@ -1,0 +1,128 @@
+[
+  {
+    "initial_rows": 100000,
+    "metric": "bulk_append_64",
+    "expected_rows": 124576,
+    "actual_part_rows": 124576,
+    "passed": true
+  },
+  {
+    "initial_rows": 100000,
+    "metric": "bulk_shuffled_64",
+    "expected_rows": 124576,
+    "actual_part_rows": 124576,
+    "passed": true
+  },
+  {
+    "initial_rows": 100000,
+    "metric": "bulk_append_256",
+    "expected_rows": 124576,
+    "actual_part_rows": 124576,
+    "passed": true
+  },
+  {
+    "initial_rows": 100000,
+    "metric": "bulk_shuffled_256",
+    "expected_rows": 124576,
+    "actual_part_rows": 124576,
+    "passed": true
+  },
+  {
+    "initial_rows": 100000,
+    "metric": "bulk_append_16384",
+    "expected_rows": 198304,
+    "actual_part_rows": 198304,
+    "passed": true
+  },
+  {
+    "initial_rows": 100000,
+    "metric": "bulk_shuffled_16384",
+    "expected_rows": 198304,
+    "actual_part_rows": 198304,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "metric": "bulk_append_64",
+    "expected_rows": 1024576,
+    "actual_part_rows": 1024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "metric": "bulk_shuffled_64",
+    "expected_rows": 1024576,
+    "actual_part_rows": 1024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "metric": "bulk_append_256",
+    "expected_rows": 1024576,
+    "actual_part_rows": 1024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "metric": "bulk_shuffled_256",
+    "expected_rows": 1024576,
+    "actual_part_rows": 1024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "metric": "bulk_append_16384",
+    "expected_rows": 1098304,
+    "actual_part_rows": 1098304,
+    "passed": true
+  },
+  {
+    "initial_rows": 1000000,
+    "metric": "bulk_shuffled_16384",
+    "expected_rows": 1098304,
+    "actual_part_rows": 1098304,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "metric": "bulk_append_64",
+    "expected_rows": 3024576,
+    "actual_part_rows": 3024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "metric": "bulk_shuffled_64",
+    "expected_rows": 3024576,
+    "actual_part_rows": 3024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "metric": "bulk_append_256",
+    "expected_rows": 3024576,
+    "actual_part_rows": 3024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "metric": "bulk_shuffled_256",
+    "expected_rows": 3024576,
+    "actual_part_rows": 3024576,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "metric": "bulk_append_16384",
+    "expected_rows": 3098304,
+    "actual_part_rows": 3098304,
+    "passed": true
+  },
+  {
+    "initial_rows": 3000000,
+    "metric": "bulk_shuffled_16384",
+    "expected_rows": 3098304,
+    "actual_part_rows": 3098304,
+    "passed": true
+  }
+]

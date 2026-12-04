@@ -1,0 +1,20 @@
+{
+  "active_months": 6,
+  "arch": "arm64",
+  "countries": 200,
+  "cpus": 18,
+  "duckdb_version": "v2.0.0",
+  "fixture": "plost-annual-synthetic-v1",
+  "from": "2025-11-01T00:00:00Z",
+  "go": "go1.27.3",
+  "input_sha256": "eadc1dc6e689c050635bad8fc5e7e2bd6a2e5dac35ebe0f7d1878ea5d0ba7a03",
+  "os": "darwin",
+  "pageviews": 2200000,
+  "scope": "15 SQL report families, not HTTP/browser or Umami; no application result cache",
+  "seed": 20261111,
+  "sqlite_version": "3.54.1",
+  "to": "2026-11-01T00:00:00Z",
+  "validated": true,
+  "visitors": 808000,
+  "visits": 1200000
+}

@@ -1,0 +1,23 @@
+{
+  "browser": "Google Chrome",
+  "chartStatesChecked": 348,
+  "viewports": [
+    360,
+    768,
+    1200
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "languages": [
+    "zh",
+    "en"
+  ],
+  "realControls": "passed",
+  "pngDownload": "passed",
+  "reducedMotion": "passed",
+  "horizontalOverflow": false,
+  "pageErrors": [],
+  "checkedAt": "2026-11-11"
+}

@@ -1,0 +1,81 @@
+{
+  "countries": [
+    [
+      6,
+      0,
+      "SCAN events_v2"
+    ],
+    [
+      16,
+      0,
+      "USE TEMP B-TREE FOR GROUP BY"
+    ],
+    [
+      59,
+      0,
+      "USE TEMP B-TREE FOR count(DISTINCT)"
+    ]
+  ],
+  "summary": [
+    [
+      2,
+      0,
+      "CO-ROUTINE u"
+    ],
+    [
+      5,
+      2,
+      "MATERIALIZE ev"
+    ],
+    [
+      8,
+      5,
+      "SCAN events_v2"
+    ],
+    [
+      32,
+      2,
+      "USE TEMP B-TREE FOR count(DISTINCT)"
+    ],
+    [
+      35,
+      2,
+      "SCAN ev"
+    ],
+    [
+      49,
+      0,
+      "MATERIALIZE v"
+    ],
+    [
+      51,
+      49,
+      "CO-ROUTINE visits"
+    ],
+    [
+      58,
+      51,
+      "SCAN ev"
+    ],
+    [
+      60,
+      51,
+      "USE TEMP B-TREE FOR GROUP BY"
+    ],
+    [
+      104,
+      49,
+      "SCAN visits"
+    ],
+    [
+      138,
+      0,
+      "SCAN u"
+    ],
+    [
+      143,
+      0,
+      "SCAN v"
+    ]
+  ]
+}

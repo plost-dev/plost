@@ -38,26 +38,40 @@ var socialReferrers = []string{
 }
 
 // hostIn matches the referrer against domains and their subdomains.
-func hostIn(domains []string) string {
+func hostIn(domains []string, postgres bool) string {
+	host := "referrer_source"
+	if postgres {
+		// The SQLite LIKE used for subdomains folds ASCII case.
+		host = "lower(referrer_source)"
+	}
 	parts := make([]string, 0, len(domains)*2)
 	for _, d := range domains {
-		parts = append(parts, "referrer_source='"+d+"'", "referrer_source LIKE '%."+d+"'")
+		parts = append(parts, "referrer_source='"+d+"'", host+" LIKE '%."+d+"'")
 	}
 	return "(" + strings.Join(parts, " OR ") + ")"
 }
 
-func hostGlob(patterns []string) string {
+func searchHostMatch(patterns []string, postgres bool) string {
 	parts := make([]string, 0, len(patterns))
 	for _, p := range patterns {
-		parts = append(parts, "referrer_source GLOB '"+p+"'")
+		if postgres {
+			parts = append(parts, "referrer_source LIKE '"+strings.ReplaceAll(p, "*", "%")+"'")
+		} else {
+			parts = append(parts, "referrer_source GLOB '"+p+"'")
+		}
 	}
 	return "(" + strings.Join(parts, " OR ") + ")"
 }
 
 // channelSQL names the channel of an event's referrer: direct, ai, organic_search, organic_social or referral.
-var channelSQL = "CASE WHEN referrer_source IN ('','Direct') THEN 'direct' WHEN " + hostIn(aiReferrers) + " THEN 'ai' WHEN " +
-	hostGlob(searchPatterns) + " OR " + hostIn(searchReferrers) + " THEN 'organic_search' WHEN " + hostIn(socialReferrers) +
-	" THEN 'organic_social' ELSE 'referral' END"
+func channelExpression(postgres bool) string {
+	return "CASE WHEN referrer_source IN ('','Direct') THEN 'direct' WHEN " + hostIn(aiReferrers, postgres) + " THEN 'ai' WHEN " +
+		searchHostMatch(searchPatterns, postgres) + " OR " + hostIn(searchReferrers, postgres) + " THEN 'organic_search' WHEN " + hostIn(socialReferrers, postgres) +
+		" THEN 'organic_social' ELSE 'referral' END"
+}
+
+var channelSQL = channelExpression(false)
+var postgresChannelSQL = channelExpression(true)
 
 // campaignPrefix marks a source that is only known from a link's utm_source tag.
 const campaignPrefix = "utm:"

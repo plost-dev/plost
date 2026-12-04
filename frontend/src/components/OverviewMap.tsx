@@ -4,6 +4,7 @@ import { OverviewGlobe, type OverviewMapMode, type OverviewPlace } from "~/compo
 import { OverviewGoogleMap, OverviewMapboxMap } from "~/components/OverviewServiceMap"
 import type { OverviewMapConfig } from "~/lib/map-usage-actions"
 import { useT } from "~/lib/i18n"
+import { DropdownPanel } from "./DropdownPanel"
 
 /**
  * The map beside the overview's figures: the built-in dotted globe, or Mapbox or Google Maps when the visitor map
@@ -49,7 +50,7 @@ export function OverviewMap({ places, config, replay }: { places: OverviewPlace[
         event.preventDefault()
         // Kept inside the map, since the card clips anything past its edge.
         const rect = event.currentTarget.getBoundingClientRect()
-        setMenu({ x: Math.min(event.clientX - rect.left, rect.width - 136), y: Math.min(event.clientY - rect.top, rect.height - 88) })
+        setMenu({ x: Math.max(8, Math.min(event.clientX - rect.left, rect.width - 136)), y: Math.max(8, Math.min(event.clientY - rect.top, rect.height - 104)) })
       }}
       onKeyDown={(event) => {
         if (!switchable || (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10"))) return
@@ -59,8 +60,8 @@ export function OverviewMap({ places, config, replay }: { places: OverviewPlace[
       {service === "mapbox" ? <OverviewMapboxMap token={config!.key!} places={places} mode={mode} replay={replay} onFailure={() => setFailed(true)} />
         : service === "google" ? <OverviewGoogleMap apiKey={config!.key!} places={places} replay={replay} onFailure={() => setFailed(true)} />
         : <OverviewGlobe places={places} mode={mode} replay={replay} />}
-      {menu ? (
-        <div ref={menuRef} role="menu" aria-label={t("地图样式")} className="squircle overview-globe-menu" style={{ left: menu.x, top: menu.y }}>
+        <div ref={menuRef} className="overview-globe-menu" style={{ insetInlineStart: menu?.x || 0, top: menu?.y || 0 }}>
+          <DropdownPanel open={!!menu} surfaceClassName="squircle"><div role="menu" aria-label={t("地图样式")}>
           {(["globe", "map"] as const).map((value) => (
             <button key={value} type="button" role="menuitemradio" aria-checked={mode === value} className="squircle"
               onClick={() => { setMode(value); setMenu(null); frameRef.current?.focus() }}>
@@ -68,8 +69,8 @@ export function OverviewMap({ places, config, replay }: { places: OverviewPlace[
               {mode === value ? <UIIcon name="check" /> : null}
             </button>
           ))}
+          </div></DropdownPanel>
         </div>
-      ) : null}
     </div>
   )
 }

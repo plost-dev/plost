@@ -1,17 +1,16 @@
+import { DropdownPanel, useOutsidePress } from "~/components/DropdownPanel"
 import { UserAvatar } from "./UserAvatar"
 import { Link, useRouter, useRouterState, type AnyRouter } from "@tanstack/react-router"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { BrandMark } from "./BrandMark"
-import { GithubGlyph, LanguageGlyph, MoonGlyph, SunGlyph } from "./FooterGlyphs"
+import { GithubGlyph, MoonGlyph, SunGlyph } from "./FooterGlyphs"
 import { logoutFn, trafficPulseFn, updateProfileFn } from "~/lib/actions"
 import { clearSettingsCache } from "~/lib/settings-cache"
 import { numberShort } from "~/lib/format"
-import { LOCALES, useT, type Locale } from "~/lib/i18n"
-import { CountryFlag } from "./icons"
-import { UIIcon } from "./UIIcon"
+import { useT } from "~/lib/i18n"
 import { createThemeUpdate } from "~/lib/theme-update"
 import { showToast } from "~/lib/toast"
-import { useChoiceMenu } from "~/lib/use-choice-menu"
+import { TooltipGroup } from "./TooltipGroup"
 
 type ShellUser = {
   isAdmin?: boolean
@@ -31,12 +30,13 @@ function fill(template: string, n: number) {
   return template.replace("{n}", numberShort(n))
 }
 
-function FooterPulse({ user }: { user?: ShellUser }) {
+function FooterPulse({ user, visible }: { user?: ShellUser, visible: boolean }) {
   const { t } = useT()
   const [pulse, setPulse] = useState<TrafficPulse | null>(null)
+  const signedIn = Boolean(user)
 
   useEffect(() => {
-    if (!user) return
+    if (!signedIn || !visible) return
     let alive = true
     const load = () => {
       void trafficPulseFn().then((data) => {
@@ -49,7 +49,7 @@ function FooterPulse({ user }: { user?: ShellUser }) {
       alive = false
       window.clearInterval(timer)
     }
-  }, [user])
+  }, [signedIn, visible])
 
   if (!user || !pulse) return <span />
 
@@ -68,25 +68,36 @@ function FooterPulse({ user }: { user?: ShellUser }) {
 
 export function SiteFooter({ user }: { user?: ShellUser }) {
   const { t } = useT()
+  const footer = useRef<HTMLElement>(null)
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    if (!footer.current) return
+    if (!("IntersectionObserver" in window)) {
+      setVisible(true)
+      return
+    }
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting))
+    observer.observe(footer.current)
+    return () => observer.disconnect()
+  }, [])
   return (
-    <footer className="site-footer">
+    <footer className="site-footer" ref={footer}>
       <div className="container-ls site-footer-inner">
         <p className="site-footer-meta">
           <span className="footer-copyright">© {new Date().getFullYear()} Plost</span>
           <span aria-hidden="true">·</span>
           <span>{t("footer.own")}</span>
         </p>
-        <FooterPulse user={user} />
-        <div className="site-footer-links">
-          <FooterLanguage user={user} />
+        <FooterPulse user={user} visible={visible} />
+        <TooltipGroup className="site-footer-links" anchorSelector=".site-footer">
           {user ? <FooterTheme user={user} /> : null}
-          <a href="https://github.com/plost-dev" target="_blank" rel="noopener noreferrer" className="squircle site-footer-tool site-footer-github" aria-label="GitHub" title="GitHub">
+          <a href="https://github.com/plost-dev/plost" target="_blank" rel="noopener noreferrer" className="squircle site-footer-tool site-footer-github" aria-label={t("GitHub 仓库")} data-tooltip={t("GitHub 仓库")}>
             <GithubGlyph />
           </a>
-          <a href="https://plo.st" target="_blank" rel="noopener noreferrer" className="squircle site-footer-tool site-footer-brand">
+          <a href="https://plo.st" target="_blank" rel="noopener noreferrer" className="squircle site-footer-tool site-footer-brand" aria-label={t("Plost 官网")} data-tooltip={t("Plost 官网")}>
             <BrandMark />
           </a>
-        </div>
+        </TooltipGroup>
       </div>
     </footer>
   )
@@ -161,24 +172,21 @@ function HeaderNav({
   )
 }
 
-function ThemeSwitch({ theme, onChange, disabled }: { theme: string, disabled?: boolean, onChange: (next: string) => void }) {
+function subscribeSystemTheme(onChange: () => void) {
+  const media = window.matchMedia("(prefers-color-scheme: dark)")
+  media.addEventListener("change", onChange)
+  return () => media.removeEventListener("change", onChange)
+}
+
+function systemIsDark() {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches
+}
+
+function ThemeSwitch({ dark, onChange, disabled }: { dark: boolean, disabled?: boolean, onChange: (next: string) => void }) {
   const { t } = useT()
-  const [systemDark, setSystemDark] = useState(false)
-
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-color-scheme: dark)")
-    const sync = () => setSystemDark(mq.matches)
-    sync()
-    mq.addEventListener("change", sync)
-    return () => mq.removeEventListener("change", sync)
-  }, [])
-
-  const resolved = theme === "dark" || (theme !== "light" && systemDark) ? "dark" : "light"
-
-  const dark = resolved === "dark"
   return <button type="button" className={`squircle site-footer-tool theme-toggle${dark ? " is-dark" : ""}`} disabled={disabled}
     aria-label={t(dark ? "切换到浅色模式" : "切换到深色模式")}
-    title={t(dark ? "切换到浅色模式" : "切换到深色模式")}
+    data-tooltip={t(dark ? "切换到浅色模式" : "切换到深色模式")}
     onClick={() => onChange(dark ? "light" : "dark")}>
     <SunGlyph className="theme-toggle-sun"/>
     <MoonGlyph className="theme-toggle-moon"/>
@@ -206,58 +214,18 @@ function FooterTheme({ user }: { user: NonNullable<ShellUser> }) {
   const snapshot = useSyncExternalStore(update.subscribe, update.getSnapshot, () => undefined)
   const change = snapshot?.email === user.email ? snapshot : undefined
   const theme = change?.theme || user.theme || "system"
+  const systemDark = useSyncExternalStore(subscribeSystemTheme, systemIsDark, () => false)
+  const dark = theme === "dark" || (theme === "system" && systemDark)
   useEffect(() => {
-    const query = window.matchMedia("(prefers-color-scheme: dark)")
-    const apply = () => { document.documentElement.dataset.theme = theme === "system" ? (query.matches ? "dark" : "light") : theme }
-    apply()
-    query.addEventListener("change", apply)
-    return () => query.removeEventListener("change", apply)
-  }, [theme])
+    document.documentElement.dataset.theme = dark ? "dark" : "light"
+  }, [dark])
   useEffect(() => {
     if (change?.failed && !reportedFailures.has(change)) {
       reportedFailures.add(change)
       showToast("外观保存失败，请重试", "error")
     }
   }, [change])
-  return <ThemeSwitch theme={theme} disabled={change?.pending} onChange={next => { void update.change(user.email, theme, next) }} />
-}
-
-/** Opens the language menu. A signed-in person keeps the choice on the account; otherwise this browser does. */
-function FooterLanguage({ user }: { user?: ShellUser }) {
-  const { locale, setLocale, t } = useT()
-  const router = useRouter()
-  const { open, setOpen, boxRef, triggerRef } = useChoiceMenu()
-  const [pending, setPending] = useState(false)
-  const choose = async (next: Locale) => {
-    setOpen(false)
-    if (next === locale) return
-    setPending(true)
-    try {
-      if (user) await updateProfileFn({ data: { locale: next } })
-      else localStorage.setItem("plost:locale", next)
-      await setLocale(next)
-      if (user) await router.invalidate()
-    } catch {
-      showToast("保存失败", "error")
-    } finally {
-      setPending(false)
-    }
-  }
-  const label = t("切换语言")
-  return <div className="site-footer-language" ref={boxRef}>
-    <button type="button" ref={triggerRef} className="squircle site-footer-tool" disabled={pending} aria-label={label} title={label}
-      aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>
-      <LanguageGlyph />
-    </button>
-    {open ? <div className="squircle choice-menu language-menu" role="menu" aria-label={label}>
-      {LOCALES.map(item => <button key={item.code} type="button" role="menuitemradio" aria-checked={item.code === locale}
-        className={`squircle choice-menu-item language-menu-item${item.code === locale ? " is-active" : ""}`} onClick={() => void choose(item.code)}>
-        <CountryFlag code={item.flag} shape="square" className="language-menu-flag" />
-        <span className="choice-menu-name" lang={item.code}>{item.name}</span>
-        {item.code === locale ? <UIIcon name="check" className="choice-menu-check" /> : null}
-      </button>)}
-    </div> : null}
-  </div>
+  return <ThemeSwitch dark={dark} disabled={change?.pending} onChange={next => { void update.change(user.email, theme, next) }} />
 }
 
 function SiteHeader({ user, search }: { user?: ShellUser, search?: React.ReactNode }) {
@@ -302,30 +270,13 @@ function UserMenu({
   const router = useRouter()
   const { t } = useT()
   const [open, setOpen] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    function onClick(e: MouseEvent) {
-      if (!menuRef.current?.contains(e.target as Node)) setOpen(false)
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && menuRef.current?.querySelector('[role="menu"]')) {setOpen(false);triggerRef.current?.focus()}
-    }
-    window.addEventListener("mousedown", onClick)
-    window.addEventListener("keydown", onKey)
-    return () => {
-      window.removeEventListener("mousedown", onClick)
-      window.removeEventListener("keydown", onKey)
-    }
-  }, [])
+  const menuRef = useOutsidePress(open, () => setOpen(false))
 
   return (
     <div className="relative" ref={menuRef}>
       <button
         type="button"
         className="squircle site-header-account"
-        ref={triggerRef}
         aria-label={t("账户菜单")}
         aria-expanded={open}
         aria-haspopup="menu"
@@ -333,8 +284,7 @@ function UserMenu({
       >
         <UserAvatar avatar={user.avatar} gravatarUrl={user.gravatarUrl} name={user.name || user.email} className="squircle site-header-avatar" />
       </button>
-      {open ? (
-        <div className="squircle site-header-menu" role="menu">
+      <DropdownPanel open={open} onClose={() => setOpen(false)} className="absolute top-full end-0 z-50 mt-2 w-48" surfaceClassName="squircle site-header-menu"><div role="menu">
           {/* The menu bar is hidden on narrow screens, so its pages move in here; settings is the profile link below. */}
           <div className="site-header-menu-mobile">
             {items.filter(item => item.key !== "account").map((item) => (
@@ -370,8 +320,7 @@ function UserMenu({
           >
             {t("nav.logout")}
           </button>
-        </div>
-      ) : null}
+        </div></DropdownPanel>
     </div>
   )
 }

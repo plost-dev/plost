@@ -19,7 +19,7 @@ html {
   --map-accent-2:#b8c4f5;
   --map-accent-3:#8b9ae8;
   --map-accent-4:#6575d4;
-  --mapbox-accent-low:#c7d2fe;
+  --mapbox-accent-low:var(--analytics-guide);
   --mapbox-accent-high:#6366f1;
   --mapbox-accent-border:#818cf8;
   /* Visitors online on the map: green for purple, blue and black; the green accent uses orange so the dots do not
@@ -49,18 +49,8 @@ html[data-theme="dark"] {
 /* Existing indigo utilities are the interface accent ramp. Override them once
    so links, sparklines, badges, focus rings and table fills stay in sync. */
 html[data-accent="blue"] {
-  --color-indigo-50:#eff6ff;
-  --color-indigo-100:#dbeafe;
-  --color-indigo-150:#c9e0ff;
-  --color-indigo-200:#bfdbfe;
-  --color-indigo-300:#93c5fd;
-  --color-indigo-400:#60a5fa;
   --color-indigo-500:#3b82f6;
   --color-indigo-600:#2563eb;
-  --color-indigo-700:#1d4ed8;
-  --color-indigo-800:#1e40af;
-  --color-indigo-900:#1e3a8a;
-  --color-indigo-950:#172554;
   --accent-color:#2563eb;
   --accent-hover:#1d4ed8;
   --accent-disabled:rgb(96 165 250 / .6);
@@ -75,24 +65,13 @@ html[data-accent="blue"] {
   --map-accent-2:#a8cbfa;
   --map-accent-3:#75a6ed;
   --map-accent-4:#437ed5;
-  --mapbox-accent-low:#bfdbfe;
   --mapbox-accent-high:#2563eb;
   --mapbox-accent-border:#60a5fa;
 }
 
 html[data-accent="green"] {
-  --color-indigo-50:#f0fdf4;
-  --color-indigo-100:#dcfce7;
-  --color-indigo-150:#ccf8dc;
-  --color-indigo-200:#bbf7d0;
-  --color-indigo-300:#86efac;
-  --color-indigo-400:#4ade80;
   --color-indigo-500:#16803e;
   --color-indigo-600:#15803d;
-  --color-indigo-700:#166534;
-  --color-indigo-800:#14532d;
-  --color-indigo-900:#123f27;
-  --color-indigo-950:#052e16;
   --accent-color:#15803d;
   --accent-hover:#166534;
   --accent-disabled:rgb(74 222 128 / .6);
@@ -107,24 +86,13 @@ html[data-accent="green"] {
   --map-accent-2:#a4dfb8;
   --map-accent-3:#6cc38d;
   --map-accent-4:#399c64;
-  --mapbox-accent-low:#bbf7d0;
   --mapbox-accent-high:#15803d;
   --mapbox-accent-border:#4ade80;
 }
 
 html[data-accent="black"] {
-  --color-indigo-50:#f4f4f5;
-  --color-indigo-100:#e4e4e7;
-  --color-indigo-150:#dddde1;
-  --color-indigo-200:#d4d4d8;
-  --color-indigo-300:#a1a1aa;
-  --color-indigo-400:#84848e;
   --color-indigo-500:#71717a;
   --color-indigo-600:#27272a;
-  --color-indigo-700:#18181b;
-  --color-indigo-800:#131315;
-  --color-indigo-900:#09090b;
-  --color-indigo-950:#050506;
   --accent-color:#27272a;
   --accent-hover:#09090b;
   --accent-disabled:rgb(113 113 122 / .6);
@@ -139,7 +107,6 @@ html[data-accent="black"] {
   --map-accent-2:#bcbcc4;
   --map-accent-3:#92929e;
   --map-accent-4:#62626f;
-  --mapbox-accent-low:#d4d4d8;
   --mapbox-accent-high:#52525b;
   --mapbox-accent-border:#84848e;
 }
@@ -155,9 +122,7 @@ html[data-accent="blue"][data-theme="dark"] {
   --map-accent-2:#45688d;
   --map-accent-3:#6293c4;
   --map-accent-4:#93c5fd;
-  --mapbox-accent-low:#36577f;
   --mapbox-accent-high:#93c5fd;
-  --mapbox-accent-border:#60a5fa;
 }
 
 html[data-accent="green"][data-theme="dark"] {
@@ -169,13 +134,10 @@ html[data-accent="green"][data-theme="dark"] {
   --map-accent-2:#3f7354;
   --map-accent-3:#5aa779;
   --map-accent-4:#86efac;
-  --mapbox-accent-low:#315b43;
   --mapbox-accent-high:#86efac;
-  --mapbox-accent-border:#4ade80;
 }
 
 html[data-accent="black"][data-theme="dark"] {
-  --color-indigo-400:#c4c4cc;
   --color-indigo-500:#d4d4d8;
   --accent-color:#e4e4e7;
   --accent-hover:#fff;
@@ -195,7 +157,6 @@ html[data-accent="black"][data-theme="dark"] {
   --map-accent-2:#73737f;
   --map-accent-3:#a0a0ac;
   --map-accent-4:#d4d4d8;
-  --mapbox-accent-low:#55555e;
   --mapbox-accent-high:#d4d4d8;
   --mapbox-accent-border:#a1a1aa;
 }

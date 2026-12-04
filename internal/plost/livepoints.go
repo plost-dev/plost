@@ -189,31 +189,57 @@ func (a *App) overviewLive(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 	}
-	// CROSS JOIN keeps sites as the outer loop, so each site reads only its recent rows through events_site_time.
-	rows, err = a.db.QueryContext(r.Context(), `SELECT s.id,e.country_code,count(DISTINCT `+visitorSQL+`),max(e.timestamp)
+	if a.cfg.DatabaseEngine == "opendb" {
+		for _, siteID := range ids {
+			recent, queryErr := a.rdb.QueryContext(r.Context(), "SELECT country_code,count(DISTINCT "+visitorSQL+"),max(timestamp) FROM events_v2 WHERE site_id=? AND timestamp>=? AND country_code<>'' GROUP BY country_code", siteID, now.Add(-liveWindow).Unix())
+			if queryErr != nil {
+				return queryErr
+			}
+			for recent.Next() {
+				var country string
+				var n int
+				var last int64
+				if queryErr = recent.Scan(&country, &n, &last); queryErr != nil {
+					recent.Close()
+					return queryErr
+				}
+				if rest := n - placed[siteID][country]; rest > 0 {
+					add(key{country: country}, false, rest, last)
+				}
+			}
+			queryErr = recent.Err()
+			recent.Close()
+			if queryErr != nil {
+				return queryErr
+			}
+		}
+	} else {
+		// CROSS JOIN keeps sites as the outer loop, so each site reads only its recent rows through events_site_time.
+		rows, err = a.rdb.QueryContext(r.Context(), `SELECT s.id,e.country_code,count(DISTINCT `+visitorSQL+`),max(e.timestamp)
 		FROM sites s CROSS JOIN events_v2 e
 		WHERE e.site_id=s.id AND e.timestamp>=? AND e.country_code<>''
 		GROUP BY s.id,e.country_code`, now.Add(-liveWindow).Unix())
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var id int64
-		var country string
-		var n int
-		var last int64
-		if err := rows.Scan(&id, &country, &n, &last); err != nil {
-			rows.Close()
+		if err != nil {
 			return err
 		}
-		if rest := n - placed[id][country]; rest > 0 {
-			add(key{country: country}, false, rest, last)
+		for rows.Next() {
+			var id int64
+			var country string
+			var n int
+			var last int64
+			if err := rows.Scan(&id, &country, &n, &last); err != nil {
+				rows.Close()
+				return err
+			}
+			if rest := n - placed[id][country]; rest > 0 {
+				add(key{country: country}, false, rest, last)
+			}
 		}
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return err
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return err
+		}
 	}
 	out := make([]OverviewPlace, 0, len(places))
 	for _, p := range places {

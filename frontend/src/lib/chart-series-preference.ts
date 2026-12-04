@@ -5,7 +5,7 @@ import type { TrafficMetric } from "~/components/TrendChart"
  * visitors, so it only sits behind that line, while the totals above the chart still show all three. The legend and the
  * options menu turn each one on or off. Kept per browser, like the chart type.
  */
-export const DEFAULT_HIDDEN_SERIES: ReadonlyArray<TrafficMetric> = ["visits"]
+const DEFAULT_HIDDEN_SERIES: ReadonlyArray<TrafficMetric> = ["visits"]
 
 const ALL: ReadonlyArray<TrafficMetric> = ["visitors", "visits", "pageviews"]
 const STORAGE_KEY = "litestats:chart-hidden-series"

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql/driver"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -73,8 +74,12 @@ func (a *App) setting(ctx context.Context, key, fallback string) string {
 	return value
 }
 func (a *App) preferences(w http.ResponseWriter, r *http.Request) error {
-	style, span := a.sparklineSettings(r.Context())
-	return jsonResponse(w, map[string]string{"mapboxStyle": a.setting(r.Context(), "mapbox_style", "standard"), "googleMapStyle": a.setting(r.Context(), "google_map_style", "roadmap"), "sparklineStyle": style, "sparklineRange": span})
+	return jsonResponse(w, a.uiPreferences(r.Context()))
+}
+
+func (a *App) uiPreferences(ctx context.Context) map[string]string {
+	style, span := a.sparklineSettings(ctx)
+	return map[string]string{"mapboxStyle": a.setting(ctx, "mapbox_style", "standard"), "googleMapStyle": a.setting(ctx, "google_map_style", "roadmap"), "sparklineStyle": style, "sparklineRange": span}
 }
 
 // The small trend on each site card in the site list: one of these styles, over the last 24 hours (hourly) or the
@@ -229,96 +234,151 @@ func (a *App) groupRows(ctx context.Context, site int64, rng Range, q url.Values
 }
 
 func (a *App) reportDetails(ctx context.Context, site Site, rng Range, q url.Values) (map[string]any, error) {
-	result := map[string]any{"mapboxToken": "", "googleMapsKey": "", "mapOutline": a.setting(ctx, mapOutline, "regions")}
-	// The statistics pages show the chosen map service unless it is set to the overview only.
-	if service, key := a.mapService(ctx); service != "" && a.setting(ctx, mapUseDetail, "true") == "true" {
-		result[map[string]string{"mapbox": "mapboxToken", "google": "googleMapsKey"}[service]] = key
-	}
-	var mu sync.Mutex
-	set := func(key string, value any) {
-		mu.Lock()
-		result[key] = value
-		mu.Unlock()
-	}
-	list := func(key, query string, args []any) func(context.Context) error {
-		return func(ctx context.Context) error {
-			rows, err := collectRows(a.rdb.QueryContext(ctx, query, args...))
-			if err == nil {
-				set(key, rows)
-			}
-			return err
+	return a.selectedReportDetails(ctx, site, rng, q, nil, time.Now(), nil)
+}
+
+// A nil selection serves the existing complete report, including exports. The dashboard asks
+// for individual fields so a hidden tab never starts its aggregate query.
+func (a *App) selectedReportDetails(ctx context.Context, site Site, rng Range, q url.Values, selected map[string]bool, asOf time.Time, cache *minuteRankings) (map[string]any, error) {
+	want := func(key string) bool { return selected == nil || selected[key] }
+	result := make(map[string]any)
+	if want("map") {
+		result["mapboxToken"], result["googleMapsKey"] = "", ""
+		result["mapOutline"] = a.setting(ctx, mapOutline, "regions")
+		if service, key := a.mapService(ctx); service != "" && a.setting(ctx, mapUseDetail, "true") == "true" {
+			result[map[string]string{"mapbox": "mapboxToken", "google": "googleMapsKey"}[service]] = key
 		}
 	}
-	w, args := where(site.ID, rng, q)
-	tasks := []func(context.Context) error{
-		list("channels", "SELECT "+channelSQL+",count(DISTINCT "+visitorSQL+") AS n FROM events_v2 WHERE "+w+" AND name='pageview' GROUP BY 1 ORDER BY n DESC,1", args),
-		// Visitors, like the channel list and the column heading, not pageviews.
-		func(ctx context.Context) error {
-			rows, err := a.groupRows(ctx, site.ID, rng, q, "referrer_source", " AND name='pageview' AND ("+channelSQL+")='ai'", true)
-			if err == nil {
-				set("aiSources", rows)
-			}
-			return err
-		},
-		list("properties", "SELECT e.name||' · '||j.key||' · '||CAST(j.value AS TEXT),count(*) AS n FROM events_v2 e,json_each(e.props) j WHERE "+w+" AND name NOT IN ('pageview','404') AND j.type IN ('text','integer','real','true','false') GROUP BY 1 ORDER BY n DESC,1 LIMIT 200", args),
-	}
-	for _, group := range []struct{ name, expression, extra string }{{"utm", "utm_source", " AND name='pageview' AND utm_source<>''"}, {"utmMediums", "utm_medium", " AND name='pageview' AND utm_medium<>''"}, {"campaigns", "utm_campaign", " AND name='pageview' AND utm_campaign<>''"}, {"notFoundPages", "pathname", " AND name='404'"}, {"downloads", "COALESCE(json_extract(props,'$.url'),'')", " AND name='File Download'"}, {"outbound", "COALESCE(json_extract(props,'$.url'),'')", " AND name='Outbound Link: Click'"}, {"eventCounts", "name", " AND name NOT IN ('pageview','404')"}} {
+
+	var tasks []func(context.Context) error
+	var mu sync.Mutex
+	add := func(key string, load func(context.Context) (any, error)) {
+		if !want(key) {
+			return
+		}
 		tasks = append(tasks, func(ctx context.Context) error {
-			rows, err := a.groupRows(ctx, site.ID, rng, q, group.expression, group.extra)
+			value, err := cache.load(ctx, key, load)
 			if err == nil {
-				set(group.name, rows)
+				mu.Lock()
+				result[key] = value
+				mu.Unlock()
 			}
-			return err
+			if err != nil {
+				return fmt.Errorf("report detail %s: %w", key, err)
+			}
+			return nil
+		})
+	}
+	w, args := where(site.ID, rng, q)
+	list := func(key, query string) {
+		add(key, func(ctx context.Context) (any, error) {
+			if a.cfg.DatabaseEngine == "opendb" && (key == "pageVisitors" || key == "titles" || key == "hostnames") {
+				if rows, used, err := a.nativeDimensionRows(ctx, site.ID, rng, q, key); used {
+					return rows, err
+				}
+			}
+			return collectRows(a.rdb.QueryContext(ctx, query, args...))
+		})
+	}
+	// Keep the aggregation in the database. JSON iteration and time-zone conversion
+	// use each engine's native operations; property labels retain their existing encoding.
+	channel := channelSQL
+	propRows := "events_v2,json_each(events_v2.props) j"
+	propName := "CAST(j.value AS TEXT)"
+	propFilter := "j.type IN ('text','integer','real','true','false')"
+	propURL := "COALESCE(json_extract(props,'$.url'),'')"
+	localHour := "plost_local_day_hour(timestamp,?)"
+	if a.cfg.DatabaseEngine == "postgres" {
+		channel = postgresChannelSQL
+		propRows = "events_v2 CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(CAST(events_v2.props AS jsonb))='object' THEN CAST(events_v2.props AS jsonb) ELSE '{}'::jsonb END) j"
+		propName = "CASE WHEN j.value='true'::jsonb THEN '1' WHEN j.value='false'::jsonb THEN '0' ELSE j.value #>> '{}' END"
+		propFilter = "jsonb_typeof(j.value) IN ('string','number','boolean')"
+		propURL = "COALESCE(CAST(props AS jsonb)->>'url','')"
+		localHour = "CAST(floor(extract(epoch FROM (to_timestamp(timestamp) AT TIME ZONE ?)) / 3600) AS bigint)"
+	}
+	if a.cfg.DatabaseEngine == "opendb" {
+		var once sync.Once
+		var channels, ai []Row
+		var loadErr error
+		load := func(ctx context.Context) {
+			once.Do(func() { channels, ai, loadErr = a.nativeChannels(ctx, site.ID, rng, q) })
+		}
+		add("channels", func(ctx context.Context) (any, error) { load(ctx); return channels, loadErr })
+		add("aiSources", func(ctx context.Context) (any, error) { load(ctx); return ai, loadErr })
+	} else {
+		list("channels", "SELECT "+channel+",count(DISTINCT "+visitorSQL+") AS n FROM events_v2 WHERE "+w+" AND name='pageview' GROUP BY 1 ORDER BY n DESC,1")
+		add("aiSources", func(ctx context.Context) (any, error) {
+			return a.groupRows(ctx, site.ID, rng, q, "referrer_source", " AND name='pageview' AND ("+channel+")='ai'", true)
+		})
+	}
+	list("properties", "SELECT events_v2.name||' · '||j.key||' · '||"+propName+",count(*) AS n FROM "+propRows+" WHERE "+w+" AND name NOT IN ('pageview','404') AND "+propFilter+" GROUP BY 1 ORDER BY n DESC,1 LIMIT 200")
+
+	for _, group := range []struct{ name, expression, extra string }{{"utm", "utm_source", " AND name='pageview' AND utm_source<>''"}, {"utmMediums", "utm_medium", " AND name='pageview' AND utm_medium<>''"}, {"campaigns", "utm_campaign", " AND name='pageview' AND utm_campaign<>''"}, {"notFoundPages", "pathname", " AND name='404'"}, {"downloads", propURL, " AND name='File Download'"}, {"outbound", propURL, " AND name='Outbound Link: Click'"}, {"eventCounts", "name", " AND name NOT IN ('pageview','404')"}} {
+		add(group.name, func(ctx context.Context) (any, error) {
+			return a.groupRows(ctx, site.ID, rng, q, group.expression, group.extra)
 		})
 	}
 	for _, dim := range []struct{ key, column string }{{"pageVisitors", "pathname"}, {"titles", "title"}, {"hostnames", "hostname"}} {
-		tasks = append(tasks, list(dim.key, "SELECT "+dim.column+",count(DISTINCT "+visitorSQL+") AS n FROM events_v2 WHERE "+w+" AND name='pageview' AND "+dim.column+"<>'' GROUP BY 1 ORDER BY n DESC,1 LIMIT 200", args))
+		list(dim.key, "SELECT "+dim.column+",count(DISTINCT "+visitorSQL+") AS n FROM events_v2 WHERE "+w+" AND name='pageview' AND "+dim.column+"<>'' GROUP BY 1 ORDER BY n DESC,1 LIMIT 200")
 	}
-	for _, entry := range []struct{ key, order string }{{"entryPages", "ASC"}, {"exitPages", "DESC"}} {
-		tasks = append(tasks, list(entry.key, "SELECT pathname,count(DISTINCT visitor) AS n FROM (SELECT pathname,"+visitorSQL+" AS visitor,row_number() OVER (PARTITION BY "+visitSQL+" ORDER BY timestamp "+entry.order+",id "+entry.order+") AS rn FROM events_v2 WHERE "+w+" AND name='pageview') WHERE rn=1 GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200", args))
+	if a.cfg.DatabaseEngine == "opendb" {
+		var once sync.Once
+		var entry, exit []Row
+		var loadErr error
+		load := func(ctx context.Context) {
+			once.Do(func() { entry, exit, loadErr = a.nativePageEnds(ctx, site.ID, rng, q) })
+		}
+		add("entryPages", func(ctx context.Context) (any, error) { load(ctx); return entry, loadErr })
+		add("exitPages", func(ctx context.Context) (any, error) { load(ctx); return exit, loadErr })
+	} else {
+		for _, entry := range []struct{ key, order string }{{"entryPages", "ASC"}, {"exitPages", "DESC"}} {
+			list(entry.key, "SELECT pathname,count(DISTINCT visitor) AS n FROM (SELECT pathname,"+visitorSQL+" AS visitor,row_number() OVER (PARTITION BY "+visitSQL+" ORDER BY timestamp "+entry.order+",id "+entry.order+") AS rn FROM events_v2 WHERE "+w+" AND name='pageview') AS ordered_pages WHERE rn=1 GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200")
+		}
 	}
-	// The visiting-hours grid always covers the last seven local days ending today,
-	// whatever range is chosen, so every row is one real date and today is the last row.
-	loc, err := uiLocation(site.Timezone)
-	if err != nil {
-		loc = time.UTC
-	}
-	now := time.Now().In(loc)
-	firstDay := time.Date(now.Year(), now.Month(), now.Day()-6, 0, 0, 0, 0, loc)
-	week := Range{From: firstDay, To: time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, loc)}
-	tasks = append(tasks, func(ctx context.Context) error {
-		hw, ha := where(site.ID, week, q)
-		heatArgs := append([]any{site.Timezone}, ha...)
-		rows, err := a.rdb.QueryContext(ctx, "SELECT plost_local_day_hour(timestamp,?) AS slot,count(DISTINCT "+visitorSQL+") FROM events_v2 WHERE "+hw+" AND name='pageview' GROUP BY slot", heatArgs...)
+	if want("heatmap") {
+		// Visiting hours cover the seven local dates ending on the summary's date for every period.
+		loc, err := uiLocation(site.Timezone)
 		if err != nil {
-			return err
+			loc = time.UTC
 		}
-		defer rows.Close()
-		heat := []map[string]any{}
-		for rows.Next() {
-			var slot, count int64
-			if err := rows.Scan(&slot, &count); err != nil {
-				return err
+		now := asOf.In(loc)
+		firstDay := time.Date(now.Year(), now.Month(), now.Day()-6, 0, 0, 0, 0, loc)
+		week := Range{From: firstDay, To: time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, loc)}
+		if selected != nil {
+			// A tab may be opened after its summary was shown; use that summary's cutoff.
+			week.To = asOf.Truncate(time.Second).Add(time.Second)
+			if cache != nil {
+				week.To, week.maxEventID = cache.rangeAt.To, cache.rangeAt.maxEventID
 			}
-			day := time.Unix(slot/24*86400, 0).UTC()
-			heat = append(heat, map[string]any{"date": day.Format("2006-01-02"), "dow": (int(day.Weekday())+6)%7 + 1, "hour": slot % 24, "value": count})
 		}
-		if err := rows.Err(); err != nil {
-			return err
+		days := make([]map[string]any, 7)
+		for i := range days {
+			d := time.Date(firstDay.Year(), firstDay.Month(), firstDay.Day()+i, 0, 0, 0, 0, time.UTC)
+			days[i] = map[string]any{"date": d.Format("2006-01-02"), "dow": (int(d.Weekday())+6)%7 + 1}
 		}
-		set("heatmap", heat)
-		return nil
-	})
+		result["heatmapDays"], result["heatmapHour"] = days, now.Hour()
+		add("heatmap", func(ctx context.Context) (any, error) {
+			hw, ha := where(site.ID, week, q)
+			rows, err := a.rdb.QueryContext(ctx, "SELECT "+localHour+" AS slot,count(DISTINCT "+visitorSQL+") FROM events_v2 WHERE "+hw+" AND name='pageview' GROUP BY slot ORDER BY slot", append([]any{site.Timezone}, ha...)...)
+			if err != nil {
+				return nil, err
+			}
+			defer rows.Close()
+			heat := []map[string]any{}
+			for rows.Next() {
+				var slot, count int64
+				if err := rows.Scan(&slot, &count); err != nil {
+					return nil, err
+				}
+				day := time.Unix(slot/24*86400, 0).UTC()
+				heat = append(heat, map[string]any{"date": day.Format("2006-01-02"), "dow": (int(day.Weekday())+6)%7 + 1, "hour": slot % 24, "value": count})
+			}
+			return heat, rows.Err()
+		})
+	}
 	if err := parallel(ctx, tasks...); err != nil {
 		return nil, err
 	}
-	days := make([]map[string]any, 7)
-	for i := range days {
-		d := time.Date(firstDay.Year(), firstDay.Month(), firstDay.Day()+i, 0, 0, 0, 0, time.UTC)
-		days[i] = map[string]any{"date": d.Format("2006-01-02"), "dow": (int(d.Weekday())+6)%7 + 1}
-	}
-	result["heatmapDays"] = days
-	result["heatmapHour"] = now.Hour()
 	return result, nil
 }
 
@@ -345,8 +405,12 @@ func (a *App) visitors(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return failure(404, "网站不存在")
 	}
-	// Aggregation is done in SQLite; the Go heap only holds the bounded result.
-	rows, err := a.db.QueryContext(r.Context(), `SELECT user_id,min(timestamp),max(timestamp),sum(name='pageview'),count(*),json_group_array(DISTINCT pathname),
+	// The Go heap only holds the bounded aggregation result.
+	pagesJSON := "json_group_array(DISTINCT pathname)"
+	if a.cfg.DatabaseEngine == "postgres" {
+		pagesJSON = "json_agg(DISTINCT pathname)"
+	}
+	rows, err := a.rdb.QueryContext(r.Context(), `SELECT user_id,min(timestamp),max(timestamp),sum(CASE WHEN name='pageview' THEN 1 ELSE 0 END),count(*),`+pagesJSON+`,
  (SELECT pathname FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1),
  (SELECT referrer_source FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1),
  (SELECT country_code FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1),
@@ -355,7 +419,7 @@ func (a *App) visitors(w http.ResponseWriter, r *http.Request) error {
  (SELECT device FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1),
  (SELECT screen FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1),
  (SELECT language FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1)
- FROM events_v2 e WHERE site_id=? AND timestamp>=? GROUP BY user_id ORDER BY max(timestamp) DESC LIMIT 200`, site.ID, unixNow()-1800)
+ FROM events_v2 e WHERE site_id=? AND timestamp>=? GROUP BY e.site_id,e.user_id ORDER BY max(timestamp) DESC,e.user_id LIMIT 200`, site.ID, unixNow()-1800)
 	if err != nil {
 		return err
 	}
@@ -382,7 +446,7 @@ func (a *App) visitors(w http.ResponseWriter, r *http.Request) error {
 	}
 	rows.Close()
 	var total, online int
-	if err = a.db.QueryRowContext(r.Context(), "SELECT count(DISTINCT user_id),count(DISTINCT CASE WHEN timestamp>=? THEN user_id END) FROM events_v2 WHERE site_id=? AND timestamp>=?", unixNow()-300, site.ID, unixNow()-1800).Scan(&total, &online); err != nil {
+	if err = a.rdb.QueryRowContext(r.Context(), "SELECT count(DISTINCT user_id),count(DISTINCT CASE WHEN timestamp>=? THEN user_id END) FROM events_v2 WHERE site_id=? AND timestamp>=?", unixNow()-300, site.ID, unixNow()-1800).Scan(&total, &online); err != nil {
 		return err
 	}
 	return jsonResponse(w, map[string]any{"rows": list, "total": total, "online": online, "timezone": site.Timezone, "fetchedAt": time.Now().UTC().Format(time.RFC3339)})

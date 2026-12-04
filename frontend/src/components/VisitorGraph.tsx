@@ -17,7 +17,13 @@ const TOOLTIP_SHADES = [[100], [100, 58], [100, 80, 58]]
 function barShades(hidden: ReadonlyArray<TrafficMetric>): CSSProperties {
   const shown = TRAFFIC_METRICS.map(metric => metric.key).filter(key => !hidden.includes(key))
   const n = Math.max(1, shown.length) - 1
-  return Object.fromEntries(shown.flatMap((key, i) => [[`--bar-${key}`, `${BAR_SHADES[n][i]}%`], [`--bar-${key}-tooltip`, `${TOOLTIP_SHADES[n][i]}%`]]))
+  const style: Record<string, string> = {}
+  shown.forEach((key, i) => {
+    if (key === "visitors") return
+    style[`--bar-${key}`] = `${BAR_SHADES[n][i]}%`
+    style[`--bar-${key}-tooltip`] = `${TOOLTIP_SHADES[n][i]}%`
+  })
+  return style
 }
 
 const SUMMARY_METRICS: ReadonlyArray<{
@@ -33,6 +39,8 @@ const SUMMARY_METRICS: ReadonlyArray<{
 ]
 
 export function VisitorGraph({
+  computedAt,
+  timezone,
   overview,
   compare,
   seriesBy,
@@ -43,6 +51,8 @@ export function VisitorGraph({
   onToggleSeries,
   onZoom,
 }: {
+  computedAt?: string
+  timezone?: string
   overview: Overview
   compare: Partial<Overview>
   seriesBy: SeriesBy
@@ -77,7 +87,10 @@ export function VisitorGraph({
       </dl>
       <div className="trend-section">
         <div className="analytics-heading">
-          <h3>{t("访问趋势")}</h3>
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <h3><UIIcon name="activity" className="analytics-title-icon"/>{t("访问趋势")}</h3>
+            {computedAt ? <time dateTime={computedAt} className="text-xs text-gray-500">{t("更新于 {0}", {0:new Date(computedAt).toLocaleTimeString(intlLocale(locale), {timeZone:timezone})})}</time> : null}
+          </div>
           <ul className="traffic-legend">{TRAFFIC_METRICS.map(({key, label}) => {
             const off = hiddenSeries.includes(key)
             // One series always stays on, otherwise the chart would be empty.
@@ -87,7 +100,7 @@ export function VisitorGraph({
             </li>
           })}</ul>
         </div>
-        <TrendChart series={{visitors: seriesBy.visitors, visits: seriesBy.visits, pageviews: seriesBy.pageviews}} interval={interval} realtime={realtime} type={chartType} hidden={hiddenSeries} onZoom={onZoom} />
+        <TrendChart series={seriesBy} interval={interval} realtime={realtime} type={chartType} hidden={hiddenSeries} onZoom={onZoom} />
       </div>
     </Surface>
   )

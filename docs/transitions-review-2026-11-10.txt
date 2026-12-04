@@ -1,0 +1,191 @@
+Plost 个人部署版 × Transitions.dev 完整对照
+2026-11-10
+
+检查范围
+当前 self-hosted-go 前端、正在运行的本地页面，以及 PureIP 已有接入的可读源码。
+本地 transitions-dev 的目录表实际有 35 项；文档开头的“32 项”是未同步的旧描述。
+Transitions 主要提供交互动效。建议沿用 Plost 现有字体、配色、超椭圆、数据口径和后台逻辑，只替换相应的出现、切换、确认与关闭反馈。
+本次已经实现的只有用户明确要求的语言成功对号和站点卡片排版，其余项目均为对照建议，没有批量应用。
+
+PureIP 的已有接入
+site.css：弹窗、下拉、图标切换、提示气泡、骨架加载。
+feedback.css / feedback.js：处理中转为绿色圆圈对号、描边、轻跳和完成后的恢复。
+live-counters.css：轻量数字更新与数字滚轮。
+site-likes.css / site-likes.js：点赞、粒子反馈和头像组。
+footer-social.css：页脚社交入口的流体展开。
+PureIP 的反馈组件使用 .t-check-badge；用户此次提供的是 .t-success-check 成功出现配方，两者不应混为同一组件。
+
+建议顺序
+第一批：菜单、确认弹窗、保存提示、开关、复制反馈、标签切换、详情折叠、提示气泡。
+第二批：面板展开、加载占位到内容的交接、任务状态文字、频繁更新数字。
+保留：已定制的品牌标识、地球和地图、真实趋势图、按规则触发的数字滚轮。
+
+全部 35 项逐项对应
+
+01  Card resize / 容器尺寸变化
+可选。站点卡片/紧凑视图切换、备份操作区高度变化。
+位置：routes/dashboard.tsx、components/FullBackupPanel.tsx。
+只处理操作触发的变化；不让窗口缩放或图表数据更新带动整页晃动。
+
+02  Number pop-in / 数字出现
+低优先级。适用于低频、需要注意的数字变化。
+首页已经有 RollingNumber，不建议再叠加第二套进场效果。
+
+03  Notification badge / 提醒角标
+暂不适用。目前没有未读消息铃铛或通知中心；Telegram 推送设置不等于未读通知入口。
+不为安装动效额外添加角标。
+
+04  Text states swap / 状态文字切换
+优先。备份准备、下载、恢复校验、邮件与 Telegram 测试等任务的状态切换。
+位置：FullBackupPanel.tsx、RestoreForm.tsx、BackupSchedulePanel.tsx、settings.notifications.tsx。
+状态必须由真实任务结果驱动，不能提前显示成功。
+
+05  Menu dropdown / 下拉菜单
+优先。页脚语言、账户菜单、站点选择、日期范围、筛选和更多操作。
+位置：Shell.tsx、SiteSwitcher.tsx、DashTopBar.tsx、ui.tsx。
+从触发按钮的方向展开，保留关闭过程后再卸载，以及 Esc、外部点击和焦点行为。
+
+06  Modal open/close / 弹窗开合
+优先。删除 API Key、删除站点等确认弹窗。
+位置：SettingsForm.tsx 中的 ConfirmModal 及其调用处。
+保留原确认文案、密码校验、危险操作保护和页面中央位置。
+
+07  Panel reveal / 面板展开
+可选。备份卡片中的恢复表单或其他按操作出现的工作区。
+位置：FullBackupPanel.tsx、RestoreForm.tsx。
+表单在原位置展开，不把普通设置流程强行改成弹窗。
+
+08  Page side-by-side / 页面横向切换
+不优先。当前站点报表与设置子页需要稳定阅读；整页滑动还可能牵动地图和复杂图表。
+如果以后增加真正的分步向导，再单独考虑。
+
+09  Icon swap / 图标切换
+优先。复制到已复制、密码显示与隐藏等同位置图标变化。
+位置：TrackingSnippet.tsx、ApiKeyPanel.tsx、PasswordInput.tsx。
+太阳/月亮已有品牌组件和变化效果，先保留，避免重复叠加。
+
+10  Success check / 成功对号
+已接入语言选中。采用用户提供的淡入、旋转、模糊、轻跳和 SVG 描边配方。
+位置：Shell.tsx 的 LanguageSelectionCheck、styles/transitions-success-check.css。
+只在选择语言成功或明确重选时重播；重新打开菜单不反复庆祝；减少动态效果时直接显示。
+下一步可用于保存成功、复制成功，但这次未批量替换。
+
+11  Avatar group hover / 头像组悬停
+暂不适用。个人版只有一个管理员，没有多人协作头像组。
+
+12  Error state shake / 错误轻摇
+可选。登录、SMTP、通知配置和其他表单的明确校验错误。
+位置：SettingsForm.tsx、login.tsx、settings.notifications.tsx。
+仅作用于出错控件或小范围反馈，保留原文字提示，不摇整页。
+
+13  Input clear with dissolve / 输入清除消散
+低优先级。站点搜索若以后增加清空按钮，可以使用轻量版本。
+位置：dashboard.tsx 的搜索框、ReportFilter.tsx。
+当前没有必要为了动画增加额外控件，也不建议让搜索内容大范围飞散。
+
+14  Skeleton loader and reveal / 骨架到内容交接
+已有，可优化。报表、趋势和地图已有尺寸对应的骨架及保留旧内容的刷新逻辑。
+位置：DashboardSkeleton.tsx、styles/skeleton.css、AnalyticsDashboard.tsx。
+可以统一真实内容出现时的交接；不在每次后台刷新时把整页重置成骨架。
+
+15  Shimmer text / 处理中高光文字
+可选。准备大文件备份、更新数据库等确实需要等待的状态。
+位置：FullBackupPanel.tsx、GeoIPSettingsPanel.tsx。
+不要让普通说明或所有标题持续闪动。
+
+16  Tabs sliding / 标签滑动指示
+优先。来源/页面/位置/设备的标签切换，以及首页卡片/紧凑切换。
+位置：ui.tsx 的 ReportCard、AnalyticsDashboard.tsx、OverviewHero.tsx。
+沿用当前标签样式，只让选中指示移动，内容和数据含义不变。
+
+17  Tooltip open/close / 提示气泡
+优先。页脚图标、复制按钮和现有帮助入口。
+位置：Shell.tsx、TrackingSnippet.tsx、HelpHint.tsx。
+保留键盘与触摸可用性，避免同时显示原生 title 和自绘提示。
+不把用户已删除的问号、说明或图表关闭按钮加回来。
+
+18  Texts reveal / 文字依次出现
+低优先级。可以用于首次添加站点的空状态。
+位置：dashboard.tsx 的空站点状态、PageState.tsx。
+正常报表不需要每次进入都逐行播放。
+
+19  Card hover tilt / 卡片三维倾斜
+不建议。站点卡片承载趋势和数字，保持平稳比鼠标倾斜更利于阅读。
+
+20  Plus to menu morph / 加号变菜单
+不适合现有入口。首页“添加网站”的加号是跳转创建页，不是打开菜单。
+不能为了动画改变它的功能语义。
+
+21  Accordion expand / 折叠展开
+优先。活动日志、访客详情里的原生 details 展开。
+位置：ActivityLog.tsx、RecentVisitors.tsx。
+保留列表滚动位置和键盘操作，让内容高度变化更顺滑。
+
+22  Toast open/close / 轻提示出现关闭
+优先。全站保存、复制等成功提示。
+位置：Toaster.tsx、lib/toast.ts、styles/app.css。
+保留用户指定的页面中央位置、深浅主题和不拦截点击；仅升级动画。
+表单错误继续放在表单内。
+
+23  Like button / 点赞
+暂不适用。Plost 后台没有点赞功能，PureIP 的红心不应直接搬到统计后台。
+
+24  Learn more hover / 了解更多悬停
+低优先级。已有帮助或文档链接可酌情使用。
+位置：TrackingDocs.tsx、API 文档入口。
+不为此给所有纯文字按钮增加箭头或图标。
+
+25  Checkbox check / 方框勾选
+不优先。现有后台的开关类选项已经统一为 Toggle。
+不把开关改回原生方框；未来确实出现多选列表时再使用。
+
+26  Spinning counter / 数字滚轮
+已有。首页及站点卡片使用 RollingNumber。
+位置：RollingNumber.tsx、styles/management.css。
+可以统一参数，但保留“主动刷新滚一圈、切换卡片/列表不滚、初次显示不从零滚”的既有规则。
+
+27  Toggle / 开关
+优先。地图、公开/分享、站点检查、每日邮件和 Telegram 告警等开关。
+位置：Toggle.tsx、相应设置页面。
+保留现有尺寸、超椭圆轮廓、待保存/失败处理，只替换拨动反馈。
+
+28  Thinking states / AI 状态文字
+暂不适用。当前个人部署版没有 AI 助手执行过程界面。
+普通备份状态使用第 04 项即可。
+
+29  Reasoning stream / 推理过程滚动
+暂不适用。当前没有推理过程列表。
+
+30  Streaming text / 流式文字
+暂不适用。当前没有逐字输出的聊天或生成文本界面。
+
+31  Matrix dot loader / 点阵加载
+可选。小区域重新读取数据时可作为 DotsLoader 的替代款式。
+位置：DotsLoader.tsx、AnalyticsDashboard.tsx。
+不替代完整骨架，也不同时堆叠多种加载动画。
+
+32  Banner stacking / 提示堆叠
+低优先级。当前使用单条中央提示即可；连续保存不应铺满一摞消息。
+如以后出现需要同时保留的独立任务结果，再考虑有上限的队列。
+
+33  Text morph / 相同文字部分保留
+可选。复制/已复制、备份准备/备份完成等有共同片段的短标签。
+位置：TrackingSnippet.tsx、ApiKeyPanel.tsx、备份相关组件。
+六种语言要分别匹配；没有共同文字时回落到第 04 项。
+
+34  Text swap soft / 内容轻量替换
+优先评估。自动刷新的统计数值、在线人数和图表相关数值。
+位置：OverviewHero.tsx、VisitorGraph.tsx、各报表数值。
+建议自动刷新使用更轻的替换反馈，用户主动刷新仍按原规则滚动；这次没有改动现有数字更新规则。
+
+35  Donut chart / 环形图变化
+暂不适用。当前使用趋势图、横条与热力格，没有对应的环形图。
+不为使用动画改变已有图表类型或指标表达。
+
+本轮实际完成与验证
+1. 站点卡片：当前在线移到标题右侧；访客大数字、近 24 小时说明和涨跌百分比按基线排列。
+2. 语言菜单：深色黑底、浅紫色选中文字、绿色圆圈与白色对号；浅色白底、深紫色选中文字。
+3. 语言对号按原 Success check 配方接入，实测 500ms 四组出现动画和带 80ms 延迟的描边动画；实际路径长度校准为 21。
+4. 菜单保留打开以展示成功反馈；点击外部或 Esc 关闭。保存期间禁止重复提交；保存失败不播放成功动画。
+5. Chrome 检查了桌面、390px 手机卡片、深色语言菜单，以及切换语言和重复选择时的重播。
+6. 类型检查、未使用项检查、六语言完整性与差异格式检查通过。没有部署生产。

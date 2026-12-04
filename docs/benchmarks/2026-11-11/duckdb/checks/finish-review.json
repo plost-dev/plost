@@ -1,0 +1,9 @@
+{
+  "initial_disposition": "fix",
+  "scope": "All 22 original PNGs, 267 display records, 3 fixture hashes, 15 four-engine full report hash groups, 71 stored row/ID checks and 18 ClickHouse part counts",
+  "finding": "Single-scene PNGs omitted workload-specific methodology from the webpage",
+  "fix": "Shared, wrapping export footer for reads, lookup, ingestion, bulk, storage, engine memory and finite mixed experiment; four-engine provenance/resources included",
+  "verdict_disposition": "ship",
+  "finding_status": "resolved",
+  "verdict_scope": "Updated query/ingestion + added bulk/memory/mixed PNGs viewed; lookup/storage source branches checked; no further database measurement required"
+}

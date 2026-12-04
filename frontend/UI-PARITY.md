@@ -39,7 +39,7 @@
 
 ## 开发参照
 
-先启动 Go 本地测试实例在 3311 端口，再运行 `bun run reference`。用 `page=preferences`、`page=site-installation` 等参数选择页面，详见 `reference/README.md`。该开发页面只读取临时实例，不进入正式 Go 构建；开发服务拒绝转发写操作。它依赖工作区内保留的 `self-hosted/` 原版源码。
+先启动 Go 本地测试实例在 3311 端口，再通过 `PLOST_REFERENCE_APP=/绝对路径/legacy-workspace/self-hosted/app bun run reference` 显式指定归档的原版应用目录。用 `page=preferences`、`page=site-installation` 等参数选择页面，详见 `reference/README.md`。该开发页面只读取临时实例，不进入正式 Go 构建；开发服务拒绝转发写操作。普通开发和正式构建不依赖这份归档。
 
 ## 功能边界
 

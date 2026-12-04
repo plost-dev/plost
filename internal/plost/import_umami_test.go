@@ -653,3 +653,69 @@ func TestUmamiRollbackRemovesOnlyImportedEvents(t *testing.T) {
 		t.Fatal("rolling back an unknown site should fail")
 	}
 }
+
+func TestPostgresUmamiImporter(t *testing.T) {
+	x := newPostgresTestApp(t)
+	x.setup(t)
+	x.addSite(t, "example.com")
+	cfg := x.app.cfg
+	if imp, err := OpenConfiguredImporter(cfg, true); err == nil {
+		imp.Close()
+		t.Fatal("writer opened a running instance")
+	}
+	readonly, err := OpenConfiguredImporter(cfg, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := ImportOptions{Sites: map[string]string{fixA: "example.com", fixB: "nyc.example.com"}, CreateSites: true, Timezone: "America/New_York"}
+	if _, err = readonly.db.Exec("DELETE FROM sites"); err == nil {
+		t.Fatal("preview accepted a write")
+	}
+	preview, err := readonly.Run(t.Context(), umamiFixture(), opts)
+	readonly.Close()
+	if err != nil || preview.Snapshot != "" || len(preview.Sites) != 2 {
+		t.Fatalf("preview: %v", err)
+	}
+	if _, err = os.Stat(filepath.Join(cfg.DataDir, "plost.db")); !os.IsNotExist(err) {
+		t.Fatal("unexpected SQLite target")
+	}
+	if err = x.app.Close(); err != nil {
+		t.Fatal(err)
+	}
+	imp, err := OpenConfiguredImporter(cfg, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer imp.Close()
+	opts.Apply = true
+	bad := umamiFixture()
+	bad.hide = func(e UmamiEvent) bool { return e.Type == 1 && e.WebsiteID == fixA }
+	if _, err = imp.Run(t.Context(), bad, opts); !errors.Is(err, ErrReconcile) {
+		t.Fatalf("failed import should be rolled back: %v", err)
+	}
+	var count int
+	if err = imp.db.QueryRow("SELECT count(*) FROM events_v2").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("failed import kept rows: %v", err)
+	}
+	rep, err := imp.Run(t.Context(), umamiFixture(), opts)
+	if err != nil || len(rep.Sites) != 2 || rep.Sites[0].Inserted != 40 || rep.Sites[1].Inserted != 7 {
+		t.Fatalf("import: %v", err)
+	}
+	if info, err := os.Stat(rep.Snapshot); err != nil || info.Mode().Perm() != 0600 {
+		t.Fatalf("no private snapshot: %v", err)
+	}
+	rep, err = imp.Run(t.Context(), umamiFixture(), opts)
+	if err != nil || rep.Snapshot != "" || rep.Sites[0].AlreadyImported != 40 || rep.Sites[1].AlreadyImported != 7 {
+		t.Fatalf("repeat: %v", err)
+	}
+	if _, err = imp.db.Exec("INSERT INTO events_v2(site_id,timestamp,name,hostname,pathname,user_id,session_id) VALUES(1,?,'pageview','example.com','/','live','live-visit')", time.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	rb, err := imp.RollbackUmami(t.Context(), "example.com", true)
+	if err != nil || rb.Removed != 40 || rb.Snapshot == "" {
+		t.Fatalf("rollback: %v", err)
+	}
+	if err = imp.db.QueryRow("SELECT count(*) FROM events_v2").Scan(&count); err != nil || count != 8 {
+		t.Fatalf("rollback dropped unrelated events: %v", err)
+	}
+}

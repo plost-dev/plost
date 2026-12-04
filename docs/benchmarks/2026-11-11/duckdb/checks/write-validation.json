@@ -1,0 +1,854 @@
+[
+  {
+    "source": "results.jsonl",
+    "initial_rows": 100000,
+    "profile": "sqlite",
+    "metric": "bulk_append_64",
+    "totals": {
+      "actual_rows": 124576,
+      "expected_rows": 124576,
+      "passed": true,
+      "sum_id": 7759652176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 100000,
+    "profile": "duckdb_6",
+    "metric": "bulk_append_64",
+    "totals": {
+      "actual_rows": 124576,
+      "expected_rows": 124576,
+      "passed": true,
+      "sum_id": 7759652176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 100000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_64",
+    "totals": {
+      "actual_rows": 124576,
+      "expected_rows": 124576,
+      "passed": true,
+      "sum_id": 7759652176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 100000,
+    "profile": "duckdb_6",
+    "metric": "bulk_shuffled_64",
+    "totals": {
+      "actual_rows": 124576,
+      "expected_rows": 124576,
+      "passed": true,
+      "sum_id": 7759652176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 100000,
+    "profile": "sqlite",
+    "metric": "bulk_append_256",
+    "totals": {
+      "actual_rows": 124576,
+      "expected_rows": 124576,
+      "passed": true,
+      "sum_id": 7759652176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 100000,
+    "profile": "duckdb_6",
+    "metric": "bulk_append_256",
+    "totals": {
+      "actual_rows": 124576,
+      "expected_rows": 124576,
+      "passed": true,
+      "sum_id": 7759652176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 100000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_256",
+    "totals": {
+      "actual_rows": 124576,
+      "expected_rows": 124576,
+      "passed": true,
+      "sum_id": 7759652176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 100000,
+    "profile": "duckdb_6",
+    "metric": "bulk_shuffled_256",
+    "totals": {
+      "actual_rows": 124576,
+      "expected_rows": 124576,
+      "passed": true,
+      "sum_id": 7759652176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 100000,
+    "profile": "sqlite",
+    "metric": "bulk_append_16384",
+    "totals": {
+      "actual_rows": 198304,
+      "expected_rows": 198304,
+      "passed": true,
+      "sum_id": 19662337360
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 100000,
+    "profile": "duckdb_6",
+    "metric": "bulk_append_16384",
+    "totals": {
+      "actual_rows": 198304,
+      "expected_rows": 198304,
+      "passed": true,
+      "sum_id": 19662337360
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 100000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_16384",
+    "totals": {
+      "actual_rows": 198304,
+      "expected_rows": 198304,
+      "passed": true,
+      "sum_id": 19662337360
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 100000,
+    "profile": "duckdb_6",
+    "metric": "bulk_shuffled_16384",
+    "totals": {
+      "actual_rows": 198304,
+      "expected_rows": 198304,
+      "passed": true,
+      "sum_id": 19662337360
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 100000,
+    "profile": "sqlite",
+    "metric": "app_ingest_64",
+    "totals": {
+      "actual_rows": 101536,
+      "expected_rows": 101536,
+      "passed": true,
+      "sum_id": 5154830416
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 100000,
+    "profile": "duckdb_6",
+    "metric": "app_ingest_64",
+    "totals": {
+      "actual_rows": 101536,
+      "expected_rows": 101536,
+      "passed": true,
+      "sum_id": 5154830416
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 100000,
+    "profile": "sqlite",
+    "metric": "mixed_summary_30d",
+    "totals": {
+      "actual_rows": 108192,
+      "expected_rows": 108192,
+      "passed": true,
+      "sum_id": 5852808528
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 100000,
+    "profile": "duckdb_6",
+    "metric": "mixed_summary_30d",
+    "totals": {
+      "actual_rows": 108192,
+      "expected_rows": 108192,
+      "passed": true,
+      "sum_id": 5852808528
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "sqlite",
+    "metric": "bulk_append_64",
+    "totals": {
+      "actual_rows": 1024576,
+      "expected_rows": 1024576,
+      "passed": true,
+      "sum_id": 524878502176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "duckdb_6",
+    "metric": "bulk_append_64",
+    "totals": {
+      "actual_rows": 1024576,
+      "expected_rows": 1024576,
+      "passed": true,
+      "sum_id": 524878502176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_64",
+    "totals": {
+      "actual_rows": 1024576,
+      "expected_rows": 1024576,
+      "passed": true,
+      "sum_id": 524878502176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "duckdb_6",
+    "metric": "bulk_shuffled_64",
+    "totals": {
+      "actual_rows": 1024576,
+      "expected_rows": 1024576,
+      "passed": true,
+      "sum_id": 524878502176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "sqlite",
+    "metric": "bulk_append_256",
+    "totals": {
+      "actual_rows": 1024576,
+      "expected_rows": 1024576,
+      "passed": true,
+      "sum_id": 524878502176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "duckdb_6",
+    "metric": "bulk_append_256",
+    "totals": {
+      "actual_rows": 1024576,
+      "expected_rows": 1024576,
+      "passed": true,
+      "sum_id": 524878502176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_256",
+    "totals": {
+      "actual_rows": 1024576,
+      "expected_rows": 1024576,
+      "passed": true,
+      "sum_id": 524878502176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "duckdb_6",
+    "metric": "bulk_shuffled_256",
+    "totals": {
+      "actual_rows": 1024576,
+      "expected_rows": 1024576,
+      "passed": true,
+      "sum_id": 524878502176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "sqlite",
+    "metric": "bulk_append_16384",
+    "totals": {
+      "actual_rows": 1098304,
+      "expected_rows": 1098304,
+      "passed": true,
+      "sum_id": 603136387360
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "duckdb_6",
+    "metric": "bulk_append_16384",
+    "totals": {
+      "actual_rows": 1098304,
+      "expected_rows": 1098304,
+      "passed": true,
+      "sum_id": 603136387360
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_16384",
+    "totals": {
+      "actual_rows": 1098304,
+      "expected_rows": 1098304,
+      "passed": true,
+      "sum_id": 603136387360
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "duckdb_6",
+    "metric": "bulk_shuffled_16384",
+    "totals": {
+      "actual_rows": 1098304,
+      "expected_rows": 1098304,
+      "passed": true,
+      "sum_id": 603136387360
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "sqlite",
+    "metric": "app_ingest_64",
+    "totals": {
+      "actual_rows": 1001536,
+      "expected_rows": 1001536,
+      "passed": true,
+      "sum_id": 501537680416
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "duckdb_6",
+    "metric": "app_ingest_64",
+    "totals": {
+      "actual_rows": 1001536,
+      "expected_rows": 1001536,
+      "passed": true,
+      "sum_id": 501537680416
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "sqlite",
+    "metric": "mixed_summary_30d",
+    "totals": {
+      "actual_rows": 1008192,
+      "expected_rows": 1008192,
+      "passed": true,
+      "sum_id": 508226058528
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "duckdb_6",
+    "metric": "mixed_summary_30d",
+    "totals": {
+      "actual_rows": 1008192,
+      "expected_rows": 1008192,
+      "passed": true,
+      "sum_id": 508226058528
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "sqlite",
+    "metric": "bulk_append_64",
+    "totals": {
+      "actual_rows": 3024576,
+      "expected_rows": 3024576,
+      "passed": true,
+      "sum_id": 4574031502176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "duckdb_6",
+    "metric": "bulk_append_64",
+    "totals": {
+      "actual_rows": 3024576,
+      "expected_rows": 3024576,
+      "passed": true,
+      "sum_id": 4574031502176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_64",
+    "totals": {
+      "actual_rows": 3024576,
+      "expected_rows": 3024576,
+      "passed": true,
+      "sum_id": 4574031502176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "duckdb_6",
+    "metric": "bulk_shuffled_64",
+    "totals": {
+      "actual_rows": 3024576,
+      "expected_rows": 3024576,
+      "passed": true,
+      "sum_id": 4574031502176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "sqlite",
+    "metric": "bulk_append_256",
+    "totals": {
+      "actual_rows": 3024576,
+      "expected_rows": 3024576,
+      "passed": true,
+      "sum_id": 4574031502176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "duckdb_6",
+    "metric": "bulk_append_256",
+    "totals": {
+      "actual_rows": 3024576,
+      "expected_rows": 3024576,
+      "passed": true,
+      "sum_id": 4574031502176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_256",
+    "totals": {
+      "actual_rows": 3024576,
+      "expected_rows": 3024576,
+      "passed": true,
+      "sum_id": 4574031502176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "duckdb_6",
+    "metric": "bulk_shuffled_256",
+    "totals": {
+      "actual_rows": 3024576,
+      "expected_rows": 3024576,
+      "passed": true,
+      "sum_id": 4574031502176
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "sqlite",
+    "metric": "bulk_append_16384",
+    "totals": {
+      "actual_rows": 3098304,
+      "expected_rows": 3098304,
+      "passed": true,
+      "sum_id": 4799745387360
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "duckdb_6",
+    "metric": "bulk_append_16384",
+    "totals": {
+      "actual_rows": 3098304,
+      "expected_rows": 3098304,
+      "passed": true,
+      "sum_id": 4799745387360
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "sqlite",
+    "metric": "bulk_shuffled_16384",
+    "totals": {
+      "actual_rows": 3098304,
+      "expected_rows": 3098304,
+      "passed": true,
+      "sum_id": 4799745387360
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "duckdb_6",
+    "metric": "bulk_shuffled_16384",
+    "totals": {
+      "actual_rows": 3098304,
+      "expected_rows": 3098304,
+      "passed": true,
+      "sum_id": 4799745387360
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "sqlite",
+    "metric": "app_ingest_64",
+    "totals": {
+      "actual_rows": 3001536,
+      "expected_rows": 3001536,
+      "passed": true,
+      "sum_id": 4504610680416
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "duckdb_6",
+    "metric": "app_ingest_64",
+    "totals": {
+      "actual_rows": 3001536,
+      "expected_rows": 3001536,
+      "passed": true,
+      "sum_id": 4504610680416
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "sqlite",
+    "metric": "mixed_summary_30d",
+    "totals": {
+      "actual_rows": 3008192,
+      "expected_rows": 3008192,
+      "passed": true,
+      "sum_id": 4524611058528
+    }
+  },
+  {
+    "source": "results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "duckdb_6",
+    "metric": "mixed_summary_30d",
+    "totals": {
+      "actual_rows": 3008192,
+      "expected_rows": 3008192,
+      "passed": true,
+      "sum_id": 4524611058528
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 100000,
+    "profile": "postgres",
+    "metric": "input_sha256",
+    "totals": {
+      "actual_rows": 100000,
+      "expected_rows": 100000,
+      "passed": true,
+      "sum_id": 5000050000
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 100000,
+    "profile": "postgres",
+    "metric": "bulk_append_64",
+    "totals": {
+      "actual_rows": 124576,
+      "expected_rows": 124576,
+      "passed": true,
+      "sum_id": 7759652176
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 100000,
+    "profile": "postgres",
+    "metric": "bulk_shuffled_64",
+    "totals": {
+      "actual_rows": 124576,
+      "expected_rows": 124576,
+      "passed": true,
+      "sum_id": 7759652176
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 100000,
+    "profile": "postgres",
+    "metric": "bulk_append_256",
+    "totals": {
+      "actual_rows": 124576,
+      "expected_rows": 124576,
+      "passed": true,
+      "sum_id": 7759652176
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 100000,
+    "profile": "postgres",
+    "metric": "bulk_shuffled_256",
+    "totals": {
+      "actual_rows": 124576,
+      "expected_rows": 124576,
+      "passed": true,
+      "sum_id": 7759652176
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 100000,
+    "profile": "postgres",
+    "metric": "bulk_append_16384",
+    "totals": {
+      "actual_rows": 198304,
+      "expected_rows": 198304,
+      "passed": true,
+      "sum_id": 19662337360
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 100000,
+    "profile": "postgres",
+    "metric": "bulk_shuffled_16384",
+    "totals": {
+      "actual_rows": 198304,
+      "expected_rows": 198304,
+      "passed": true,
+      "sum_id": 19662337360
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "postgres",
+    "metric": "input_sha256",
+    "totals": {
+      "actual_rows": 1000000,
+      "expected_rows": 1000000,
+      "passed": true,
+      "sum_id": 500000500000
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "postgres",
+    "metric": "bulk_append_64",
+    "totals": {
+      "actual_rows": 1024576,
+      "expected_rows": 1024576,
+      "passed": true,
+      "sum_id": 524878502176
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "postgres",
+    "metric": "bulk_shuffled_64",
+    "totals": {
+      "actual_rows": 1024576,
+      "expected_rows": 1024576,
+      "passed": true,
+      "sum_id": 524878502176
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "postgres",
+    "metric": "bulk_append_256",
+    "totals": {
+      "actual_rows": 1024576,
+      "expected_rows": 1024576,
+      "passed": true,
+      "sum_id": 524878502176
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "postgres",
+    "metric": "bulk_shuffled_256",
+    "totals": {
+      "actual_rows": 1024576,
+      "expected_rows": 1024576,
+      "passed": true,
+      "sum_id": 524878502176
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "postgres",
+    "metric": "bulk_append_16384",
+    "totals": {
+      "actual_rows": 1098304,
+      "expected_rows": 1098304,
+      "passed": true,
+      "sum_id": 603136387360
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 1000000,
+    "profile": "postgres",
+    "metric": "bulk_shuffled_16384",
+    "totals": {
+      "actual_rows": 1098304,
+      "expected_rows": 1098304,
+      "passed": true,
+      "sum_id": 603136387360
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "postgres",
+    "metric": "input_sha256",
+    "totals": {
+      "actual_rows": 3000000,
+      "expected_rows": 3000000,
+      "passed": true,
+      "sum_id": 4500001500000
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "postgres",
+    "metric": "bulk_append_64",
+    "totals": {
+      "actual_rows": 3024576,
+      "expected_rows": 3024576,
+      "passed": true,
+      "sum_id": 4574031502176
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "postgres",
+    "metric": "bulk_shuffled_64",
+    "totals": {
+      "actual_rows": 3024576,
+      "expected_rows": 3024576,
+      "passed": true,
+      "sum_id": 4574031502176
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "postgres",
+    "metric": "bulk_append_256",
+    "totals": {
+      "actual_rows": 3024576,
+      "expected_rows": 3024576,
+      "passed": true,
+      "sum_id": 4574031502176
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "postgres",
+    "metric": "bulk_shuffled_256",
+    "totals": {
+      "actual_rows": 3024576,
+      "expected_rows": 3024576,
+      "passed": true,
+      "sum_id": 4574031502176
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "postgres",
+    "metric": "bulk_append_16384",
+    "totals": {
+      "actual_rows": 3098304,
+      "expected_rows": 3098304,
+      "passed": true,
+      "sum_id": 4799745387360
+    }
+  },
+  {
+    "source": "postgres-results.jsonl",
+    "initial_rows": 3000000,
+    "profile": "postgres",
+    "metric": "bulk_shuffled_16384",
+    "totals": {
+      "actual_rows": 3098304,
+      "expected_rows": 3098304,
+      "passed": true,
+      "sum_id": 4799745387360
+    }
+  },
+  {
+    "source": "duckdb-native-index.jsonl",
+    "initial_rows": 3000000,
+    "profile": "duckdb_existing_column_sets",
+    "metric": "app_ingest_64",
+    "totals": {
+      "actual_rows": 3001536,
+      "expected_rows": 3001536,
+      "passed": true,
+      "sum_id": 4504610680416
+    }
+  },
+  {
+    "source": "duckdb-native-index.jsonl",
+    "initial_rows": 3000000,
+    "profile": "duckdb_native_lookup_index",
+    "metric": "app_ingest_64",
+    "totals": {
+      "actual_rows": 3001536,
+      "expected_rows": 3001536,
+      "passed": true,
+      "sum_id": 4504610680416
+    }
+  }
+]

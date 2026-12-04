@@ -1,0 +1,197 @@
+[
+  {
+    "args": [
+      1,
+      1790899200,
+      1793491200
+    ],
+    "name": "browsers",
+    "sql": [
+      "SELECT browser,count(DISTINCT COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_v2 WHERE site_id=? AND timestamp\u003e=? AND timestamp\u003c? AND name='pageview' GROUP BY browser ORDER BY n DESC,browser LIMIT 50"
+    ]
+  },
+  {
+    "args": [
+      1,
+      1790899200,
+      1793491200
+    ],
+    "name": "cities",
+    "sql": [
+      "SELECT country_code,city,max(city_zh),count(DISTINCT COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_v2 WHERE site_id=? AND timestamp\u003e=? AND timestamp\u003c? AND name='pageview' AND city\u003c\u003e'' AND country_code\u003c\u003e'' GROUP BY 1,2 ORDER BY n DESC,1,2 LIMIT 1000"
+    ]
+  },
+  {
+    "args": [
+      1,
+      1790899200,
+      1793491200
+    ],
+    "name": "countries",
+    "sql": [
+      "SELECT country_code,count(DISTINCT COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_v2 WHERE site_id=? AND timestamp\u003e=? AND timestamp\u003c? AND name='pageview' GROUP BY country_code ORDER BY n DESC,country_code LIMIT 300"
+    ]
+  },
+  {
+    "args": [
+      1,
+      1790899200,
+      1793491200
+    ],
+    "name": "devices",
+    "sql": [
+      "SELECT device,count(DISTINCT COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_v2 WHERE site_id=? AND timestamp\u003e=? AND timestamp\u003c? AND name='pageview' GROUP BY device ORDER BY n DESC,device LIMIT 50"
+    ]
+  },
+  {
+    "args": [
+      1,
+      1790899200,
+      1793491200
+    ],
+    "name": "entry_pages",
+    "sql": [
+      "SELECT pathname,count(DISTINCT visitor) AS n FROM (SELECT pathname,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,row_number() OVER (PARTITION BY session_id ORDER BY timestamp ASC,id ASC) AS rn FROM events_v2 WHERE site_id=? AND timestamp\u003e=? AND timestamp\u003c? AND name='pageview') AS ordered_pages WHERE rn=1 GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200"
+    ]
+  },
+  {
+    "args": [
+      1,
+      1790899200,
+      1793491200
+    ],
+    "name": "exit_pages",
+    "sql": [
+      "SELECT pathname,count(DISTINCT visitor) AS n FROM (SELECT pathname,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,row_number() OVER (PARTITION BY session_id ORDER BY timestamp DESC,id DESC) AS rn FROM events_v2 WHERE site_id=? AND timestamp\u003e=? AND timestamp\u003c? AND name='pageview') AS ordered_pages WHERE rn=1 GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200"
+    ]
+  },
+  {
+    "args": [
+      1,
+      1790899200,
+      1793491200
+    ],
+    "name": "languages",
+    "sql": [
+      "SELECT language,count(DISTINCT COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_v2 WHERE site_id=? AND timestamp\u003e=? AND timestamp\u003c? AND name='pageview' GROUP BY language ORDER BY n DESC,language LIMIT 50"
+    ]
+  },
+  {
+    "args": [
+      1,
+      1790899200,
+      1793491200
+    ],
+    "name": "os",
+    "sql": [
+      "SELECT os,count(DISTINCT COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_v2 WHERE site_id=? AND timestamp\u003e=? AND timestamp\u003c? AND name='pageview' GROUP BY os ORDER BY n DESC,os LIMIT 50"
+    ]
+  },
+  {
+    "args": [
+      1,
+      1790899200,
+      1793491200
+    ],
+    "name": "page_visitors",
+    "sql": [
+      "SELECT pathname,count(DISTINCT COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_v2 WHERE site_id=? AND timestamp\u003e=? AND timestamp\u003c? AND name='pageview' GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200"
+    ]
+  },
+  {
+    "args": [
+      1,
+      1790899200,
+      1793491200
+    ],
+    "name": "pages",
+    "sql": [
+      "SELECT pathname,count(*) AS n FROM events_v2 WHERE site_id=? AND timestamp\u003e=? AND timestamp\u003c? AND name='pageview' GROUP BY pathname ORDER BY n DESC,pathname LIMIT 50"
+    ]
+  },
+  {
+    "args": [
+      1,
+      1790899200,
+      1793491200
+    ],
+    "name": "regions",
+    "sql": [
+      "SELECT country_code,region,count(DISTINCT COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_v2 WHERE site_id=? AND timestamp\u003e=? AND timestamp\u003c? AND name='pageview' AND region\u003c\u003e'' AND country_code\u003c\u003e'' GROUP BY 1,2 ORDER BY n DESC,1,2 LIMIT 1000"
+    ]
+  },
+  {
+    "args": [
+      1,
+      1790899200,
+      1793491200
+    ],
+    "name": "screens",
+    "sql": [
+      "SELECT screen,count(DISTINCT COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_v2 WHERE site_id=? AND timestamp\u003e=? AND timestamp\u003c? AND name='pageview' GROUP BY screen ORDER BY n DESC,screen LIMIT 50"
+    ]
+  },
+  {
+    "args": [
+      1,
+      1790899200,
+      1793491200
+    ],
+    "name": "sources",
+    "sql": [
+      "SELECT referrer_source,count(DISTINCT COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_v2 WHERE site_id=? AND timestamp\u003e=? AND timestamp\u003c? AND name='pageview' GROUP BY referrer_source ORDER BY n DESC,referrer_source LIMIT 50"
+    ]
+  },
+  {
+    "args": [
+      1,
+      1790899200,
+      1793491200
+    ],
+    "name": "summary",
+    "sql": [
+      "WITH ev AS MATERIALIZED (SELECT COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_v2 WHERE site_id=? AND timestamp\u003e=? AND timestamp\u003c? AND name='pageview'), visits AS (SELECT count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit) SELECT u.visitors,v.visits,v.pageviews,v.bounce,v.duration FROM (SELECT count(DISTINCT visitor) AS visitors FROM ev) AS u CROSS JOIN (SELECT count(*) AS visits,COALESCE(sum(pv),0) AS pageviews,COALESCE(100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*),0) AS bounce,COALESCE(avg(dur),0) AS duration FROM visits) AS v"
+    ]
+  },
+  {
+    "args": [
+      1790985600,
+      1791072000,
+      1791158400,
+      1791244800,
+      1791331200,
+      1791417600,
+      1791504000,
+      1791590400,
+      1791676800,
+      1791763200,
+      1791849600,
+      1791936000,
+      1792022400,
+      1792108800,
+      1792195200,
+      1792281600,
+      1792368000,
+      1792454400,
+      1792540800,
+      1792627200,
+      1792713600,
+      1792800000,
+      1792886400,
+      1792972800,
+      1793059200,
+      1793145600,
+      1793232000,
+      1793318400,
+      1793404800,
+      1793491200,
+      1,
+      1790899200,
+      1793491200
+    ],
+    "name": "trend",
+    "sql": [
+      "WITH ev AS MATERIALIZED (SELECT CASE WHEN timestamp\u003c? THEN 0 WHEN timestamp\u003c? THEN 1 WHEN timestamp\u003c? THEN 2 WHEN timestamp\u003c? THEN 3 WHEN timestamp\u003c? THEN 4 WHEN timestamp\u003c? THEN 5 WHEN timestamp\u003c? THEN 6 WHEN timestamp\u003c? THEN 7 WHEN timestamp\u003c? THEN 8 WHEN timestamp\u003c? THEN 9 WHEN timestamp\u003c? THEN 10 WHEN timestamp\u003c? THEN 11 WHEN timestamp\u003c? THEN 12 WHEN timestamp\u003c? THEN 13 WHEN timestamp\u003c? THEN 14 WHEN timestamp\u003c? THEN 15 WHEN timestamp\u003c? THEN 16 WHEN timestamp\u003c? THEN 17 WHEN timestamp\u003c? THEN 18 WHEN timestamp\u003c? THEN 19 WHEN timestamp\u003c? THEN 20 WHEN timestamp\u003c? THEN 21 WHEN timestamp\u003c? THEN 22 WHEN timestamp\u003c? THEN 23 WHEN timestamp\u003c? THEN 24 WHEN timestamp\u003c? THEN 25 WHEN timestamp\u003c? THEN 26 WHEN timestamp\u003c? THEN 27 WHEN timestamp\u003c? THEN 28 WHEN timestamp\u003c? THEN 29 ELSE -1 END AS bucket,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_v2 WHERE site_id=? AND timestamp\u003e=? AND timestamp\u003c? AND name='pageview'), vi AS (SELECT min(bucket) AS bucket,count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit), b AS (SELECT bucket,count(*) AS pv FROM ev GROUP BY bucket), va AS (SELECT bucket,count(*) AS n,100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*) AS bounce,avg(dur) AS dur FROM vi GROUP BY bucket), vu AS (SELECT bucket,count(DISTINCT visitor) AS n FROM ev GROUP BY bucket) SELECT b.bucket,COALESCE(vu.n,0),b.pv,COALESCE(va.n,0),COALESCE(va.bounce,0),COALESCE(va.dur,0) FROM b LEFT JOIN vu ON vu.bucket=b.bucket LEFT JOIN va ON va.bucket=b.bucket"
+    ]
+  }
+]

@@ -1,0 +1,27 @@
+投稿位置：https://github.com/ruanyf/weekly/issues/new
+
+建议标题：
+【开源自荐】Plost：基于 Go + SQLite 的轻量自托管网站统计工具
+
+正文：submission.md 中除第一行标题以外的内容。
+
+配图：
+01-statistics-light.jpg：浅色统计主图，1120 × 1229。
+02-reports-light.jpg：报表细节，1120 × 1138。
+03-statistics-dark.jpg：深色统计主图，1120 × 1229。
+
+将三张图拖入 GitHub Issue 编辑框，GitHub 会生成可公开访问的图片地址。
+用对应地址替换正文中的相对图片路径，预览无误后提交。
+已通过 Chrome 使用 gentpan 账号提交 Weekly Issue：
+https://github.com/ruanyf/weekly/issues/13206
+三张截图已上传并核对显示正常。未推送或发布项目代码。
+
+截图说明：
+使用当前个人部署版源码构建，通过 Google Chrome 截图，裁去页面两侧空白。
+临时演示库包含三个示例站点、31 天共 48,937 条模拟浏览记录和模拟在线检查历史。
+所有演示数据均在 /tmp/plost-weekly-ofauPm 中新建，未读取或修改既有实例数据。
+
+体积口径：
+本地 darwin/arm64，CGO_ENABLED=0，go build -trimpath -ldflags='-s -w'。
+可执行文件 35,411,506 字节，约 35.4 MB / 33.8 MiB。
+不含统计数据库、GeoIP 数据文件、配置或备份。没有进行内存或吞吐量基准测试。

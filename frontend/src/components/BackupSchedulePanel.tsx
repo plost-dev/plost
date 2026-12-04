@@ -1,3 +1,4 @@
+import { Select } from "~/components/Select"
 import { useCallback, useEffect, useState } from "react"
 import { Tile } from "./ui"
 import { ActionButton } from "./ActionButton"
@@ -44,6 +45,7 @@ export function BackupSchedulePanel() {
   const [connection, setConnection] = useState<{ bucket: string } | null>(null)
   const [connectionError, setConnectionError] = useState("")
   const [restoring, setRestoring] = useState<{ source: string, label: string } | null>(null)
+  const [restorePending, setRestorePending] = useState(false)
   const [msg, setMsg] = useState("")
   const [err, setErr] = useState("")
   const [busy, setBusy] = useState("")
@@ -120,14 +122,14 @@ export function BackupSchedulePanel() {
 
   return <>
     <SettingsForm onSubmit={save}>
-      <fieldset disabled={!!busy} className="backup-form-fields">
+      <fieldset disabled={!!busy || restorePending} className="backup-form-fields">
         <Tile icon="cloud" brand={form.provider === "r2" ? "cloudflare" : undefined} id="storage" title={t("对象存储")}
           actions={<Toggle checked={form.cloudEnabled} onChange={next => set("cloudEnabled", next)} labelFirst>{t("每次备份后上传到云存储")}</Toggle>}>
           <div className="backup-fields">
             <Field label={t("存储服务")}>
-              <select className="squircle input" value={form.provider} onChange={e => set("provider", e.target.value as Settings["provider"])}>
+              <Select aria-label={t("存储服务")}  className="squircle input" value={form.provider} onValueChange={value => set("provider", value as Settings["provider"])}>
                 <option value="r2">Cloudflare R2</option><option value="s3">Amazon S3</option>
-              </select>
+              </Select>
             </Field>
             <Field label={t("存储桶（Bucket）")} hint={t("填写已创建的桶名称，不含路径。")}>
               <input className="squircle input" maxLength={63} value={form.bucket} placeholder="plost-backups" autoCapitalize="none" spellCheck={false} onChange={e => set("bucket", e.target.value)} />
@@ -175,14 +177,14 @@ export function BackupSchedulePanel() {
         <Tile icon="clock" id="schedule" title={t("自动备份")}>
           <div className="backup-fields">
             <Field label={t("备份频率")} hint={frequency === "hourly" ? t("距离上次成功备份满一小时后执行，服务每 30 秒检查一次。") : undefined}>
-              <select className="squircle input" title={t("选择“仅手动”可关闭自动备份。")} value={frequency} onChange={e => set("schedule", e.target.value as Settings["schedule"])}>
+              <Select aria-label={t("备份频率")}  className="squircle input" title={t("选择“仅手动”可关闭自动备份。")} value={frequency} onValueChange={value => set("schedule", value as Settings["schedule"])}>
                 <option value="off">{t("仅手动")}</option><option value="hourly">{t("每小时")}</option><option value="daily">{t("每天")}</option><option value="weekly">{t("每周")}</option>
-              </select>
+              </Select>
             </Field>
             {frequency === "weekly" ? <Field label={t("执行日期")}>
-              <select className="squircle input" value={form.weekday} onChange={e => set("weekday", Number(e.target.value))}>
+              <Select aria-label={t("执行日期")}  className="squircle input" value={form.weekday} onValueChange={value => set("weekday", Number(value))}>
                 {["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"].map((day, i) => <option key={day} value={i}>{t(day)}</option>)}
-              </select>
+              </Select>
             </Field> : null}
             {frequency === "daily" || frequency === "weekly" ? <Field label={t("执行时间")} hint={t("按服务器时区 {0} 执行。", { 0: saved.scheduleTimezone })}>
               <input className="squircle input" type="time" required value={String(form.hour).padStart(2, "0") + ":" + String(form.minute).padStart(2, "0")} onChange={e => {
@@ -220,20 +222,20 @@ export function BackupSchedulePanel() {
       {saved.lastStatus === "error" && saved.lastError ? <p className="squircle settings-feedback is-error">{t("最近一次错误：{0}", { 0: message(saved.lastError) })}</p> : null}
       {dirty ? <p className="backup-unsaved-hint">{t("请先保存修改，再执行备份、扫描或恢复。连接测试可以直接使用当前填写的信息。")}</p> : null}
       <div className="backup-run-actions">
-        <ActionButton loading={busy === "run" || saved.running} disabled={!!busy || saved.running || dirty || !canRun} onClick={() => perform("run", async () => {
+        <ActionButton loading={busy === "run" || saved.running} disabled={!!busy || restorePending || saved.running || dirty || !canRun} onClick={() => perform("run", async () => {
           await rpc("/api/backup/run", "POST", {})
           setSaved(cur => cur && { ...cur, running: true })
           setMsg(t("已开始备份，完成后会显示在这里。"))
         })}>{t(saved.running ? "备份中" : "立即备份")}</ActionButton>
-        <ActionButton loading={busy === "scan"} disabled={!!busy || dirty || !saved.cloudConfigured} onClick={() => perform("scan", async () => {
+        <ActionButton loading={busy === "scan"} disabled={!!busy || restorePending || dirty || !saved.cloudConfigured} onClick={() => perform("scan", async () => {
           const rows = await rpc<BackupFile[]>("/api/backup/cloud/scan", "POST", {})
           setCloud(rows)
           setMsg(rows.length ? t("找到 {0} 份备份", { 0: rows.length }) : t("这个桶里还没有 Plost 备份"))
         })}>{t(busy === "scan" ? "扫描中" : "扫描云端备份")}</ActionButton>
       </div>
-      <BackupList title="本地备份" empty="还没有本地备份。" items={local} source="local" onDownload={name => location.assign("/api/backup/local/" + encodeURIComponent(name))} onRestore={setRestoring} disabled={!!busy || dirty} />
-      {cloud ? <BackupList title="云端备份" empty="这个目录下还没有 Plost 备份" items={cloud} source="cloud" onRestore={setRestoring} disabled={!!busy || dirty} /> : null}
-      {restoring ? <RestoreForm key={restoring.source} source={restoring.source} label={restoring.label} onCancel={() => setRestoring(null)} /> : null}
+      <BackupList title="本地备份" empty="还没有本地备份。" items={local} source="local" onDownload={name => location.assign("/api/backup/local/" + encodeURIComponent(name))} onRestore={setRestoring} disabled={!!busy || restorePending || dirty} />
+      {cloud ? <BackupList title="云端备份" empty="这个目录下还没有 Plost 备份" items={cloud} source="cloud" onRestore={setRestoring} disabled={!!busy || restorePending || dirty} /> : null}
+      {restoring ? <RestoreForm key={restoring.source} source={restoring.source} label={restoring.label} onPendingChange={setRestorePending} onCancel={() => setRestoring(null)} /> : null}
       <p className="backup-restore-note"><UIIcon name="warn" />{t("恢复会覆盖当前数据库。请确认备份后再操作。")}</p>
     </Tile>
   </>

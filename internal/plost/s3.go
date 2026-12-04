@@ -24,6 +24,11 @@ import (
 
 var errNotPublic = errors.New("storage address is not public")
 
+// A single PUT is limited by object storage even though local backups can be larger.
+// Use the conservative decimal 5 GB limit for S3-compatible providers.
+const maxS3SinglePutBytes int64 = 5_000_000_000
+const errCloudBackupTooLarge = safeError("云存储单次上传最多支持 5 GB 备份文件，本地备份不受此限制")
+
 var reservedRanges = func() []netip.Prefix {
 	var out []netip.Prefix
 	for _, p := range []string{"100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4", "2001:db8::/32", "64:ff9b::/96", "100::/64"} {
@@ -277,6 +282,9 @@ func (c *s3Client) list(ctx context.Context, prefix string, max int) ([]s3Object
 }
 
 func (c *s3Client) put(ctx context.Context, key string, f *os.File, size int64) error {
+	if size > maxS3SinglePutBytes {
+		return errCloudBackupTooLarge
+	}
 	resp, err := c.do(ctx, http.MethodPut, key, nil, f, size)
 	if err != nil {
 		return err
@@ -300,6 +308,8 @@ func cloudFailureMessage(err error) string {
 	var cert *tls.CertificateVerificationError
 	var netErr net.Error
 	switch {
+	case errors.Is(err, errCloudBackupTooLarge):
+		return string(errCloudBackupTooLarge)
 	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()):
 		return "连接存储服务超时，请检查 Endpoint 或稍后重试"
 	case errors.Is(err, errNotPublic):
@@ -310,6 +320,8 @@ func cloudFailureMessage(err error) string {
 		return "存储地址的 HTTPS 证书验证失败"
 	case errors.As(err, &s3):
 		switch {
+		case s3.Status == http.StatusRequestEntityTooLarge || s3.Code == "EntityTooLarge":
+			return string(errCloudBackupTooLarge)
 		case s3.Status == 401 || s3.Status == 403 || strings.Contains("AccessDenied InvalidAccessKeyId SignatureDoesNotMatch InvalidToken ExpiredToken", s3.Code) && s3.Code != "":
 			return "认证或权限失败，请检查密钥和存储桶权限"
 		case s3.Status == 404 || s3.Code == "NoSuchBucket":

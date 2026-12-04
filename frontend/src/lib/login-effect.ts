@@ -11,10 +11,10 @@ export const LOGIN_EFFECTS = [
 
 export type LoginEffect = typeof LOGIN_EFFECTS[number]["value"]
 
-export const DEFAULT_LOGIN_EFFECT: LoginEffect = "aurora"
+const DEFAULT_LOGIN_EFFECT: LoginEffect = "aurora"
 const STORAGE_KEY = "plost:login-effect"
 
-export function isLoginEffect(value: unknown): value is LoginEffect {
+function isLoginEffect(value: unknown): value is LoginEffect {
   return typeof value === "string" && LOGIN_EFFECTS.some(effect => effect.value === value)
 }
 

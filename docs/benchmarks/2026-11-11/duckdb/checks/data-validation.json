@@ -1,0 +1,10 @@
+{
+  "four_engine_records": 156,
+  "personal_records": 111,
+  "four_engine_full_report_hash_groups": 15,
+  "same_input_sha256_groups": 3,
+  "all_raw_medians": "verified",
+  "clickhouse_write_cases": "18 prior cases independently validated in source ClickHouse study; retained parts row totals match expected counts",
+  "stored_row_and_id_checks": 71,
+  "row_check_scope": "68 write/mixed probes plus 3 PostgreSQL initial loads; CH uses separate retained part row totals"
+}

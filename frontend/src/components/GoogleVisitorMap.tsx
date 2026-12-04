@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react"
-import { UIIcon } from "./UIIcon"
-import { CountryFlag } from "./icons"
+import { createCountryMarker, ExternalVisitorMapFrame, positionCountryTooltip, readMapPalette, type CountryTooltip } from "./VisitorMapControls"
 import { useT } from "~/lib/i18n"
-import { numberShort } from "~/lib/format"
 import { liveDot, pointKey, useLiveArrivals, usePointArrivals, type LivePoint } from "~/lib/live-arrivals"
 import { loadWorldMap, type WorldJsonCountryData } from "~/lib/world-countries"
 import { googleMapLook, type GoogleMapStyleId } from "~/lib/google-map-styles"
@@ -35,7 +33,7 @@ export function GoogleVisitorMap({ apiKey, styleId, rows, live, points = [], sho
   const props = useRef({ rows, live, arrivals, points, pointArrivals, onCountryClick, onFailure, t })
   props.current = { rows, live, arrivals, points, pointArrivals, onCountryClick, onFailure, t }
   const [loaded, setLoaded] = useState(false)
-  const [hovered, setHovered] = useState<{ country: VisitorCountry; x: number; y: number } | null>(null)
+  const [hovered, setHovered] = useState<CountryTooltip | null>(null)
 
   useEffect(() => {
     const element = container.current
@@ -48,25 +46,21 @@ export function GoogleVisitorMap({ apiKey, styleId, rows, live, points = [], sho
     const fail = () => { if (!disposed) props.current.onFailure() }
     window.gm_authFailure = fail
     const dark = () => document.documentElement.dataset.theme === "dark"
-    const palette = () => {
-      const styles = getComputedStyle(element)
-      return { low: styles.getPropertyValue("--mapbox-accent-low").trim(), high: styles.getPropertyValue("--mapbox-accent-high").trim(), border: styles.getPropertyValue("--mapbox-accent-border").trim() }
-    }
     const show = (country: VisitorCountry, x: number, y: number) =>
-      setHovered({ country, x: Math.max(8, Math.min(x + 12, element.clientWidth - 184)), y: Math.max(8, Math.min(y + 12, element.clientHeight - 100)) })
+      setHovered(positionCountryTooltip(element, country, x, y))
     void (async () => {
       try {
         const [maps, features] = await Promise.all([loadGoogleMaps(apiKey, locale), loadWorldMap()]) as [Maps, WorldJsonCountryData[]]
         if (disposed) return
         clearTimeout(timer)
         const map = new maps.Map(element, {
-          ...HOME, minZoom: 1, maxZoom: 6, disableDefaultUI: true, clickableIcons: false, gestureHandling: "cooperative",
+          ...HOME, minZoom: 1, maxZoom: 6, disableDefaultUI: true, clickableIcons: false, gestureHandling: "cooperative", scrollwheel: false,
           ...googleMapLook(styleId, dark()),
         })
         mapRef.current = map
         let byCode = new Map<string, VisitorCountry>()
         const restyle = () => {
-          const colors = palette()
+          const colors = readMapPalette(element)
           map.data.setStyle((feature: Maps) => ({
             fillColor: mix(colors.low, colors.high, Number(feature.getProperty("weight")) || 0), fillOpacity: 0.6,
             strokeColor: colors.border, strokeWeight: 0.6, cursor: "pointer",
@@ -89,17 +83,9 @@ export function GoogleVisitorMap({ apiKey, styleId, rows, live, points = [], sho
           setCountries(countries: VisitorCountry[]) {
             this.layer.replaceChildren()
             this.items = countries.map(country => {
-              const button = document.createElement("button")
-              button.type = "button"
-              button.className = `mapbox-country-marker google-country-marker${country.live ? " has-live" : ""}${props.current.arrivals.has(country.code.toUpperCase()) ? " is-arrival" : ""}`
-              button.setAttribute("aria-label", `${country.name} · ${country.visitors} ${props.current.t("访客")}`)
-              const flag = document.createElement("img")
-              flag.src = `/images/flags/1x1/${country.code.toLowerCase()}.svg`; flag.alt = ""; flag.draggable = false
-              button.append(flag)
-              if (country.live) { const dot = document.createElement("span"); dot.className = "mapbox-live-dot"; button.append(dot) }
+              const button = createCountryMarker(country, props.current.arrivals.has(country.code.toUpperCase()), props.current.t("访客"))
+              button.classList.add("google-country-marker")
               button.addEventListener("mouseenter", () => { const r = button.getBoundingClientRect(), box = stage.getBoundingClientRect(); show(country, r.left - box.left, r.top - box.top) })
-              // A click selects the country without focusing the marker, so no focus ring is left round the flag.
-              button.addEventListener("mousedown", event => event.preventDefault())
               button.addEventListener("mouseleave", () => setHovered(null))
               button.addEventListener("click", event => { event.stopPropagation(); props.current.onCountryClick?.(country.code) })
               this.layer.append(button)
@@ -145,21 +131,10 @@ export function GoogleVisitorMap({ apiKey, styleId, rows, live, points = [], sho
   }, [apiKey, styleId, locale])
   useEffect(() => { update.current?.() }, [rows, live, arrivals, points, pointArrivals, t])
 
-  return <div className="relative">
-    <div className="squircle map-stage mapbox-stage google-map-stage" data-show-flags={showFlags}>
-      <div ref={container} className="mapbox-viewport" aria-label={t("访客分布")} />
-      <div className="squircle map-controls absolute top-2.5 end-2.5 z-10 flex overflow-hidden border border-gray-200 bg-white/90 shadow-sm backdrop-blur-sm">
-        <button type="button" className="squircle px-2.5 py-1 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-40" disabled={!loaded} aria-label={t("放大")} onClick={() => mapRef.current?.setZoom((mapRef.current.getZoom() || 2) + 1)}><UIIcon name="plus" className="size-3" /></button>
-        <button type="button" className="squircle border-l border-gray-200 px-2.5 py-1 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-40" disabled={!loaded} aria-label={t("缩小")} onClick={() => mapRef.current?.setZoom((mapRef.current.getZoom() || 2) - 1)}><UIIcon name="minus" className="size-3" /></button>
-        <button type="button" className="squircle border-l border-gray-200 px-2 py-1 text-xs text-gray-500 hover:bg-gray-50 disabled:opacity-40" disabled={!loaded} onClick={() => { mapRef.current?.setCenter(HOME.center); mapRef.current?.setZoom(HOME.zoom) }}>{t("重置")}</button>
-      </div>
-      {!loaded ? <div className="mapbox-loading" role="status">{t("正在加载地图…")}</div> : null}
-      {hovered ? <div className="squircle mapbox-visitor-tooltip" style={{ left: hovered.x, top: hovered.y }}>
-        <div className="flex items-center gap-1.5 font-semibold"><CountryFlag code={hovered.country.code} />{hovered.country.name}</div>
-        <div>{numberShort(hovered.country.visitors)} {t("访客")}</div>
-        {hovered.country.live ? <div className="text-green-600">{hovered.country.live} {t("当前在线")}</div> : null}
-      </div> : null}
-    </div>
-    <p className="mt-2 text-[11px] text-gray-500">{t("按住 Ctrl / ⌘ 滚轮缩放 · 双指移动地图")}</p>
-  </div>
+  return <ExternalVisitorMapFrame
+    viewportRef={container} stageClass="google-map-stage" loaded={loaded} showFlags={showFlags} hovered={hovered}
+    onZoomIn={() => mapRef.current?.setZoom((mapRef.current.getZoom() || 2) + 1)}
+    onZoomOut={() => mapRef.current?.setZoom((mapRef.current.getZoom() || 2) - 1)}
+    onReset={() => { mapRef.current?.setCenter(HOME.center); mapRef.current?.setZoom(HOME.zoom) }}
+  />
 }

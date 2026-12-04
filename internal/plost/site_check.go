@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	siteCheckInterval  = 5 * time.Minute
+	siteCheckInterval  = time.Minute
 	siteCheckRetention = 91 * 24 * time.Hour // the 90-day uptime row plus today's partial day
 	uptimeDays         = 90
 )
@@ -20,6 +20,7 @@ const (
 type SiteCheckReport struct {
 	Enabled bool            `json:"enabled"`
 	Path    string          `json:"path"`
+	Content string          `json:"content"`
 	URL     string          `json:"url"`
 	Expiry  *ExpirySnapshot `json:"expiry"`
 	Latest  *HTTPCheck      `json:"latest"`
@@ -100,8 +101,8 @@ func parseExpiry(text string) *ExpirySnapshot {
 // siteCheckReport is what the dashboard's status badge and uptime card show: settings, the last 24 hours of
 // checks, daily uptime for 90 days and the latest expiry lookup. The caller holds a.mu.
 func (a *App) siteCheckReport(ctx context.Context, site Site) (SiteCheckReport, error) {
-	enabled, path, expiryText, expiryHost := false, "/", "", ""
-	err := a.db.QueryRowContext(ctx, "SELECT enabled,path,expiry,expiry_host FROM site_check_settings WHERE site_id=?", site.ID).Scan(&enabled, &path, &expiryText, &expiryHost)
+	enabled, path, expiryText, expiryHost, content := false, "/", "", "", ""
+	err := a.db.QueryRowContext(ctx, "SELECT enabled,path,expiry,expiry_host,content FROM site_check_settings WHERE site_id=?", site.ID).Scan(&enabled, &path, &expiryText, &expiryHost, &content)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return SiteCheckReport{}, err
 	}
@@ -111,7 +112,7 @@ func (a *App) siteCheckReport(ctx context.Context, site Site) (SiteCheckReport, 
 		target, _ = siteCheckURL(site.Domain, path)
 	}
 	now := time.Now()
-	report := SiteCheckReport{Enabled: enabled, Path: path, URL: target.String(), Checks: []HTTPCheck{}, Now: isoTime(now)}
+	report := SiteCheckReport{Enabled: enabled, Path: path, Content: content, URL: target.String(), Checks: []HTTPCheck{}, Now: isoTime(now)}
 	if expiryHost == site.Domain {
 		report.Expiry = parseExpiry(expiryText)
 	}
@@ -179,7 +180,7 @@ func (a *App) saveSiteCheck(ctx context.Context, site Site, enabled bool, path s
 	}
 	// A new version drops results that a probe still in flight would otherwise write for the old settings.
 	_, err := a.db.ExecContext(ctx, `INSERT INTO site_check_settings(site_id,enabled,path,next_check_at) VALUES(?,?,?,?)
- ON CONFLICT(site_id) DO UPDATE SET enabled=excluded.enabled,path=excluded.path,version=version+1,next_check_at=excluded.next_check_at`,
+ ON CONFLICT(site_id) DO UPDATE SET enabled=excluded.enabled,path=excluded.path,version=site_check_settings.version+1,next_check_at=excluded.next_check_at`,
 		site.ID, enabled, path, unixNow())
 	return err
 }
@@ -200,10 +201,10 @@ func (a *App) runSiteCheck(ctx context.Context, siteID int64, manual bool) (bool
 		a.mu.RUnlock()
 		return false, nil
 	}
-	var path, expiryText, expiryHost, domain string
+	var path, expiryText, expiryHost, domain, content string
 	var version int64
-	err = a.db.QueryRowContext(ctx, `SELECT c.path,c.version,c.expiry,c.expiry_host,s.domain FROM site_check_settings c JOIN sites s ON s.id=c.site_id WHERE c.site_id=?`, siteID).
-		Scan(&path, &version, &expiryText, &expiryHost, &domain)
+	err = a.db.QueryRowContext(ctx, `SELECT c.path,c.version,c.expiry,c.expiry_host,s.domain,c.content FROM site_check_settings c JOIN sites s ON s.id=c.site_id WHERE c.site_id=?`, siteID).
+		Scan(&path, &version, &expiryText, &expiryHost, &domain, &content)
 	a.mu.RUnlock()
 	if err != nil {
 		return false, err
@@ -220,7 +221,10 @@ func (a *App) runSiteCheck(ctx context.Context, siteID int64, manual bool) (bool
 	var expiry *ExpirySnapshot
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go func() { defer wg.Done(); check = a.siteProbe.http(ctx, target) }()
+	go func() {
+		defer wg.Done()
+		check = a.siteProbe.http(context.WithValue(ctx, contentCheckKey{}, content), target)
+	}()
 	if manual || expiryRefreshDue(previous, now) {
 		wg.Add(1)
 		go func() { defer wg.Done(); s := a.siteProbe.expiry(ctx, target.Hostname()); expiry = &s }()
@@ -252,8 +256,8 @@ func (a *App) runSiteCheck(ctx context.Context, siteID int64, manual bool) (bool
 		if check.DurationMs != nil {
 			duration = *check.DurationMs
 		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO site_check_results(site_id,target_url,checked_at,ok,status,duration_ms,error) VALUES(?,?,?,?,?,?,?)",
-			siteID, target.String(), at.Unix(), check.OK, status, duration, check.Error); err != nil {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO site_check_results(site_id,target_url,checked_at,ok,status,duration_ms,error,check_version) VALUES(?,?,?,?,?,?,?,?)",
+			siteID, target.String(), at.Unix(), check.OK, status, duration, check.Error, version); err != nil {
 			return false, err
 		}
 		if expiry != nil {
@@ -343,8 +347,9 @@ func (a *App) siteCheckPut(w http.ResponseWriter, r *http.Request) error {
 		return failure(429, "操作过于频繁")
 	}
 	var in struct {
-		Enabled bool   `json:"enabled"`
-		Path    string `json:"path"`
+		Enabled bool    `json:"enabled"`
+		Path    string  `json:"path"`
+		Content *string `json:"content"`
 	}
 	if err := readJSON(w, r, &in); err != nil {
 		return err
@@ -352,7 +357,27 @@ func (a *App) siteCheckPut(w http.ResponseWriter, r *http.Request) error {
 	if in.Path == "" {
 		in.Path = "/"
 	}
-	if err := a.saveSiteCheck(r.Context(), site, in.Enabled, in.Path); err != nil {
+	if in.Content != nil && len(*in.Content) > 512 {
+		return failure(400, "检查内容最多 512 字节")
+	}
+	tx, err := a.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// Save path and content together; no probe may see half of the configuration.
+	if _, err := siteCheckURL(site.Domain, in.Path); err != nil {
+		return failure(400, err.Error())
+	}
+	if _, err := tx.ExecContext(r.Context(), `INSERT INTO site_check_settings(site_id,enabled,path,next_check_at) VALUES(?,?,?,?) ON CONFLICT(site_id) DO UPDATE SET enabled=excluded.enabled,path=excluded.path,version=site_check_settings.version+1,next_check_at=excluded.next_check_at`, site.ID, in.Enabled, in.Path, unixNow()); err != nil {
+		return err
+	}
+	if in.Content != nil {
+		if _, err := tx.ExecContext(r.Context(), "UPDATE site_check_settings SET content=? WHERE site_id=?", *in.Content, site.ID); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	if in.Enabled { // the first result appears within seconds without making the save wait for the network

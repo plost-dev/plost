@@ -11,25 +11,13 @@ function GlyphPath({ letter }: { letter: typeof geometry.letters[number] }) {
 
 // The same O stays visible as it moves into the wordmark. Rendering another O
 // in the wordmark would produce a double stroke halfway through the transition.
-export function LogoMark({ className = "logo-mark" }: { className?: string }) {
+function LogoMark({ className = "logo-mark" }: { className?: string }) {
   return (
     <svg className={className} viewBox={geometry.mark_bb.join(" ")} aria-hidden="true">
       <g transform={`translate(${geometry.mark_dx} 0)`}>
         <path d={geometry.mark_d} fillRule="evenodd" fill="none" stroke="currentColor"
           strokeWidth={geometry.stroke_width} strokeLinecap="butt" strokeLinejoin="round" />
       </g>
-    </svg>
-  )
-}
-
-export function BrandWordmark() {
-  return (
-    <svg className="brand-wordmark" viewBox={geometry.vb.join(" ")} role="img" aria-label="Plost">
-      {geometry.letters.map(letter => (
-        <g key={letter.key} transform={`translate(${letter.dx} 0)`}>
-          <GlyphPath letter={letter} />
-        </g>
-      ))}
     </svg>
   )
 }

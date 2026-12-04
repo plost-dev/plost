@@ -1,0 +1,5 @@
+{
+  "tools/dbbench/annual_study.go": "ee0ff0d806e7c1cfa4c9bb688d2a067e46e0373e2f8b2e2ae8374e081fac47e6",
+  "tools/dbbench/annual_study_test.go": "8d656fb8d9ed8fe7bbce3b9ce5276503d8405f7726adbb655e270bc451030a3d",
+  "internal/plost/annual_fixture_bench_test.go": "827ef497c1aa4f5be8e49ba4b5b2c900bbe8c79dc5139024f4fb0d4826539ff6"
+}

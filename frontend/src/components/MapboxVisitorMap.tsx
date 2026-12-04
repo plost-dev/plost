@@ -1,12 +1,10 @@
-import { UIIcon } from "./UIIcon"
+import { createCountryMarker, ExternalVisitorMapFrame, positionCountryTooltip, readMapPalette, type CountryTooltip } from "./VisitorMapControls"
 import { liveDot, pointKey, useLiveArrivals, usePointArrivals, type LivePoint } from "~/lib/live-arrivals"
 import { useEffect, useRef, useState } from "react"
 import type { GeoJSONSource, Map as MapboxMap, Marker } from "mapbox-gl"
 import { useT } from "~/lib/i18n"
 import { loadWorldMap, type WorldJsonCountryData } from "~/lib/world-countries"
 import { mapboxVisitorData, type MapRows, type VisitorCountry } from "~/lib/mapbox-data"
-import { CountryFlag } from "./icons"
-import { numberShort } from "~/lib/format"
 import { DEFAULT_MAPBOX_STYLE, getMapboxStyle, mapboxStyleConfig, type MapboxStyleId } from "~/lib/mapbox-styles"
 import { createMapboxStyleLifecycle } from "~/lib/mapbox-style-lifecycle"
 
@@ -25,7 +23,7 @@ export function MapboxVisitorMap({token, rows, live, points = [], showFlags = tr
   const props = useRef({rows, live, arrivals, points, pointArrivals, styleId, onCountryClick, onFailure, t})
   props.current = {rows, live, arrivals, points, pointArrivals, styleId, onCountryClick, onFailure, t}
   const [loaded, setLoaded] = useState(false)
-  const [hovered, setHovered] = useState<{country: VisitorCountry; x: number; y: number} | null>(null)
+  const [hovered, setHovered] = useState<CountryTooltip | null>(null)
 
   useEffect(() => {
     const element = container.current
@@ -37,18 +35,9 @@ export function MapboxVisitorMap({token, rows, live, points = [], showFlags = tr
     let timer: ReturnType<typeof setTimeout> | undefined
     let resize: ResizeObserver | undefined, theme: MutationObserver | undefined
     const dark = () => document.documentElement.dataset.theme === "dark"
-    const colors = () => {
-      const styles = getComputedStyle(element)
-      return {
-        low: styles.getPropertyValue("--mapbox-accent-low").trim(),
-        high: styles.getPropertyValue("--mapbox-accent-high").trim(),
-        border: styles.getPropertyValue("--mapbox-accent-border").trim(),
-      }
-    }
     const fail = () => { if (!disposed) props.current.onFailure() }
-    const show = (country: VisitorCountry, x: number, y: number) => {
-      setHovered({country, x: Math.max(8, Math.min(x + 12, element.clientWidth - 184)), y: Math.max(8, Math.min(y + 12, element.clientHeight - 100))})
-    }
+    const show = (country: VisitorCountry, x: number, y: number) =>
+      setHovered(positionCountryTooltip(element, country, x, y))
     const start = async () => {
       if (started) return
       started = true
@@ -64,7 +53,7 @@ export function MapboxVisitorMap({token, rows, live, points = [], showFlags = tr
           container: element, accessToken: token,
           style: activeStyle.url, projection: "mercator",
           center: [110, 25], zoom: 1.2, minZoom: 0, maxZoom: 6,
-          attributionControl: false, cooperativeGestures: true,
+          attributionControl: false, cooperativeGestures: true, scrollZoom: false,
           performanceMetricsCollection: false,
           config: mapboxStyleConfig(activeStyle.id, dark()),
         })
@@ -80,18 +69,10 @@ export function MapboxVisitorMap({token, rows, live, points = [], showFlags = tr
           ;(map.getSource("litestats-visitors") as GeoJSONSource).setData(data.polygons)
           markers.forEach(marker => marker.remove()); markers = []
           for (const country of data.countries) {
-            const button = document.createElement("button")
-            button.type = "button"; button.className = `mapbox-country-marker${country.live ? " has-live" : ""}${props.current.arrivals.has(country.code.toUpperCase()) ? " is-arrival" : ""}`
-            button.setAttribute("aria-label", `${country.name} · ${country.visitors} ${props.current.t("访客")}`)
+            const button = createCountryMarker(country, props.current.arrivals.has(country.code.toUpperCase()), props.current.t("访客"))
             button.title = `${country.name} · ${country.visitors}`
-            const flag = document.createElement("img")
-            flag.src = `/images/flags/1x1/${country.code.toLowerCase()}.svg`; flag.alt = ""; flag.draggable = false
-            button.append(flag)
-            if (country.live) {const dot = document.createElement("span"); dot.className = "mapbox-live-dot"; button.append(dot)}
             const reveal = () => {if (map) {const point = map.project(country.center); show(country, point.x, point.y)}}
             button.addEventListener("mouseenter", reveal); button.addEventListener("focus", reveal)
-            // A click selects the country without focusing the marker, so no focus ring is left round the flag.
-            button.addEventListener("mousedown", event => event.preventDefault())
             button.addEventListener("mouseleave", () => setHovered(null)); button.addEventListener("blur", () => setHovered(null))
             button.addEventListener("click", () => props.current.onCountryClick?.(country.code))
             const marker = new gl.Marker({element: button}).setLngLat(country.center).addTo(map)
@@ -121,7 +102,7 @@ export function MapboxVisitorMap({token, rows, live, points = [], showFlags = tr
           if (activeStyle.standard && (!mutations || mutations.some(mutation => mutation.attributeName === "data-theme"))) {
             map.setConfigProperty("basemap", "lightPreset", dark() ? "night" : "day")
           }
-          const palette = colors()
+          const palette = readMapPalette(element)
           map.setPaintProperty("litestats-countries", "fill-color", ["interpolate", ["linear"], ["get", "weight"], 0, palette.low, 1, palette.high])
           map.setPaintProperty("litestats-countries", "fill-outline-color", palette.border)
         }
@@ -138,7 +119,7 @@ export function MapboxVisitorMap({token, rows, live, points = [], showFlags = tr
             activeStyle = style
             if (!map.getSource("litestats-visitors")) map.addSource("litestats-visitors", {type: "geojson", data: {type: "FeatureCollection", features: []}})
             if (!map.getLayer("litestats-countries")) {
-              const palette = colors()
+              const palette = readMapPalette(element)
               const beforeId = style.standard ? undefined : map.getStyle().layers?.find(layer => layer.type === "symbol")?.id
               map.addLayer({id: "litestats-countries", type: "fill", ...(style.standard ? {slot: "middle"} : {}), source: "litestats-visitors", paint: {
                 "fill-color": ["interpolate", ["linear"], ["get", "weight"], 0, palette.low, 1, palette.high],
@@ -168,21 +149,10 @@ export function MapboxVisitorMap({token, rows, live, points = [], showFlags = tr
   useEffect(() => {update.current?.()}, [rows, live, arrivals, points, pointArrivals, t])
   useEffect(() => {styleLifecycle.current?.setStyle(styleId)}, [styleId])
 
-  return <div className="relative">
-    <div className="squircle map-stage mapbox-stage" data-show-flags={showFlags}>
-      <div ref={container} className="mapbox-viewport" aria-label={t("访客分布")}/>
-      <div className="squircle map-controls absolute top-2.5 end-2.5 z-10 flex overflow-hidden border border-gray-200 bg-white/90 shadow-sm backdrop-blur-sm">
-        <button type="button" className="squircle px-2.5 py-1 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-40" disabled={!loaded} aria-label={t("放大")} onClick={() => mapRef.current?.zoomIn()}><UIIcon name="plus" className="size-3"/></button>
-        <button type="button" className="squircle border-l border-gray-200 px-2.5 py-1 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-40" disabled={!loaded} aria-label={t("缩小")} onClick={() => mapRef.current?.zoomOut()}><UIIcon name="minus" className="size-3"/></button>
-        <button type="button" className="squircle border-l border-gray-200 px-2 py-1 text-xs text-gray-500 hover:bg-gray-50 disabled:opacity-40" disabled={!loaded} onClick={() => mapRef.current?.easeTo({center: [110, 25], zoom: 1.2, bearing: 0, pitch: 0})}>{t("重置")}</button>
-      </div>
-      {!loaded ? <div className="mapbox-loading" role="status">{t("正在加载地图…")}</div> : null}
-      {hovered ? <div className="squircle mapbox-visitor-tooltip" style={{left: hovered.x, top: hovered.y}}>
-        <div className="flex items-center gap-1.5 font-semibold"><CountryFlag code={hovered.country.code}/>{hovered.country.name}</div>
-        <div>{numberShort(hovered.country.visitors)} {t("访客")}</div>
-        {hovered.country.live ? <div className="text-green-600">{hovered.country.live} {t("当前在线")}</div> : null}
-      </div> : null}
-    </div>
-    <p className="mt-2 text-[11px] text-gray-500">{t("按住 Ctrl / ⌘ 滚轮缩放 · 双指移动地图")}</p>
-  </div>
+  return <ExternalVisitorMapFrame
+    viewportRef={container} loaded={loaded} showFlags={showFlags} hovered={hovered}
+    onZoomIn={() => mapRef.current?.zoomIn()}
+    onZoomOut={() => mapRef.current?.zoomOut()}
+    onReset={() => mapRef.current?.easeTo({ center: [110, 25], zoom: 1.2, bearing: 0, pitch: 0 })}
+  />
 }

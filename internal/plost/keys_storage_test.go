@@ -41,8 +41,15 @@ func TestKeysLiveOnlyInEnvFile(t *testing.T) {
 		t.Fatalf("env file holds MaxMind keys: %q", got)
 	}
 
-	secrets := []string{mapbox, google, "abcdefghijklmnop_mmk"}
-	tables, err := x.app.db.Query("SELECT name FROM sqlite_master WHERE type='table'")
+	c, _ := decodeNotifications("")
+	c.SMTPPassword, c.ResendKey, c.BotToken = "smtp-secret-only-env", "resend-secret-only-env", "bot-secret-only-env"
+	x.call(t, "PUT", "/api/notifications", c, 200)
+	secrets := []string{mapbox, google, "abcdefghijklmnop_mmk", c.SMTPPassword, c.ResendKey, c.BotToken, x.app.cfg.NotificationConfig}
+	catalog := "SELECT name FROM sqlite_master WHERE type='table'"
+	if x.app.cfg.DatabaseEngine == "opendb" {
+		catalog = "SELECT name FROM opendb_tables()"
+	}
+	tables, err := x.app.db.Query(catalog)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +87,7 @@ func TestKeysLiveOnlyInEnvFile(t *testing.T) {
 		}
 		rows.Close()
 	}
-	for _, name := range []string{"plost.db", "plost.db-wal"} {
+	for _, name := range []string{"plost.db", "plost.db-wal", "plost.odb"} {
 		raw, _ := os.ReadFile(filepath.Join(x.app.cfg.DataDir, name))
 		for _, secret := range secrets {
 			if bytes.Contains(raw, []byte(secret)) {

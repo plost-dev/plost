@@ -1,10 +1,12 @@
+import { DropdownPanel, DropdownChevron, useOutsidePress } from "~/components/DropdownPanel"
 import { isCalendarDate, isDateRange } from "~/lib/date-time"
 import { Link } from "@tanstack/react-router"
 import { UIIcon } from "~/components/UIIcon"
 import { useT } from "~/lib/i18n"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { SiteSwitcher } from "~/components/SiteSwitcher"
 import { ReportFilter } from "./ReportFilter"
+import { ActionLink } from "./ActionButton"
 import type { SiteCheckReport } from "~/lib/site-checks"
 import { CHART_TYPES, CHART_TYPE_LABEL, type ChartType } from "~/lib/chart-type-preference"
 import { TRAFFIC_METRICS, type TrafficMetric } from "~/components/TrendChart"
@@ -51,6 +53,9 @@ export function DashTopBar({
   readonly,
   canManage = !readonly,
   onExport,
+  exporting,
+  onFilterOption,
+  filterStatus,
   chartType = "line",
   onChartType,
   hiddenSeries = [],
@@ -65,6 +70,9 @@ export function DashTopBar({
   readonly?: boolean
   canManage?: boolean
   filterOptions?: Partial<Record<keyof DashSearch, Array<{name:string;label?:string}>>>
+  exporting?: boolean
+  onFilterOption?: (key:keyof DashSearch|null) => void
+  filterStatus?: ReactNode
   onExport?: () => void
   chartType?: ChartType
   onChartType?: (next: ChartType) => void
@@ -81,27 +89,17 @@ export function DashTopBar({
     if(custom) {setCustomFrom(isCalendarDate(search.from) ? search.from : "");setCustomTo(isCalendarDate(search.to) ? search.to : "")}
   }, [custom])
   const [filterKey, setFilterKey] = useState<keyof DashSearch>("source")
-  const box = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    function onClick(e: MouseEvent) {
-      if (!box.current?.contains(e.target as Node)) {
-        setOpen(null)
-        setCustom(false)
-      }
-    }
-    window.addEventListener("mousedown", onClick)
-    return () => window.removeEventListener("mousedown", onClick)
-  }, [])
+  useEffect(() => { onFilterOption?.(open === "filter" ? filterKey : null) }, [open,filterKey,onFilterOption])
+  const closeMenu = () => {
+    setOpen(null)
+    setCustom(false)
+  }
+  const box = useOutsidePress(open !== null, closeMenu)
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.isComposing || e.keyCode === 229 || document.querySelector('dialog[open], [aria-modal="true"]')) return
-      if (e.key === "Escape") {
-        setOpen(null)
-        setCustom(false)
-        return
-      }
+      if (e.key === "Escape") return
       const tag = (e.target as HTMLElement)?.tagName
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement)?.isContentEditable) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
@@ -135,18 +133,20 @@ export function DashTopBar({
   const latest = health?.latest
   const fresh = !!latest && Date.parse(health!.now) - Date.parse(latest.checkedAt) <= 10 * 60_000
   const healthState = !health?.enabled || !fresh ? "unknown" : latest?.ok ? "good" : "bad"
-  const httpLabel = !health?.enabled ? t("已暂停") : fresh ? `HTTP ${latest?.status ?? "—"}` : t("等待检查")
+  const httpLabel = !health?.enabled ? t("已暂停") : fresh ? (health?.content && latest?.status === 200 ? t(latest.ok ? "页面正常" : "页面异常") : `HTTP ${latest?.status ?? "—"}`) : t("等待检查")
 
   return (
     <div className="dash-toolbar col-span-full flex w-full min-w-0 flex-wrap items-center gap-x-1 gap-y-2 py-1 md:gap-x-2.5">
       <div className="dash-identity">
-        <SiteSwitcher domain={domain} readonly={readonly} canManage={canManage} />
+        <SiteSwitcher domain={domain} readonly={readonly} />
         {filters}
-        {!readonly && health?.enabled ? <span className="squircle dashboard-health-inline" title={t("网站可用性")}>
+        {!readonly && health?.enabled ? <span className="squircle dashboard-health-inline" title={latest?.error ? `${t("网站可用性")}: ${t(latest.error)}` : t("网站可用性")}>
           <span className={`health-inline-state is-${healthState}`}><i/>{httpLabel}</span>
         </span> : null}
       </div>
       <div className="dash-actions relative ms-auto flex shrink-0 items-center gap-x-1 md:gap-x-2.5" ref={box}>
+        {!readonly ? <ActionLink to="/dashboard">{t("返回站点")}</ActionLink> : null}
+        {!readonly && canManage ? <ActionLink to="/sites/$domain/settings" params={{domain}}>{t("站点设置")}</ActionLink> : null}
         {!readonly ? <Link to="/sites/$domain/activity" params={{domain}} search={{window:"24h"}} className="squircle activity-entry">{t("活动日志")}</Link> : null}
         <div>
           <button
@@ -157,10 +157,9 @@ export function DashTopBar({
           >
             
             <span>{t("筛选")}</span>
-            <UIIcon name="chevron-down" className="ui-chevron" />
+            <DropdownChevron open={open === "filter"} />
           </button>
-          {open === "filter" ? (
-            <div className="squircle dashboard-popover absolute end-0 z-20 mt-2 w-72 origin-top-right rounded-md bg-white p-1 font-medium text-gray-800 shadow-lg ring-1 ring-black/5">
+          <DropdownPanel open={open === "filter"} onClose={closeMenu} className="absolute top-full end-0 z-20 mt-2 w-72 origin-top-right" surfaceClassName="squircle dashboard-popover">
               <div className="grid grid-cols-2 gap-0.5 p-1">
                 {FILTERS.map((f) => (
                   <button
@@ -176,9 +175,9 @@ export function DashTopBar({
                 ))}
               </div>
               <p className="px-3 pt-1 text-xs text-gray-500">{t("精确匹配；可选择已有值或输入完整值。")}</p>
-              <ReportFilter key={filterKey} kind={filterKey} options={filterOptions[filterKey] || []} initialValue={String(search[filterKey] || "")} onApply={name=>{onPeriod({[filterKey]:name});setOpen(null)}}/>
-            </div>
-          ) : null}
+              {filterStatus}
+              <ReportFilter key={`${filterKey}:${String(search[filterKey] || "")}:${open === "filter"}`} kind={filterKey} options={filterOptions[filterKey] || []} initialValue={String(search[filterKey] || "")} onApply={name=>{onPeriod({[filterKey]:name});setOpen(null)}}/>
+            </DropdownPanel>
         </div>
 
         <div className="relative">
@@ -190,10 +189,9 @@ export function DashTopBar({
           >
             
             <span className="truncate">{t(label || "")}</span>
-            <UIIcon name="chevron-down" className="ui-chevron" />
+            <DropdownChevron open={open === "period"} />
           </button>
-          {open === "period" ? (
-            <div className="squircle dashboard-popover absolute end-0 z-20 mt-2 w-56 origin-top-right rounded-md bg-white p-1 font-medium text-gray-800 shadow-lg ring-1 ring-black/5">
+          <DropdownPanel open={open === "period"} onClose={closeMenu} className="absolute top-full end-0 z-20 mt-2 w-56 origin-top-right" surfaceClassName="squircle dashboard-popover">
               {custom ? (
                 <form className="space-y-2 p-2" onSubmit={event=>{event.preventDefault();if(!isDateRange(customFrom,customTo))return;onPeriod({period:"custom",from:customFrom,to:customTo});setOpen(null);setCustom(false)}}>
                   <label className="block text-xs">{t("开始日期")}<input required aria-label={t("开始日期")} className="squircle input mt-1" type="date" value={customFrom} onInput={e=>setCustomFrom(e.currentTarget.value)} onChange={e=>setCustomFrom(e.target.value)} /></label>
@@ -223,23 +221,21 @@ export function DashTopBar({
                   ))}
                 </div>
               ))}
-            </div>
-          ) : null}
+            </DropdownPanel>
         </div>
 
         {search.period === "realtime" ? null : (
           <div className="relative">
             <button
               type="button"
-              className="squircle control-trigger flex w-10 items-center justify-center rounded-md text-gray-700 hover:bg-gray-150/80"
+              className="squircle ui-icon-button flex items-center justify-center rounded-md text-gray-700 hover:bg-gray-150/80"
               aria-label={t("更多选项")}
               aria-expanded={open === "more"}
               onClick={() => setOpen(open === "more" ? null : "more")}
             >
               <UIIcon name="ellipsis-vertical" className="size-5" />
             </button>
-            {open === "more" ? (
-              <div className="squircle dashboard-popover absolute end-0 z-20 mt-2 w-72 rounded-md bg-white p-1 font-medium text-gray-800 shadow-lg ring-1 ring-black/5">
+            <DropdownPanel open={open === "more"} onClose={closeMenu} className="absolute top-full end-0 z-20 mt-2 w-72" surfaceClassName="squircle dashboard-popover">
                 {(() => {
                   const options = availableIntervals(search.period, { from: search.from, to: search.to })
                   if (options.length <= 1) return null
@@ -312,16 +308,16 @@ export function DashTopBar({
                 <button
                   type="button"
                   className="squircle control-menu-item flex w-full items-center justify-between rounded-md px-4 py-2.5 text-sm leading-tight hover:bg-gray-100 hover:text-gray-900"
+                  disabled={exporting || !onExport}
                   onClick={() => {
                     onExport?.()
                     setOpen(null)
                   }}
                 >
-                  <span className="text-sm">{t("导出统计")}</span>
+                  <span className="text-sm">{t(exporting ? "加载中…" : "导出统计")}</span>
                   
                 </button>
-              </div>
-            ) : null}
+              </DropdownPanel>
           </div>
         )}
       </div>

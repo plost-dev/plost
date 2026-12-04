@@ -1,4 +1,6 @@
 import { UIIcon } from "./UIIcon"
+import { MapControls } from "./VisitorMapControls"
+import { Toggle } from "./Toggle"
 import { GoogleVisitorMap } from "./GoogleVisitorMap"
 import { pointKey, pointRadius, unplacedLive, useLiveArrivals, usePointArrivals, type LivePoint } from "~/lib/live-arrivals"
 import { Surface } from "~/components/Surface"
@@ -421,7 +423,8 @@ function WorldMap({
         }
       })
     zoomRef.current = zoom
-    svg.call(zoom)
+    // Leave the wheel to page scrolling; dragging and the explicit zoom buttons stay active.
+    svg.call(zoom).on("wheel.zoom", null)
     // Opening or leaving a country starts from its whole frame.
     svg.call(zoom.transform, d3.zoomIdentity)
 
@@ -464,11 +467,7 @@ function WorldMap({
             <CountryFlag code={focusCode}/><strong>{countryName(focusCode, locale)}</strong>
           </button>
         ) : null}
-        <div className="squircle map-controls absolute top-2.5 end-2.5 z-10 flex overflow-hidden border border-gray-200 bg-white/90 shadow-sm backdrop-blur-sm">
-          <button type="button" disabled={!map} className="squircle px-2.5 py-1 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-40" onClick={() => zoomBy(1.35)} aria-label={t("放大")}><UIIcon name="plus" className="size-3"/></button>
-          <button type="button" disabled={!map} className="squircle border-l border-gray-200 px-2.5 py-1 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-40" onClick={() => zoomBy(1 / 1.35)} aria-label={t("缩小")}><UIIcon name="minus" className="size-3"/></button>
-          <button type="button" disabled={!map} className="squircle border-l border-gray-200 px-2 py-1 text-xs text-gray-500 hover:bg-gray-50 disabled:opacity-40" onClick={resetZoom}>{t("重置")}</button>
-        </div>
+        <MapControls disabled={!map} onZoomIn={() => zoomBy(1.35)} onZoomOut={() => zoomBy(1 / 1.35)} onReset={resetZoom} />
         <svg
           ref={svgRef}
           viewBox={`0 0 ${WIDE_WIDTH} ${WIDE_HEIGHT}`}
@@ -578,15 +577,11 @@ export function MapCard({
         <Surface className="geography-map analytics-panel">
           <div className="analytics-heading geography-map-heading">
             <div className="map-heading-title">
-              <h3>{t("访客分布")}</h3>
+              <h3><UIIcon name="globe" className="analytics-title-icon"/>{t("访客分布")}</h3>
             </div>
             {onViewVisitors ? <button type="button" className="map-live-count" aria-label={t("查看最近访客")} title={t("近 5 分钟活跃访客")} onClick={onViewVisitors}>{liveStatus}</button>
               : <div className="map-live-count" title={t("近 5 分钟活跃访客")}>{liveStatus}</div>}
-              <label className="map-flags-toggle">
-                <span>{t("国旗")}</span>
-                <input className="sr-only" type="checkbox" role="switch" checked={showFlags} onChange={event => changeFlags(event.target.checked)}/>
-                <span className="squircle map-flags-track" aria-hidden="true"><span className="squircle map-flags-thumb"/></span>
-              </label>
+            <Toggle compact labelFirst checked={showFlags} onChange={changeFlags}>{t("国旗")}</Toggle>
           </div>
           {/* Visitors placed by city get their own dots; the rest stay at their country. */}
           <VisitorMap key={googleMapsKey || mapboxToken} token={mapboxToken} googleKey={googleMapsKey} rows={rows} regions={regions} focus={focus} live={unplacedLive(live, livePoints)} points={livePoints} liveRegions={liveRegions} showFlags={showFlags} outline={outline} onCountryClick={onCountryClick} onBack={onBack} />

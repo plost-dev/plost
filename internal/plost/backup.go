@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -95,7 +96,6 @@ func decryptBackup(w io.Writer, r io.Reader, password string) error {
 	if err != nil {
 		return err
 	}
-	var total int64
 	for counter := uint64(0); ; counter++ {
 		length := make([]byte, 4)
 		if _, err := io.ReadFull(r, length); err != nil {
@@ -104,10 +104,6 @@ func decryptBackup(w io.Writer, r io.Reader, password string) error {
 		n := binary.BigEndian.Uint32(length)
 		if n > chunkSize {
 			return errors.New("备份块无效")
-		}
-		total += int64(n)
-		if total > 1<<30 {
-			return errors.New("备份解压后超过 1 GiB")
 		}
 		sealed := make([]byte, int(n)+a.Overhead())
 		if _, err := io.ReadFull(r, sealed); err != nil {
@@ -136,6 +132,10 @@ func decryptBackup(w io.Writer, r io.Reader, password string) error {
 }
 
 func (a *App) snapshot(ctx context.Context, path string) error {
+ if a.cfg.DatabaseEngine=="opendb" { return a.openDBSnapshot(ctx,path) }
+	if a.cfg.DatabaseEngine == "postgres" {
+		return postgresSnapshot(ctx, a.rdb, path)
+	}
 	// VACUUM INTO creates a transactionally consistent snapshot including committed WAL pages.
 	if _, err := a.db.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
 		return err
@@ -162,92 +162,142 @@ func (a *App) checkPassword(ctx context.Context, password string) bool {
 	return len(password) <= 72 && a.db.QueryRowContext(ctx, "SELECT password_hash FROM users WHERE id=1").Scan(&hash) == nil && bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
 }
 
-func (a *App) downloadBackup(w http.ResponseWriter, r *http.Request) error {
+func (a *App) createDownloadSnapshot(w http.ResponseWriter, r *http.Request) (string, string, error) {
 	if !a.limits.allow("backup", a.clientIP(r), 6, 5*time.Minute) {
-		return failure(429, "备份操作过于频繁")
+		return "", "", failure(429, "备份操作过于频繁")
 	}
 	var in struct {
 		Password        string `json:"password"`
 		CurrentPassword string `json:"currentPassword"`
 	}
 	if err := readJSON(w, r, &in); err != nil {
-		return err
+		return "", "", err
 	}
 	if len(in.Password) < 12 || len(in.Password) > 256 {
-		return failure(400, "请设置至少 12 字节的备份密码")
+		return "", "", failure(400, "请设置至少 12 字节的备份密码")
 	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
 	if !a.checkPassword(r.Context(), in.CurrentPassword) {
-		return failure(400, "当前账号密码错误")
+		return "", "", failure(400, "当前账号密码错误")
+	}
+	size, err := a.backupDatabaseBytes(r.Context())
+	if err != nil {
+		return "", "", err
+	}
+	if err = requireBackupSpace(a.cfg.DataDir, size); err != nil {
+		return "", "", err
 	}
 	p, err := temporaryPath(a.cfg.DataDir, ".snapshot-*.db")
+	if err != nil {
+		return "", "", err
+	}
+	if err = a.snapshot(r.Context(), p); err != nil {
+		_ = os.Remove(p)
+		return "", "", err
+	}
+	return p, in.Password, nil
+}
+
+func (a *App) downloadBackup(w http.ResponseWriter, r *http.Request) error {
+	if !a.beginBackup() {
+		return failure(409, string(errBackupBusy))
+	}
+	defer a.backupRunning.Store(false)
+	p, password, err := a.createDownloadSnapshot(w, r)
 	if err != nil {
 		return err
 	}
 	defer os.Remove(p)
-	if err = a.snapshot(r.Context(), p); err != nil {
-		return err
-	}
 	f, err := os.Open(p)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
+	if err := streamBackupDownload(w, f, backupContextReader{r.Context(), f}, password); err != nil {
+		panic(http.ErrAbortHandler)
+	}
+	return nil
+}
+
+func writeBackupDownload(w http.ResponseWriter, snapshot *os.File, password string) error {
+	return streamBackupDownload(w, snapshot, snapshot, password)
+}
+
+func streamBackupDownload(w http.ResponseWriter, snapshot *os.File, source io.Reader, password string) error {
+	info, err := snapshot.Stat()
+	if err != nil {
+		return err
+	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", `attachment; filename="plost-go-`+time.Now().UTC().Format("20060102T150405Z")+`.plostbk"`)
-	return encryptBackup(w, f, in.Password)
+	w.Header().Set("Content-Length", strconv.FormatInt(backupEncryptedSize(info.Size()), 10))
+	return encryptBackup(w, source, password)
 }
 
 type upload struct{ path, password, confirmation string }
 
-// readBackupUpload decrypts and validates an uploaded or listed backup into a temporary database.
-// The read lock covers only database access, not the transfer, so a slow upload or cloud download
-// does not stall every other request behind a waiting restore.
 func (a *App) readBackupUpload(w http.ResponseWriter, r *http.Request) (upload, error) {
 	a.mu.RLock()
 	_, err := a.user(r)
+	reserve, sizeErr := a.backupDatabaseBytes(r.Context())
 	a.mu.RUnlock()
 	if err != nil {
 		return upload{}, failure(401, "请先登录")
 	}
+	if sizeErr != nil {
+		return upload{}, sizeErr
+	}
 	if !a.limits.allow("restore", a.clientIP(r), 6, 5*time.Minute) {
 		return upload{}, failure(429, "恢复操作过于频繁")
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, (1<<30)+(64<<10))
-	if err := r.ParseMultipartForm(1 << 20); err != nil {
-		return upload{}, failure(400, "上传格式无效或文件过大")
+	form, err := a.readBackupMultipart(r, reserve)
+	if err != nil {
+		return upload{}, err
 	}
-	if r.MultipartForm != nil {
-		defer r.MultipartForm.RemoveAll()
-	}
+	defer form.close()
 	a.mu.RLock()
-	authorized := a.checkPassword(r.Context(), r.FormValue("currentPassword"))
+	authorized := a.checkPassword(r.Context(), form.values["currentPassword"])
 	a.mu.RUnlock()
 	if !authorized {
 		return upload{}, failure(400, "当前账号密码错误")
 	}
-	password := r.FormValue("password")
+	if token := form.values["validationToken"]; token != "" {
+		if r.URL.Path != "/api/backup/restore" || form.file != nil || form.values["source"] != "" {
+			return upload{}, failure(400, "恢复请求格式无效")
+		}
+		p, err := a.takeBackupTicket(r, token, "restore")
+		if err != nil {
+			return upload{}, err
+		}
+		return upload{path: p, confirmation: form.values["confirmation"]}, nil
+	}
+	password := form.values["password"]
 	if len(password) < 12 || len(password) > 256 {
 		return upload{}, failure(400, "备份密码无效")
 	}
 	var src io.Reader
-	if source := r.FormValue("source"); source != "" {
-		// A listed backup skips the browser upload but passes through the same decryption and validation.
-		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(31 * time.Minute))
-		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Minute)
-		defer cancel()
-		body, err := a.openBackupSource(ctx, source)
+	if source := form.values["source"]; source != "" {
+		if form.file != nil {
+			return upload{}, failure(400, "请选择一个备份来源")
+		}
+		body, err := a.openBackupSource(r.Context(), source)
 		if err != nil {
 			return upload{}, err
 		}
 		defer body.Close()
 		src = body
 	} else {
-		f, _, err := r.FormFile("file")
-		if err != nil {
+		if form.file == nil {
 			return upload{}, failure(400, "请选择 Go 版备份文件")
 		}
-		defer f.Close()
-		src = f
+		if _, err := form.file.Seek(0, io.SeekStart); err != nil {
+			return upload{}, err
+		}
+		src = form.file
+	}
+	if err = requireBackupSpace(a.cfg.DataDir, reserve); err != nil {
+		return upload{}, err
 	}
 	out, err := os.CreateTemp(a.cfg.DataDir, ".restore-*.db")
 	if err != nil {
@@ -258,11 +308,12 @@ func (a *App) readBackupUpload(w http.ResponseWriter, r *http.Request) (upload, 
 	defer func() {
 		out.Close()
 		if clean {
-			os.Remove(p)
+			_ = os.Remove(p)
 		}
 	}()
-	if err := decryptBackup(out, src, password); err != nil {
-		return upload{}, failure(400, err.Error())
+	writer := &backupSpaceWriter{file: out, dir: a.cfg.DataDir, reserve: reserve}
+	if err := decryptBackup(writer, backupContextReader{r.Context(), src}, password); err != nil {
+		return upload{}, backupTransferError(err)
 	}
 	if err := out.Sync(); err != nil {
 		return upload{}, err
@@ -270,11 +321,21 @@ func (a *App) readBackupUpload(w http.ResponseWriter, r *http.Request) (upload, 
 	if err := out.Close(); err != nil {
 		return upload{}, err
 	}
+	// Release the encrypted upload before SQLite validation and before retaining a ticket.
+	form.close()
 	if err := validateDatabase(r.Context(), p); err != nil {
 		return upload{}, failure(400, err.Error())
 	}
+	if a.cfg.DatabaseEngine == "postgres" || a.cfg.DatabaseEngine=="opendb" {
+		a.mu.RLock()
+		err := preparePostgresRestore(r.Context(), a.db, p)
+		a.mu.RUnlock()
+		if err != nil {
+			return upload{}, failure(400, "此备份的表结构与 PostgreSQL 目标不兼容")
+		}
+	}
 	clean = false
-	return upload{path: p, password: password, confirmation: r.FormValue("confirmation")}, nil
+	return upload{path: p, password: password, confirmation: form.values["confirmation"]}, nil
 }
 
 func validateDatabase(ctx context.Context, path string) error {
@@ -337,8 +398,13 @@ func (a *App) validateBackup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	defer os.Remove(u.path)
-	_ = jsonResponse(w, map[string]any{"ok": true, "format": "Plost Go 1", "message": "备份密码、完整性和表结构校验通过"})
+	token, err := a.newBackupTicket(r, u.path, "restore")
+	if err != nil {
+		_ = os.Remove(u.path)
+		writeError(w, err)
+		return
+	}
+	_ = jsonResponse(w, map[string]any{"ok": true, "format": "Plost Go 1", "message": "备份密码、完整性和表结构校验通过", "validationToken": token})
 }
 
 func (a *App) restoreBackup(w http.ResponseWriter, r *http.Request) {
@@ -352,11 +418,21 @@ func (a *App) restoreBackup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, failure(400, "请输入 RESTORE 确认完整恢复"))
 		return
 	}
+	a.collectMu.Lock()
+	defer a.collectMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	// Recheck auth after upload: a concurrent restore/password change may have revoked it.
 	if _, err := a.user(r); err != nil {
 		writeError(w, failure(401, "请重新登录"))
+		return
+	}
+	currentBytes, err := a.backupDatabaseBytes(r.Context())
+	if err == nil {
+		err = requireBackupSpace(a.cfg.DataDir, currentBytes)
+	}
+	if err != nil {
+		writeError(w, err)
 		return
 	}
 	dir := filepath.Join(a.cfg.DataDir, "backups")
@@ -369,7 +445,7 @@ func (a *App) restoreBackup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if err = a.replaceDatabase(u.path, safety); err != nil {
+	if err = a.replaceDatabase(r.Context(), u.path, safety); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -377,7 +453,20 @@ func (a *App) restoreBackup(w http.ResponseWriter, r *http.Request) {
 	_ = jsonResponse(w, map[string]any{"ok": true, "safetyBackup": filepath.Base(safety)})
 }
 
-func (a *App) replaceDatabase(incoming, safety string) error {
+func (a *App) replaceDatabase(ctx context.Context, incoming, safety string) error {
+	previousGeoSource, _, _ := a.geoSettings(ctx)
+ if a.cfg.DatabaseEngine=="opendb" {if err:=a.replaceOpenDB(ctx,incoming);err!=nil{return err};a.epoch++;a.clearBackupTickets();a.reloadRestoredState(previousGeoSource);return nil}
+	if a.cfg.DatabaseEngine == "postgres" {
+		key, err := restorePostgres(ctx, a.db, incoming)
+		if err != nil {
+			return err
+		}
+		a.secret = key
+		a.epoch++
+		a.clearBackupTickets()
+		a.reloadRestoredState(previousGeoSource)
+		return nil
+	}
 	path := filepath.Join(a.cfg.DataDir, "plost.db")
 	_ = a.rdb.Close()
 	if err := a.db.Close(); err != nil {
@@ -447,5 +536,7 @@ func (a *App) replaceDatabase(incoming, safety string) error {
 	a.rdb = rdb
 	a.secret = key
 	a.epoch++
+	a.clearBackupTickets()
+	a.reloadRestoredState(previousGeoSource)
 	return nil
 }

@@ -51,8 +51,6 @@
 .full-backup-filename { overflow-wrap:anywhere; font-size:12px; color:var(--color-gray-500); }
 .full-backup-list .backup-run-actions { flex-shrink:0; margin:0; }
 .full-backup-list .backup-result-row { display:flex; align-items:center; gap:16px; justify-content:space-between; padding:18px 0; }
-.full-backup-login { display:inline-block; margin-top:10px; text-decoration:underline; }
-.full-backup-list .is-disabled { opacity:.5; pointer-events:none; }
 @media(max-width:639px) {
   .full-backup-list .backup-result-row { flex-direction:column; align-items:stretch; }
   .full-backup-confirm { padding:16px; }

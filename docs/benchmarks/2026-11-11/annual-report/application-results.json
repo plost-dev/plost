@@ -1,0 +1,72 @@
+[
+  {
+    "countries": 200,
+    "elapsed_ms": 18997.597,
+    "overview": {
+      "visitors": 808000,
+      "visits": 1200000,
+      "pageviews": 2200000,
+      "online": 0,
+      "bounceRate": 33.333333333333336,
+      "duration": 10
+    },
+    "period": "12mo",
+    "scope": "actual cachedReport/computeReport, core report; no ui details, HTTP or browser"
+  },
+  {
+    "countries": 100,
+    "elapsed_ms": 7071.332,
+    "overview": {
+      "visitors": 132429,
+      "visits": 193545,
+      "pageviews": 256770,
+      "online": 0,
+      "bounceRate": 67.33317833062078,
+      "duration": 3.9200186003255055
+    },
+    "period": "30d",
+    "scope": "actual cachedReport/computeReport, core report; no ui details, HTTP or browser"
+  },
+  {
+    "countries": 200,
+    "elapsed_ms": 0.005,
+    "overview": {
+      "visitors": 808000,
+      "visits": 1200000,
+      "pageviews": 2200000,
+      "online": 0,
+      "bounceRate": 33.333333333333336,
+      "duration": 10
+    },
+    "period": "12mo",
+    "scope": "actual cachedReport/computeReport, core report; no ui details, HTTP or browser"
+  },
+  {
+    "countries": 100,
+    "elapsed_ms": 0,
+    "overview": {
+      "visitors": 132429,
+      "visits": 193545,
+      "pageviews": 256770,
+      "online": 0,
+      "bounceRate": 67.33317833062078,
+      "duration": 3.9200186003255055
+    },
+    "period": "30d",
+    "scope": "actual cachedReport/computeReport, core report; no ui details, HTTP or browser"
+  },
+  {
+    "countries": 200,
+    "elapsed_ms": 0,
+    "overview": {
+      "visitors": 808000,
+      "visits": 1200000,
+      "pageviews": 2200000,
+      "online": 0,
+      "bounceRate": 33.333333333333336,
+      "duration": 10
+    },
+    "period": "12mo",
+    "scope": "actual cachedReport/computeReport, core report; no ui details, HTTP or browser"
+  }
+]

@@ -22,7 +22,9 @@ const SYSTEM_PAGES = [
   { to: "/settings/appearance", label: "界面外观" },
   { to: "/settings/map", label: "访客地图" },
   { to: "/settings/geoip", label: "IP 数据库" },
+  { to: "/settings/notifications", label: "通知推送" },
   { to: "/settings/backup", label: "备份与恢复" },
+  { to: "/settings/import", label: "数据导入" },
 ] as const
 
 export const Route = createFileRoute("/settings")({

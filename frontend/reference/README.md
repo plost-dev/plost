@@ -1,6 +1,15 @@
 # Read-only original UI reference
 
-Run the isolated Go review instance at port 3311, then `bun run reference`.
+Run the isolated Go review instance at port 3311. From `frontend`, explicitly
+point to the archived original application's `app` directory:
+
+```sh
+PLOST_REFERENCE_APP=/absolute/path/to/legacy-workspace/self-hosted/app bun run reference
+```
+
+The reference command stops with an explanation if this variable is missing or
+does not point to the original source. Normal development and production builds
+do not need the archive or this variable.
 Open `http://127.0.0.1:3314/?page=preferences`.
 
 Pages: `preferences`, `security`, `mapbox`, `site-general`, `site-visibility`,

@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// API keys are read-only credentials for /api/v1/stats, one site each. Only a hash is kept, so the key is shown once
+// API keys are read-only credentials for site statistics APIs, one site each. Only a hash is kept, so the key is shown once
 // when it is created; deleting the key (or its site) revokes it.
 const apiKeyPrefix = "plst_"
 

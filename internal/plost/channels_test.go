@@ -32,6 +32,9 @@ func TestChannelOfReferrer(t *testing.T) {
 		if err := db.QueryRow("SELECT "+channelSQL+" FROM (SELECT ? AS referrer_source)", referrer).Scan(&got); err != nil {
 			t.Fatal(err)
 		}
+		if native := nativeChannel(referrer); native != want {
+			t.Errorf("native channel %q: %s want %s", referrer, native, want)
+		}
 		if got != want {
 			t.Errorf("%q: %s, want %s", referrer, got, want)
 		}

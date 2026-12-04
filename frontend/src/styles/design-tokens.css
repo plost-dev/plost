@@ -1,0 +1,39 @@
+/* Shared personal-edition components; context-specific sizes stay in these tokens. */
+:root {
+  --ui-page-width: 70rem;
+  --ui-page-gutter: 1rem;
+  --ui-font-body: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --ui-text-page: 24px;
+  --ui-text-card: 16px;
+  --ui-text-dialog: 20px;
+  --ui-section-gap: 24px;
+  --ui-grid-gap: 20px;
+  --ui-text-body: 14px;
+  --ui-text-input: var(--ui-text-body);
+  --ui-text-control: 14px;
+  --ui-text-caption: 12px;
+  --ui-control-height: 40px;
+  --ui-search-height: 34px;
+  --ui-overview-tool-height: 32px;
+  --ui-control-compact: 40px;
+  --ui-input-height: var(--ui-control-height);
+  --ui-card-padding: 16px;
+  --ui-auth-control-height: 42px;
+  --ui-auth-input-height: 40px;
+  --ui-brand-size: 40px;
+  --ui-icon-size: 20px;
+  --ui-control-radius-ratio: .46;
+  --ui-gap-xs: 4px;
+  --ui-gap-sm: 8px;
+  --ui-gap-md: 12px;
+  --ui-gap-lg: 16px;
+  --ui-gap-xl: 24px;
+  --ui-action-gap: var(--ui-gap-sm);
+  --ui-line-body: 20px;
+  --ui-surface-radius: 20px;
+  --ui-radius-small: 4px;
+  --ui-radius-medium: 8px;
+  --ui-radius-large: 12px;
+  --ui-radius-xlarge: 20px;
+  --ui-radius-pill: 9999px;
+}

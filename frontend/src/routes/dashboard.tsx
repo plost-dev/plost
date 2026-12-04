@@ -1,8 +1,8 @@
 import { UIIcon } from "~/components/UIIcon"
 import { SiteSparkline } from "~/components/SiteSparkline"
 import { Surface } from "~/components/Surface"
-import { ActionLink } from "~/components/ActionButton"
 import { SiteFavicon } from "~/components/SiteFavicon"
+import { SortableSites } from "~/components/SortableSites"
 import { redirect, Link, createFileRoute } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { Shell } from "~/components/Shell"
@@ -12,7 +12,7 @@ import { numberShort } from "~/lib/format"
 import { useT } from "~/lib/i18n"
 import { readSiteLayout, setSiteLayout, subscribeSiteLayout, type SiteLayout } from "~/lib/site-layout-preference"
 import { useRouterAutoRefresh } from "~/lib/router-refresh"
-import { RollingNumber } from "~/components/RollingNumber"
+import { NumberPop } from "~/components/NumberPop"
 import { prefetchOverview } from "~/lib/overview-prefetch"
 
 export const Route = createFileRoute("/dashboard")({
@@ -95,54 +95,45 @@ function DashboardPage() {
               {t("添加网站")}</Link>
           </div>
         ) : (
-          <ul className="squircle management-site-list">
-            {filtered.map((site) => (
-              <li key={site.id} className="squircle management-site-item group relative">
-                <Link to="/sites/$domain" params={{ domain: site.domain }} className="block">
-                  <Surface className="management-site-row">
-                    <div className="management-site-identity flex w-full items-center gap-x-2.5">
-                      <SiteFavicon domain={site.domain} version={site.iconVersion} className="size-[18px]" />
-                      <div className="management-site-name min-w-0 flex-1">
-                        <div className="management-site-heading">
-                          <h3 title={site.name || site.domain} className="management-site-title text-base leading-6 font-semibold text-gray-900">{site.name || site.domain}</h3>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="management-site-data">
-                      {layout === "compact" ? <CompactMetrics site={site}/> : <>
-                        <span className="h-12 max-w-sm text-indigo-500 sm:max-w-none">
-                          <SiteSparkline values={site.sparkline || []} />
-                        </span>
-                        <div className="flex items-center justify-between max-lg:col-span-full">
-                          <div className="flex flex-col">
-                            <p className="text-lg font-bold text-gray-900 sm:text-xl"><RollingNumber text={numberShort(site.visitors || 0)} /></p>
-                            <p className="text-gray-600">{site.visitors === 1 ? t("位访客（近 24 小时）") : t("位访客（近 24 小时）")}</p>
+          <SortableSites sites={sites} visibleIds={filtered.map(site => site.id)}>{site => (
+                <div className="management-site-content">
+                  <Link to="/sites/$domain" params={{ domain: site.domain }} className="block" draggable={false}>
+                    <Surface className="management-site-row">
+                      <div className="management-site-identity flex w-full items-center gap-x-2.5">
+                        <SiteFavicon domain={site.domain} version={site.iconVersion} className="size-[18px]" />
+                        <div className="management-site-name min-w-0 flex-1">
+                          <div className="management-site-heading">
+                            <h3 title={site.name || site.domain} className="management-site-title text-base leading-6 font-semibold text-gray-900">{site.name || site.domain}</h3>
                           </div>
-                          <div className="management-site-trend">
-                            <p className="management-site-online"><i/>{t("当前在线")} <RollingNumber text={String(site.live || 0)} /></p>
-                            <p className="text-sm text-gray-900">
+                        </div>
+                        {layout === "grid" ? <p className="management-site-online"><i aria-hidden="true"/>{t("当前在线")} <NumberPop text={String(site.live || 0)} /></p> : null}
+                      </div>
+                      <div className="management-site-data">
+                        {layout === "compact" ? <CompactMetrics site={site}/> : <>
+                          <span className="h-12 max-w-sm text-indigo-500 sm:max-w-none">
+                            <SiteSparkline values={site.sparkline || []} />
+                          </span>
+                          <div className="management-site-summary">
+                            <div className="management-site-visitors">
+                              <strong className="management-site-visitors-value"><NumberPop text={numberShort(site.visitors || 0)} /></strong>
+                              <span className="management-site-visitors-label">{t("位访客（近 24 小时）")}</span>
+                            </div>
+                            <span className="management-site-change">
                               {site.change > 0 ? (
                                 <UIIcon name="arrow-up-right" className="me-0.5 inline-block h-3 w-3 text-green-500" />
                               ) : site.change < 0 ? (
                                 <UIIcon name="arrow-down-right" className="me-0.5 inline-block h-3 w-3 text-red-500" />
                               ) : null}
-                              <RollingNumber text={`${Math.abs(site.change || 0)}%`} />
-                            </p>
+                              <NumberPop text={`${Math.abs(site.change || 0)}%`} />
+                            </span>
                           </div>
-                        </div>
-                      </>}
-                    </div>
-                  </Surface>
-                </Link>
-                <div className="site-card-menu absolute top-2 end-2">
-                  <ActionLink to="/sites/$domain/settings" params={{ domain: site.domain }}
-                    className="btn-ghost site-card-menu-trigger" aria-label={`${t("设置")} ${site.domain}`} title={t("设置")}>
-                    <UIIcon name="settings" className="size-[18px]" />
-                  </ActionLink>
+                        </>}
+                      </div>
+                    </Surface>
+                  </Link>
+
                 </div>
-              </li>
-            ))}
-          </ul>
+            )}</SortableSites>
         )}
       </div>
     </Shell>
@@ -151,7 +142,7 @@ function DashboardPage() {
 
 type OverviewSite = Awaited<ReturnType<typeof sitesFn>>[number]
 
-export function CompactMetrics({site}: {site: OverviewSite}) {
+function CompactMetrics({site}: {site: OverviewSite}) {
   const {t} = useT()
   const metrics: Array<[string, number]> = [
     [t("访客"), site.visitors],
@@ -161,7 +152,7 @@ export function CompactMetrics({site}: {site: OverviewSite}) {
   ]
   return <>
     <span className="management-compact-spark"><SiteSparkline values={site.sparkline}/></span>
-    <div className="management-compact-metrics">{metrics.map(([label,value]) => <div key={label} className={label === t("当前在线") ? "is-online" : ""}><strong><RollingNumber text={numberShort(value)} /></strong><span>{label}</span></div>)}</div>
+    <div className="management-compact-metrics">{metrics.map(([label,value]) => <div key={label} className={label === t("当前在线") ? "is-online" : ""}><strong><NumberPop text={numberShort(value)} /></strong><span>{label}</span></div>)}</div>
   </>
 }
 

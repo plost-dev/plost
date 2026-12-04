@@ -1,3 +1,4 @@
+import { Select } from "~/components/Select"
 import { intlLocale, useT } from "~/lib/i18n"
 import { useState, type CSSProperties, type KeyboardEvent } from "react"
 import { axisScale, formatAxisTick } from "~/lib/axis"
@@ -8,8 +9,7 @@ export type HeatDay = { date: string, dow: number }
 
 // Rows are the last seven real days ending today (from the server, in the site's timezone),
 // so the grid fills in as the week goes on and today is always the bottom row.
-/** `bare` drops the title when the heatmap sits under a report card tab that already names it. */
-export function TrafficHeatmap({ cells, days, bare = false }: { cells: HeatCell[], days: HeatDay[], bare?: boolean }) {
+export function TrafficHeatmap({ cells, days }: { cells: HeatCell[], days: HeatDay[] }) {
   const { t, locale } = useT()
   const [selected, setSelected] = useState<{ row: number, hour: number } | null>(null)
   const [chosenDate, setChosenDate] = useState<string | null>(null)
@@ -50,7 +50,6 @@ export function TrafficHeatmap({ cells, days, bare = false }: { cells: HeatCell[
   }
   return (
     <div className="traffic-panel">
-      {bare ? null : <div className="analytics-heading"><h3 title={t("颜色越深，代表这个时段的访客越多。")}>{t("访问时段")}</h3><span>{t("最近 7 天 × 小时")}</span></div>}
       <div className="traffic-scroll"><div className="traffic-grid">
         <span />
         {Array.from({length: 24}, (_, hour) => <span className="traffic-hour" key={hour}>{hour % 6 === 0 ? `${String(hour).padStart(2, "0")}` : ""}</span>)}
@@ -74,12 +73,12 @@ export function TrafficHeatmap({ cells, days, bare = false }: { cells: HeatCell[
       <div className="traffic-hourly">
         <div className="traffic-hourly-heading">
           <h4>{t("小时分布")}</h4>
-          <select className="squircle" aria-label={t("选择日期")} value={days[row]?.date ?? ""} onChange={event => {
-            setChosenDate(event.target.value)
+          <Select className="squircle" aria-label={t("选择日期")} value={days[row]?.date ?? ""} onValueChange={value => {
+            setChosenDate(value)
             setSelected(null)
           }}>
             {days.map((item, index) => <option key={item.date} value={item.date}>{dateLabel(index)}</option>)}
-          </select>
+          </Select>
         </div>
         <div className="traffic-scroll"><div className="traffic-hourly-chart" role="group" aria-label={t("{0}每小时访客", {0: dateLabel(row)})}>
           <div className="traffic-hourly-axis" aria-hidden="true">{hasData ? scale.ticks.map(tick => <span key={tick} style={{bottom: `${tick / scale.max * 100}%`}}>{formatAxisTick(tick)}</span>) : null}</div>

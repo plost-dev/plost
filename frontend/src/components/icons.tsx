@@ -1,3 +1,4 @@
+import { faviconSourceURL } from "~/lib/favicon"
 import { UIIcon } from "./UIIcon"
 import { ImageWithFallback } from "./ImageWithFallback"
 import { campaignTag, isDirectSource, sourceIconSrc } from "~/lib/source-icons"
@@ -197,7 +198,7 @@ function SourceIcon({ name }: { name: string }) {
   if (campaignTag(key) !== null) return <UIIcon name="link" className={rowIconClassName} />
   const src = sourceIconSrc(key)
   if (src) return <AssetIcon src={src} fallback="link" className="source-brand-icon" />
-  return <AssetIcon src={`/favicon/sources/${encodeURIComponent(key)}`} fallback="link" />
+  return <AssetIcon src={faviconSourceURL(key)} fallback="link" />
 }
 
 /** The traffic channels (report-values CHANNEL_NAMES): a symbol for what kind of visit each one is. */

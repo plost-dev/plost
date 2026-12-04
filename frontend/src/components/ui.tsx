@@ -1,8 +1,9 @@
+import { DropdownPanel, DropdownChevron, useOutsidePress } from "~/components/DropdownPanel"
 import { UIIcon, BrandIcon, type BrandName } from "./UIIcon"
 import { Surface } from "~/components/Surface"
 import { useT } from "~/lib/i18n"
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
-import { createPortal } from "react-dom"
+import { ReportDialog } from "./ReportDialog"
 import { CountryFlag, type RowIconKind } from "~/components/icons"
 import { numberShort, percentShort } from "~/lib/format"
 import { delta } from "~/lib/range"
@@ -83,8 +84,6 @@ const DIM_LABEL: Record<string, string> = {
   screen: "屏幕",
   title: "标题",
   query: "查询",
-  keyword: "搜索词",
-  goal: "目标",
   hostname: "主机名",
   event: "事件",
   property: "事件属性",
@@ -94,7 +93,7 @@ const DIM_LABEL: Record<string, string> = {
   ai: "AI 来源",
 }
 
-type ListKind = RowIconKind | "page" | "goal" | "channel" | "campaign" | "region" | "city" | "hostname" | "title" | "query" | "language" | "screen" | "keyword" | "event" | "property" | "download" | "outbound" | "notfound" | "ai"
+type ListKind = RowIconKind | "page" | "channel" | "campaign" | "region" | "city" | "hostname" | "title" | "query" | "language" | "screen" | "event" | "property" | "download" | "outbound" | "notfound" | "ai"
 
 const MAX_ITEMS = 9
 const ROW_HEIGHT = 32
@@ -108,27 +107,14 @@ export type ListRow = {
   label?: string
   href?: string
   code?: string
-  metrics?: Record<string, number>
-}
-
-export type ListColumn = {
-  key: string
-  label: string
-  width?: string
-  format?: (n: number, row: ListRow) => string
 }
 
 export function List({
-  title,
   label,
   rows,
   onPick,
   kind,
-  plain,
-  columns,
   maxItems = MAX_ITEMS,
-  compact = false,
-  paginate = false,
   expanded = false,
   referenceRows,
   valueLabel = "访客",
@@ -136,17 +122,12 @@ export function List({
   showPercent = true,
   emptyMessage = "暂无数据",
 }: {
-  title?: string
   /** Column heading; overrides the default label for `kind`. */
   label?: string
   rows: ListRow[]
   onPick?: (name: string) => void
   kind?: ListKind
-  plain?: boolean
-  columns?: ListColumn[]
   maxItems?: number
-  compact?: boolean
-  paginate?: boolean
   expanded?: boolean
   /** Searching narrows visible rows without changing percentages or bar scale. */
   referenceRows?: ListRow[]
@@ -157,38 +138,24 @@ export function List({
   emptyMessage?: string
 }) {
   const { t } = useT()
-  const [page, setPage] = useState(1)
-  const pages = Math.max(1, Math.ceil(rows.length / 10))
-  const currentPage = Math.min(page, pages)
-  const rowIdentity = rows.map(row=>row.name).join("\u0000")
-  useEffect(()=>setPage(1),[rowIdentity])
-  const shown = paginate ? rows.slice((currentPage - 1) * 10, currentPage * 10) : maxItems > 0 ? rows.slice(0, maxItems) : rows
-  const max = Math.max(1, ...(referenceRows || (paginate ? rows : shown)).map((r) => r.value))
+  const shown = maxItems > 0 ? rows.slice(0, maxItems) : rows
+  const max = (referenceRows ?? shown).reduce((largest, row) => Math.max(largest, row.value), 1)
   const total = percentageTotal ?? (referenceRows || rows).reduce((n, r) => n + r.value, 0)
-  const bar = "report-bar"
   const flagKind = kind === "region" || kind === "city"
-  const extraCols = columns || []
-  const bundlePct = extraCols.length === 0
   const valueWidth = expanded ? "w-24 min-w-24 sm:w-32 sm:min-w-32" : "w-16 min-w-16 md:w-32 md:min-w-32"
 
-  const emptyMin = maxItems > 0 && !compact ? LIST_MIN_HEIGHT : 160
-  const body = shown.length === 0 ? (
+  const emptyMin = maxItems > 0 ? LIST_MIN_HEIGHT : 160
+  return shown.length === 0 ? (
     <div className="report-list-empty flex h-full w-full flex-col justify-center" style={{ "--report-empty-height": `${emptyMin}px` } as CSSProperties}>
       <div className="mx-auto max-w-full px-4 text-center text-sm font-medium text-gray-500">{t(emptyMessage)}</div>
     </div>
   ) : (
-    <div className={`flex flex-col ${expanded ? "" : "h-full"}`} style={extraCols.length ? {minWidth: 160 + extraCols.length * 72} : undefined}>
+    <div className={`flex flex-col ${expanded ? "" : "h-full"}`}>
       <div className="flex w-full items-center pt-3 text-xs font-medium text-gray-500" style={{ height: ROW_HEIGHT }}>
-        <div className="w-full min-w-0 grow truncate">{t(label || DIM_LABEL[kind || ""] || title || "")}</div>
-        {bundlePct ? (
-          <div className={`${valueWidth} shrink-0 text-end`}>{t(valueLabel)}</div>
-        ) : extraCols.map((col) => (
-          <div key={col.key} className={`${col.width || "w-16 min-w-16 md:w-[5.5rem] md:min-w-[5.5rem]"} shrink-0 text-end`}>
-            {t(col.label)}
-          </div>
-        ))}
+        <div className="w-full min-w-0 grow truncate">{t(label || DIM_LABEL[kind || ""] || "")}</div>
+        <div className={`${valueWidth} shrink-0 text-end`}>{t(valueLabel)}</div>
       </div>
-      <div className="report-list-rows group/report" style={maxItems > 0 && !compact ? { "--report-rows-height": `${DATA_HEIGHT}px` } as CSSProperties : undefined}>
+      <div className="report-list-rows group/report" style={maxItems > 0 ? { "--report-rows-height": `${DATA_HEIGHT}px` } as CSSProperties : undefined}>
         {shown.map((r) => {
           const width = Math.max(2, (r.value / max) * 100)
           const pct = total > 0 ? (r.value / total) * 100 : 0
@@ -204,7 +171,7 @@ export function List({
               >
                 <div className={`w-full min-w-0 grow ${expanded ? "" : "md:truncate"}`}>
                   <div className="relative h-full w-full">
-                    <div className={`squircle absolute top-0 start-0 h-full rounded-sm ${bar}`} style={{ width: `${width}%` }} />
+                    <div className="squircle report-bar absolute top-0 start-0 h-full rounded-sm" style={{ width: `${width}%` }} />
                     <div className={`relative z-9 px-2 py-1.5 text-sm ${expanded ? "[overflow-wrap:anywhere]" : ""}`}>
                       <div className="flex w-full items-center justify-start gap-x-1.5">
                         <span className={`flex w-full min-w-0 max-w-full items-center gap-x-2 ${expanded || kind === "language" ? "" : "overflow-hidden"}`}>
@@ -227,22 +194,16 @@ export function List({
                     </div>
                   </div>
                 </div>
-                {bundlePct ? (
-                  <div className={`${valueWidth} shrink-0 overflow-hidden text-end text-sm font-medium text-gray-800`}>
-                    <div className="flex w-full">
-                      <div className={!showPercent ? "w-full" : expanded ? "w-1/2" : "w-full md:w-1/2"}>
-                        <span className={`block w-full tabular-nums ${expanded || !showPercent ? "" : "report-slide transition-all duration-150"}`}>{numberShort(r.value)}</span>
-                      </div>
-                      {showPercent ? <div className={expanded ? "w-1/2" : "hidden w-1/2 md:block"}>
-                        <span className={`block w-full text-gray-500 tabular-nums ${expanded ? "" : "report-slide opacity-0 transition-all duration-150 md:group-hover/report:opacity-100"}`}>{percentShort(pct)}</span>
-                      </div> : null}
+                <div className={`${valueWidth} shrink-0 overflow-hidden text-end text-sm font-medium text-gray-800`}>
+                  <div className="flex w-full">
+                    <div className={!showPercent ? "w-full" : expanded ? "w-1/2" : "w-full md:w-1/2"}>
+                      <span className={`block w-full tabular-nums ${expanded || !showPercent ? "" : "report-slide transition-all duration-150"}`}>{numberShort(r.value)}</span>
                     </div>
+                    {showPercent ? <div className={expanded ? "w-1/2" : "hidden w-1/2 md:block"}>
+                      <span className={`block w-full text-gray-500 tabular-nums ${expanded ? "" : "report-slide opacity-0 transition-all duration-150 md:group-hover/report:opacity-100"}`}>{percentShort(pct)}</span>
+                    </div> : null}
                   </div>
-                ) : extraCols.map((col) => (
-                  <div key={col.key} className={`${col.width || "w-16 min-w-16 md:w-[5.5rem] md:min-w-[5.5rem]"} shrink-0 text-end text-sm font-medium text-gray-800 tabular-nums`}>
-                    {col.format ? col.format(r.metrics?.[col.key] ?? r.value, r) : numberShort(r.metrics?.[col.key] ?? r.value)}
-                  </div>
-                ))}
+                </div>
               </div>
             </div>
           )
@@ -250,20 +211,12 @@ export function List({
       </div>
     </div>
   )
-  const content = extraCols.length && !expanded ? <div className="report-list-scroll">{body}</div> : body
-  if (plain) return <>{content}{paginate && rows.length > 10 ? <nav className="report-list-pagination" aria-label={t("分页")}><span>{t("每页 10 条")} · {rows.length}</span><div><button className="squircle" type="button" disabled={currentPage <= 1} onClick={()=>setPage(currentPage-1)}>{t("上一页")}</button><span>{currentPage} / {pages}</span><button className="squircle" type="button" disabled={currentPage >= pages} onClick={()=>setPage(currentPage+1)}>{t("下一页")}</button></div></nav> : null}</>
-  return (
-    <Surface as="section" className="report-card relative flex w-full flex-col overflow-x-hidden bg-white">
-      {title ? <h2 className="mb-3 text-xs font-bold uppercase tracking-[-.01em] text-gray-900">{t(title || "")}</h2> : null}
-      {content}
-    </Surface>
-  )
 }
 
 export type ReportTab = {
   id: string
   label: string
-  dropdown?: Array<{ id: string, label: string, onSelect?: () => void, selected?: boolean }>
+  dropdown?: Array<{ id: string, label: string }>
 }
 
 function MoreLinkIcon() {
@@ -277,7 +230,6 @@ export type DetailsSpec = {
   kind?: ListKind
   label?: string
   rows: ListRow[]
-  columns?: ListColumn[]
   description?: string
   valueLabel?: string
   percentageTotal?: number
@@ -294,7 +246,6 @@ function DetailsModal({
   onClose: () => void
 }) {
   const { t, locale } = useT()
-  const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const [q, setQ] = useState("")
   const filtered = useMemo(() => {
@@ -303,66 +254,50 @@ function DetailsModal({
     return spec.rows.filter((r) => reportSearchText(spec.kind, r, locale).toLowerCase().includes(needle))
   }, [q, spec.rows, spec.kind, locale])
 
-  useEffect(() => {
-    const prev = document.body.style.overflow
-    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const element = dialog.current
-    element?.showModal()
-    document.body.style.overflow = "hidden"
-    return () => {
-      element?.close()
-      document.body.style.overflow = prev
-      if (trigger?.isConnected) trigger.focus()
-    }
-  }, [])
-
-  return createPortal(
-    <dialog ref={dialog} className="squircle report-details-dialog" aria-labelledby={titleId} onCancel={event=>{event.preventDefault();onClose()}} onKeyDown={event=>{if(event.key === "Escape") {event.preventDefault();event.stopPropagation();if(!event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) onClose()}}} onClick={event=>{if(event.target===event.currentTarget)onClose()}}>
-          <div className="report-details flex min-h-0 flex-col overflow-hidden">
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <h2 id={titleId} className="dialog-heading min-w-0 text-gray-900">{t(spec.title)}</h2>
-              <button type="button" className="squircle ui-icon-button text-gray-400 hover:text-gray-600" aria-label={t("关闭")} onClick={onClose}>
-                <UIIcon name="close" className="size-[1.125rem]" />
-              </button>
-            </div>
-            {spec.description ? <p className="mb-3 text-xs leading-relaxed text-gray-500 [overflow-wrap:anywhere]">{t(spec.description)}</p> : null}
-            <input
-              type="search"
-              aria-label={t("搜索")}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={t("搜索")}
-              className="squircle input mb-2 placeholder:text-gray-400"
-            />
-            <div className="report-details-scroll min-h-0 min-w-0 flex-1 overflow-auto">
-              <List plain expanded maxItems={0} kind={spec.kind} label={spec.label} rows={filtered} referenceRows={spec.rows} columns={spec.columns} valueLabel={spec.valueLabel} percentageTotal={spec.percentageTotal} showPercent={spec.showPercent} emptyMessage={spec.emptyMessage} onPick={spec.onPick ? (name) => { spec.onPick?.(name); onClose() } : undefined} />
-            </div>
-          </div>
-    </dialog>,
-    document.body,
+  return (
+    <ReportDialog className="report-details-dialog" labelledBy={titleId} onClose={onClose}>
+      <div className="report-details flex min-h-0 flex-col overflow-hidden">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 id={titleId} className="dialog-heading min-w-0 text-gray-900">{t(spec.title)}</h2>
+          <button type="button" className="squircle ui-icon-button text-gray-400 hover:text-gray-600" aria-label={t("关闭")} onClick={onClose}>
+            <UIIcon name="close" className="size-[1.125rem]" />
+          </button>
+        </div>
+        {spec.description ? <p className="mb-3 text-xs leading-relaxed text-gray-500 [overflow-wrap:anywhere]">{t(spec.description)}</p> : null}
+        <input
+          type="search"
+          aria-label={t("搜索")}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t("搜索")}
+          className="squircle input mb-2 placeholder:text-gray-400"
+        />
+        <div className="report-details-scroll min-h-0 min-w-0 flex-1 overflow-auto">
+          <List expanded maxItems={0} kind={spec.kind} label={spec.label} rows={filtered} referenceRows={spec.rows} valueLabel={spec.valueLabel} percentageTotal={spec.percentageTotal} showPercent={spec.showPercent} emptyMessage={spec.emptyMessage} onPick={spec.onPick ? (name) => { spec.onPick?.(name); onClose() } : undefined} />
+        </div>
+      </div>
+    </ReportDialog>
   )
 }
 
 export function ReportCard({
-  title,
-  tabs = [],
+  tabs,
   active,
   onChange,
-  more = true,
   extra,
   details,
   children,
+  placeholder,
   className = "",
   autoRevealActive = false,
 }: {
-  title?: string
-  tabs?: ReportTab[]
-  active?: string
-  onChange?: (id: string) => void
-  more?: boolean
+  tabs: ReportTab[]
+  active: string
+  onChange: (id: string) => void
   extra?: ReactNode
   details?: DetailsSpec
   children: ReactNode
+  placeholder?: ReactNode
   className?: string
   /** Reveal a selected tab horizontally without moving the surrounding page. */
   autoRevealActive?: boolean
@@ -371,7 +306,7 @@ export function ReportCard({
   const [open, setOpen] = useState<string | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const tabsElement = useRef<HTMLDivElement>(null)
-  const showMore = more && !!details?.rows.length
+  const showMore = !placeholder && !!details?.rows.length
 
   useEffect(() => {
     const element = tabsElement.current
@@ -390,18 +325,11 @@ export function ReportCard({
     return () => observer.disconnect()
   }, [active, autoRevealActive, t])
 
-  useEffect(() => {
-    function onDoc(e: MouseEvent) {
-      if (!(e.target as HTMLElement).closest("[data-report-dropdown]")) setOpen(null)
-    }
-    window.addEventListener("mousedown", onDoc)
-    return () => window.removeEventListener("mousedown", onDoc)
-  }, [])
+  const menuRef = useOutsidePress(open !== null, () => setOpen(null))
 
   return (
-    <Surface as="section" className={`report-card relative flex min-w-0 w-full flex-col bg-white ${className}`}>
+    <Surface inset as="section" className={`report-card relative flex min-w-0 w-full flex-col bg-white ${className}`}>
       <div className="report-heading flex w-full justify-between border-b border-gray-200">
-        {title ? <h3 className="pb-3 text-sm font-bold text-gray-900">{t(title || "")}</h3> : null}
         {tabs.length ? (
           <div ref={tabsElement} className="report-tabs flex items-baseline gap-x-3.5 text-xs font-medium text-gray-500">
             {tabs.map((reportTab) => {
@@ -411,7 +339,7 @@ export function ReportCard({
               const label = reportTab.dropdown?.find((d) => d.id === active)?.label || reportTab.label
               if (reportTab.dropdown) {
                 return (
-                  <div key={reportTab.id} className="relative" data-report-dropdown>
+                  <div key={reportTab.id} ref={open === reportTab.id ? menuRef : undefined} className="relative" data-report-dropdown>
                     <div className="report-tab">
                       <button
                         type="button"
@@ -423,30 +351,27 @@ export function ReportCard({
                         <span className={`truncate text-start text-xs uppercase ${selected ? "font-bold tracking-[-.01em] text-gray-900" : "font-semibold text-gray-500 group-hover/tab:text-gray-800"}`}>
                           {t(label || "")}
                         </span>
-                        <UIIcon name="chevron-down" className="ui-chevron ms-1" />
+                        <DropdownChevron open={open === reportTab.id} className=" ms-1" />
                       </button>
                     </div>
-                    {open === reportTab.id ? (
-                      <div className="squircle report-menu absolute top-full start-0 z-20 mt-2 min-w-56 origin-top-left rtl:origin-top-right rounded-md bg-white p-1 font-medium text-gray-800 shadow-lg ring-1 ring-black/5">
+                    <DropdownPanel open={open === reportTab.id} onClose={() => setOpen(null)} className="absolute top-full start-0 z-20 mt-2 min-w-56 origin-top-left rtl:origin-top-right" surfaceClassName="squircle report-menu">
                         {reportTab.dropdown.map((d) => (
                           <button
                             key={d.id}
                             type="button"
-                            data-selected={d.selected || d.id === active}
-                            aria-pressed={Boolean(d.selected || d.id === active)}
+                            data-selected={d.id === active}
+                            aria-pressed={d.id === active}
                             className="squircle control-menu-item flex w-full items-center justify-between rounded-md px-4 py-2.5 text-start text-sm hover:bg-gray-100"
                             onClick={() => {
-                              if (d.onSelect) d.onSelect()
-                              else onChange?.(d.id)
+                              onChange(d.id)
                               setOpen(null)
                             }}
                           >
                             {t(d.label)}
-                            {d.selected || d.id === active ? <UIIcon name="check" className="selection-detail size-3.5" /> : null}
+                            {d.id === active ? <UIIcon name="check" className="selection-detail size-3.5" /> : null}
                           </button>
                         ))}
-                      </div>
-                    ) : null}
+                      </DropdownPanel>
                   </div>
                 )
               }
@@ -456,7 +381,7 @@ export function ReportCard({
                     type="button"
                     className="squircle report-tab-trigger group/tab relative rounded-sm"
                     aria-pressed={selected}
-                    onClick={() => onChange?.(reportTab.id)}
+                    onClick={() => onChange(reportTab.id)}
                   >
                     <span className={`truncate text-start text-xs uppercase ${selected ? "font-bold tracking-[-.01em] text-gray-900" : "font-semibold text-gray-500 group-hover/tab:text-gray-800"}`}>
                       {t(reportTab.label)}
@@ -482,19 +407,17 @@ export function ReportCard({
           {extra}
         </div>
       </div>
-      <div className="min-h-0 flex-1">{children}</div>
-      {detailsOpen && details ? <DetailsModal spec={details} onClose={() => setDetailsOpen(false)} /> : null}
+      <div className="min-h-0 flex-1">{placeholder ?? children}</div>
+      {detailsOpen && details && !placeholder ? <DetailsModal spec={details} onClose={() => setDetailsOpen(false)} /> : null}
     </Surface>
   )
 }
 
 export function ReportMenu({
-  title = "按此拆分",
   options,
   value,
   onChange,
 }: {
-  title?: string
   options: Array<{ id: string, label: string }>
   value: string
   onChange: (id: string) => void
@@ -502,16 +425,10 @@ export function ReportMenu({
   const { t } = useT()
   const [open, setOpen] = useState(false)
 
-  useEffect(() => {
-    function onDoc(e: MouseEvent) {
-      if (!(e.target as HTMLElement).closest("[data-report-menu]")) setOpen(false)
-    }
-    window.addEventListener("mousedown", onDoc)
-    return () => window.removeEventListener("mousedown", onDoc)
-  }, [])
+  const menuRef = useOutsidePress(open, () => setOpen(false))
 
   return (
-    <div className="relative" data-report-menu>
+    <div ref={menuRef} className="relative" data-report-menu>
       <button
         type="button"
         className="squircle ui-icon-button relative rounded text-gray-500 transition-colors duration-150 hover:text-gray-600"
@@ -521,9 +438,8 @@ export function ReportMenu({
       >
         <UIIcon name="ellipsis-vertical" className="size-[1.125rem]" />
       </button>
-      {open ? (
-        <div className="squircle absolute top-full end-0 z-20 mt-2 min-w-48 origin-top-right rounded-md bg-white p-1 font-medium text-gray-800 shadow-lg ring-1 ring-black/5">
-          <p className="whitespace-nowrap px-4 py-2.5 text-xs font-medium text-gray-500 uppercase">{t(title || "")}</p>
+      <DropdownPanel open={open} onClose={() => setOpen(false)} className="absolute top-full end-0 z-20 mt-2 min-w-48 origin-top-right" surfaceClassName="squircle">
+          <p className="whitespace-nowrap px-4 py-2.5 text-xs font-medium text-gray-500 uppercase">{t("按此拆分")}</p>
           {options.map((o) => (
             <button
               key={o.id}
@@ -537,8 +453,7 @@ export function ReportMenu({
               {o.id === value ? <UIIcon name="check" className="selection-detail size-3.5" /> : null}
             </button>
           ))}
-        </div>
-      ) : null}
+        </DropdownPanel>
     </div>
   )
 }
@@ -581,7 +496,7 @@ export function Tile({
         {actions ? <div className="settings-heading-actions">{actions}</div> : null}
       </header>
       <div className="mx-6 border-b border-gray-200" />
-      <div className="relative p-4 sm:p-6">{children}</div>
+      <div className="relative ui-card-inset">{children}</div>
     </Surface>
   )
 }

@@ -21,6 +21,10 @@ const (
 // program at start instead of failing later on a page.
 func EnvKeys(cfg *Config) error {
 	get := func(name string) string { return strings.TrimSpace(os.Getenv(name)) }
+	cfg.NotificationConfig = get("PLOST_NOTIFICATION_CONFIG")
+	if _, err := decodeNotifications(cfg.NotificationConfig); err != nil {
+		return fmt.Errorf("invalid PLOST_NOTIFICATION_CONFIG")
+	}
 	cfg.MapboxToken, cfg.GoogleMapsKey = get(EnvMapboxToken), get(EnvGoogleMapsKey)
 	cfg.BackupAccessKey, cfg.BackupSecretKey, cfg.BackupPassword = get(EnvBackupAccessKey), get(EnvBackupSecretKey), os.Getenv(EnvBackupPassword)
 	switch {

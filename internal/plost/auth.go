@@ -81,12 +81,16 @@ func (a *App) authStatus(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	u, _ := a.user(r)
+	return jsonResponse(w, a.authInfo(r, count, u))
+}
+
+func (a *App) authInfo(r *http.Request, count int, u *User) map[string]any {
 	// A single-owner instance: the owner's sign-in animation is shown to whoever opens the sign-in page.
 	var effect string
 	if count > 0 {
 		_ = a.db.QueryRowContext(r.Context(), "SELECT login_effect FROM users WHERE id=1").Scan(&effect)
 	}
-	return jsonResponse(w, map[string]any{"needsSetup": count == 0, "user": u, "version": a.cfg.Version, "passkey": a.hasPasskeys(r.Context()), "loginEffect": effect})
+	return map[string]any{"needsSetup": count == 0, "user": u, "version": a.cfg.Version, "passkey": a.hasPasskeys(r.Context()), "loginEffect": effect}
 }
 
 type credentials struct {
@@ -94,6 +98,7 @@ type credentials struct {
 	Name     string `json:"name"`
 	Password string `json:"password"`
 	Code     string `json:"code"`
+	Locale   string `json:"locale"`
 }
 
 // validPassword leaves the choice to the person: at least eight characters of any kind, digits only included,
@@ -125,7 +130,13 @@ func (a *App) setup(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	// The singleton primary key makes two simultaneous setup requests mutually exclusive.
-	_, err = a.db.ExecContext(r.Context(), "INSERT INTO users(id,email,name,password_hash,created_at) VALUES(1,?,?,?,?)", in.Email, in.Name, string(hash), unixNow())
+	// The setup page is already in the visitor's language. Keep that choice on the account, or the
+	// default zh-CN would replace it the moment they are signed in.
+	locale := "zh-CN"
+	if uiLocales[in.Locale] {
+		locale = in.Locale
+	}
+	_, err = a.db.ExecContext(r.Context(), "INSERT INTO users(id,email,name,password_hash,locale,created_at) VALUES(1,?,?,?,?,?)", in.Email, in.Name, string(hash), locale, unixNow())
 	if err != nil {
 		var n int
 		_ = a.db.QueryRowContext(r.Context(), "SELECT count(*) FROM users").Scan(&n)
@@ -489,6 +500,5 @@ func (l *limiter) allow(scope, key string, max int, period time.Duration) bool {
 
 // uiLocales are the interface languages the frontend ships (frontend/src/lib/i18n.tsx LOCALES).
 var uiLocales = map[string]bool{
-	"zh-CN": true, "zh-TW": true, "en": true, "ru": true, "vi": true, "id": true, "pt-BR": true, "fa": true, "ar": true, "ja": true,
-	"ko": true, "th": true, "es": true, "fr": true, "de": true, "tr": true, "ur": true, "it": true, "pl": true, "nl": true,
+	"zh-CN": true, "zh-TW": true, "en": true, "ru": true, "ja": true, "ko": true,
 }

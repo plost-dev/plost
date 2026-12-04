@@ -27,6 +27,9 @@ func main() {
 	trusted := flag.String("trusted-proxies", "", "Comma-separated proxies and CDNs whose forwarding headers count: loopback, private (Docker, LAN), cloudflare, networks such as 203.0.113.0/24, or @file with one per line")
 	ipHeader := flag.String("client-ip-header", "", "Header a trusted proxy sets to the visitor's address alone, e.g. CF-Connecting-IP or Ali-CDN-Real-IP; by default X-Forwarded-For is read")
 	geoip := flag.String("geoip-db", "", "MaxMind-format database (GeoLite2 City or Country) you keep up to date yourself; without it Plost downloads and updates one (Settings → IP database)")
+	configure := flag.Bool("configure", false, "Choose storage for a new installation and save to -env-file")
+	database := flag.String("database", "", "Storage engine: sqlite (default), postgres or opendb")
+	nativeLibrary := flag.String("opendb-library", "", "Native OpenDB shared-library path (or PLOST_OPENDB_LIBRARY)")
 	showVersion := flag.Bool("version", false, "Print version")
 	memory := flag.Int("memory", 64, "Go runtime soft memory limit in MiB (not a total process limit)")
 	envFile := flag.String("env-file", os.Getenv("PLOST_ENV_FILE"), "The service's env file (systemd EnvironmentFile); the settings page saves the map keys into it. Defaults to $PLOST_ENV_FILE")
@@ -34,6 +37,12 @@ func main() {
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("Plost", version)
+		return
+	}
+	if *configure {
+		if err := runConfigure(*envFile, *data); err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
 	if *memory > 0 {
@@ -61,7 +70,10 @@ func main() {
 	if header != "" && !*proxy && len(trustedNets) == 0 {
 		log.Fatal("-client-ip-header only applies behind a trusted proxy; add -trusted-proxies")
 	}
-	cfg := plost.Config{DataDir: *data, Origin: *origin, TrustProxy: *proxy, TrustedProxies: trustedNets, TrustedProxyNames: trustedNames, ClientIPHeader: header, GeoIPPath: *geoip, Version: version, OutboundAllow: allow, EnvFile: *envFile}
+	cfg := plost.Config{OpenDBLibrary: *nativeLibrary, DatabaseEngine: *database, DataDir: *data, Origin: *origin, TrustProxy: *proxy, TrustedProxies: trustedNets, TrustedProxyNames: trustedNames, ClientIPHeader: header, GeoIPPath: *geoip, Version: version, OutboundAllow: allow, EnvFile: *envFile}
+	if err := plost.DatabaseEnv(&cfg); err != nil {
+		log.Fatal(err)
+	}
 	if err := plost.EnvKeys(&cfg); err != nil {
 		log.Fatal(err)
 	}

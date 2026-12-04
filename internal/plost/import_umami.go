@@ -120,23 +120,72 @@ type ImportReport struct {
 var ErrReconcile = errors.New("对账失败，没有写入任何数据")
 
 type Importer struct {
-	dir   string
-	db    *sql.DB
-	lock  *os.File
-	write bool
+	dir            string
+	db             *sql.DB
+	lock           *os.File
+	write          bool
+	postgres       bool
+	native, staged bool
+	cfg            Config
 }
 
 // OpenImporter prepares the data directory of a stopped Plost instance. Without write it only reads.
 func OpenImporter(dir string, write bool) (*Importer, error) {
-	dir, err := filepath.Abs(dir)
+	return OpenConfiguredImporter(Config{DataDir: dir, DatabaseEngine: "sqlite"}, write)
+}
+
+// OpenConfiguredImporter always targets an existing installation. Preview connections are
+// read-only. Applying takes the service's directory lock and, for PostgreSQL, its database lock.
+func OpenConfiguredImporter(cfg Config, write bool) (*Importer, error) {
+	engine, err := databaseEngine(cfg.DatabaseEngine, cfg.DatabaseURL)
+	if err != nil {
+		return nil, err
+	}
+	if engine == "opendb" {
+		cfg.DatabaseEngine = engine
+		return openNativeImporter(cfg, write)
+	}
+	dir, err := filepath.Abs(cfg.DataDir)
 	if err != nil {
 		return nil, err
 	}
 	path := filepath.Join(dir, "plost.db")
-	if _, err := os.Stat(path); err != nil {
-		return nil, errors.New("数据目录里没有 plost.db，请先启动一次 Plost 并完成初始化")
+	marker := filepath.Join(dir, ".plost-postgres")
+	_, markerErr := os.Stat(marker)
+	if markerErr != nil && !errors.Is(markerErr, os.ErrNotExist) {
+		return nil, markerErr
 	}
-	imp := &Importer{dir: dir, write: write}
+	_, fileErr := os.Stat(path)
+	if fileErr != nil && !errors.Is(fileErr, os.ErrNotExist) {
+		return nil, fileErr
+	}
+	imp := &Importer{dir: dir, write: write, postgres: engine == "postgres"}
+	if imp.postgres {
+		if markerErr != nil || fileErr == nil {
+			return nil, errors.New("请选择已初始化的 PostgreSQL 实例数据目录")
+		}
+	} else if markerErr == nil || fileErr != nil {
+		return nil, errors.New("请选择含有 plost.db 的 SQLite 实例数据目录")
+	}
+	if write {
+		if imp.lock, err = lockDirectory(dir); err != nil {
+			return nil, errors.New("Plost 正在使用这个数据目录，请先停止它再导入")
+		}
+	}
+	if imp.postgres {
+		imp.db, err = openPostgres(cfg.DatabaseURL, !write)
+		if err == nil {
+			var version int
+			if err = imp.db.QueryRow("SELECT version FROM plost_schema_version WHERE id=1").Scan(&version); err != nil || version != 1 {
+				err = errors.New("目标数据库须为已初始化且版本兼容的 Plost 实例")
+			}
+		}
+		if err != nil {
+			imp.Close()
+			return nil, err
+		}
+		return imp, nil
+	}
 	if !write {
 		u := &url.URL{Scheme: "file", Path: path}
 		q := u.Query()
@@ -152,9 +201,6 @@ func OpenImporter(dir string, write bool) (*Importer, error) {
 			return nil, err
 		}
 		return imp, nil
-	}
-	if imp.lock, err = lockDirectory(dir); err != nil {
-		return nil, errors.New("Plost 正在使用这个数据目录，请先停止它再导入")
 	}
 	if imp.db, err = openDB(path); err == nil {
 		err = migrate(imp.db)
@@ -173,9 +219,17 @@ func (imp *Importer) Close() {
 	unlockDirectory(imp.lock)
 }
 
-func (imp *Importer) hasSourceColumn(ctx context.Context) bool {
+func (imp *Importer) hasSourceColumn(ctx context.Context, db queryer) (bool, error) {
+	query := "SELECT count(*) FROM pragma_table_info('events_v2') WHERE name='source_id'"
+	if imp.native {
+		query = "SELECT count(*) FROM opendb_columns('events_v2') WHERE name='source_id'"
+	}
+	if imp.postgres {
+		query = "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='events_v2' AND column_name='source_id'"
+	}
 	var n int
-	return imp.db.QueryRowContext(ctx, "SELECT count(*) FROM pragma_table_info('events_v2') WHERE name='source_id'").Scan(&n) == nil && n > 0
+	err := db.QueryRowContext(ctx, query).Scan(&n)
+	return n > 0, err
 }
 
 func (imp *Importer) snapshot(ctx context.Context) (string, error) {
@@ -184,15 +238,26 @@ func (imp *Importer) snapshot(ctx context.Context) (string, error) {
 		return "", err
 	}
 	path := filepath.Join(dir, "before-import-"+time.Now().UTC().Format("20060102T150405")+"-"+randomHex(4)+".db")
+	if imp.native {
+		a := &App{cfg: imp.cfg, db: imp.db, rdb: imp.db}
+		if err := a.openDBSnapshot(ctx, path); err != nil {
+			return "", err
+		}
+		return path, nil
+	}
+	if imp.postgres {
+		if err := postgresSnapshot(ctx, imp.db, path); err != nil {
+			return "", err
+		}
+		return path, nil
+	}
 	if _, err := imp.db.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
 		return "", err
 	}
 	return path, os.Chmod(path, 0600)
 }
 
-func umamiPrefix(websiteID string) (from, to string) {
-	return "umami:" + websiteID + ":", "umami:" + websiteID + ";" // ';' follows ':' so the range covers exactly this site
-}
+func umamiPrefix(websiteID string) string { return "umami:" + websiteID + ":" }
 
 // Umami's labels are folded into the names live collection gives (parseUA), so imported and new visits group together.
 func umamiBrowser(raw string) string {
@@ -392,11 +457,11 @@ func importDay(ctx context.Context, q queryer, siteID int64, websiteID string, l
 	if !w.Until.IsZero() && w.Until.Unix() < end {
 		end = w.Until.Unix()
 	}
-	from, to := umamiPrefix(websiteID)
+	prefix := umamiPrefix(websiteID)
 	s := DayStats{Day: day}
-	err = q.QueryRowContext(ctx, `SELECT COALESCE(sum(name='pageview'),0),COALESCE(sum(name<>'pageview'),0),
+	err = q.QueryRowContext(ctx, `SELECT count(CASE WHEN name='pageview' THEN 1 END),count(CASE WHEN name<>'pageview' THEN 1 END),
  count(DISTINCT CASE WHEN name='pageview' THEN user_id END),count(DISTINCT CASE WHEN name='pageview' THEN session_id END)
- FROM events_v2 WHERE site_id=? AND source_id>=? AND source_id<? AND timestamp>=? AND timestamp<?`, siteID, from, to, start, end).
+ FROM events_v2 WHERE site_id=? AND substr(source_id,1,length(?))=? AND timestamp>=? AND timestamp<?`, siteID, prefix, prefix, start, end).
 		Scan(&s.Pageviews, &s.Custom, &s.Visitors, &s.Visits)
 	return s, err
 }
@@ -406,6 +471,9 @@ const insertImported = `INSERT INTO events_v2(site_id,timestamp,name,hostname,pa
 
 // Run converts and (with Apply) writes the mapped sites in one transaction. A mismatch anywhere rolls everything back.
 func (imp *Importer) Run(ctx context.Context, src UmamiSource, opts ImportOptions) (ImportReport, error) {
+	if imp.native && opts.Apply && !imp.staged {
+		return imp.runNativeStaged(ctx, src, opts)
+	}
 	rep := ImportReport{Apply: opts.Apply, Sites: []SiteReport{}, Unmapped: []UnmappedSite{}}
 	if !opts.Window.Since.IsZero() {
 		rep.Since = opts.Window.Since.UTC().Format(time.RFC3339)
@@ -468,10 +536,22 @@ func (imp *Importer) Run(ctx context.Context, src UmamiSource, opts ImportOption
 		website UmamiWebsite
 	}
 	plans := map[string]*plan{}
-	hasSource := imp.hasSourceColumn(ctx)
+	var target queryer = imp.db
+	if imp.postgres && !opts.Apply {
+		preview, err := imp.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+		if err != nil {
+			return rep, err
+		}
+		defer preview.Rollback()
+		target = preview
+	}
+	hasSource, err := imp.hasSourceColumn(ctx, target)
+	if err != nil {
+		return rep, err
+	}
 	for _, id := range ids {
 		p := &plan{website: byID[id]}
-		p.site, err = readSite(ctx, imp.db, targets[id])
+		p.site, err = readSite(ctx, target, targets[id])
 		switch {
 		case err == nil:
 		case errors.Is(err, sql.ErrNoRows):
@@ -495,7 +575,7 @@ func (imp *Importer) Run(ctx context.Context, src UmamiSource, opts ImportOption
 				query += " AND source_id=''"
 			}
 			var earliest int64
-			if err = imp.db.QueryRowContext(ctx, query, p.site.ID).Scan(&earliest); err != nil {
+			if err = target.QueryRowContext(ctx, query, p.site.ID).Scan(&earliest); err != nil {
 				return rep, err
 			}
 			if earliest > 0 && (opts.Window.Until.IsZero() || opts.Window.Until.Unix() > earliest) {
@@ -506,13 +586,18 @@ func (imp *Importer) Run(ctx context.Context, src UmamiSource, opts ImportOption
 		plans[id] = p
 	}
 
-	var tx *sql.Tx
+	var tx importTransaction
 	var stmt *sql.Stmt
 	if opts.Apply {
 		if rep.Snapshot, err = imp.snapshot(ctx); err != nil {
 			return rep, fmt.Errorf("无法在导入前保存快照：%w", err)
 		}
-		if tx, err = imp.db.BeginTx(ctx, nil); err != nil {
+		if imp.native && imp.staged {
+			tx = &nativeImportTransaction{imp.db}
+		} else {
+			tx, err = imp.db.BeginTx(ctx, nil)
+		}
+		if err != nil {
 			return rep, err
 		}
 		defer tx.Rollback()
@@ -528,20 +613,21 @@ func (imp *Importer) Run(ctx context.Context, src UmamiSource, opts ImportOption
 		sr := SiteReport{WebsiteID: id, Name: p.website.Name, Domain: p.site.Domain, Timezone: p.site.Timezone, CreatedSite: p.created,
 			Skipped: map[string]int64{}, OtherTypes: map[string]int64{}, Days: []DayStats{}}
 		if tx != nil && p.created {
-			res, err := tx.ExecContext(ctx, "INSERT INTO sites(domain,name,timezone,public,created_at) VALUES(?,?,?,0,?)", p.site.Domain, p.site.Name, p.site.Timezone, unixNow())
+			err := tx.QueryRowContext(ctx, "INSERT INTO sites(domain,name,timezone,public,created_at) VALUES(?,?,?,0,?) RETURNING id", p.site.Domain, p.site.Name, p.site.Timezone, unixNow()).Scan(&p.site.ID)
 			if err != nil {
-				return rep, err
-			}
-			if p.site.ID, err = res.LastInsertId(); err != nil {
 				return rep, err
 			}
 		}
 		days := map[string]*dayAgg{}
 		var first, last int64
-		prefix, _ := umamiPrefix(id)
+		prefix := umamiPrefix(id)
 		err := src.Events(ctx, id, opts.Window, func(e UmamiEvent) error {
 			sr.Read++
 			ev, skip, dropped := convertUmami(e, p.site.Domain)
+			if imp.postgres && strings.IndexByte(ev.Path, 0) >= 0 {
+				// The source URL can legitimately contain an escaped %00. Preserve that spelling in PostgreSQL text.
+				ev.Path = short(e.Path, 2048)
+			}
 			day := e.CreatedAt.In(p.loc).Format("2006-01-02")
 			agg := days[day]
 			if agg == nil {
@@ -705,6 +791,9 @@ type RollbackReport struct {
 
 // RollbackUmami removes only events that came from Umami for one site; live events are never touched.
 func (imp *Importer) RollbackUmami(ctx context.Context, domain string, apply bool) (RollbackReport, error) {
+	if imp.native && apply && !imp.staged {
+		return imp.rollbackNativeStaged(ctx, domain)
+	}
 	domain, err := normalizeDomain(domain)
 	rep := RollbackReport{Domain: domain}
 	if err != nil {
@@ -717,16 +806,51 @@ func (imp *Importer) RollbackUmami(ctx context.Context, domain string, apply boo
 	if err != nil {
 		return rep, fmt.Errorf("Plost 里没有站点 %s", domain)
 	}
-	if !imp.hasSourceColumn(ctx) {
-		return rep, nil
+	hasSource, err := imp.hasSourceColumn(ctx, imp.db)
+	if err != nil || !hasSource {
+		return rep, err
 	}
-	if err = imp.db.QueryRowContext(ctx, "SELECT count(*) FROM events_v2 WHERE site_id=? AND source_id>='umami:' AND source_id<'umami;'", site.ID).Scan(&rep.Imported); err != nil || !apply || rep.Imported == 0 {
+	if err = imp.db.QueryRowContext(ctx, "SELECT count(*) FROM events_v2 WHERE site_id=? AND substr(source_id,1,6)='umami:'", site.ID).Scan(&rep.Imported); err != nil || !apply || rep.Imported == 0 {
 		return rep, err
 	}
 	if rep.Snapshot, err = imp.snapshot(ctx); err != nil {
 		return rep, err
 	}
-	res, err := imp.db.ExecContext(ctx, "DELETE FROM events_v2 WHERE site_id=? AND source_id>='umami:' AND source_id<'umami;'", site.ID)
+	if imp.native && imp.staged {
+		for {
+			rows, e := imp.db.QueryContext(ctx, "SELECT id FROM events_v2 WHERE site_id=? AND substr(source_id,1,6)='umami:' LIMIT 64", site.ID)
+			if e != nil {
+				return rep, e
+			}
+			var ids []any
+			for rows.Next() {
+				var id int64
+				if e = rows.Scan(&id); e != nil {
+					rows.Close()
+					return rep, e
+				}
+				ids = append(ids, id)
+			}
+			e = rows.Err()
+			rows.Close()
+			if e != nil {
+				return rep, e
+			}
+			if len(ids) == 0 {
+				return rep, nil
+			}
+			res, e := imp.db.ExecContext(ctx, "DELETE FROM events_v2 WHERE id IN ("+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+")", ids...)
+			if e != nil {
+				return rep, e
+			}
+			n, e := res.RowsAffected()
+			if e != nil {
+				return rep, e
+			}
+			rep.Removed += n
+		}
+	}
+	res, err := imp.db.ExecContext(ctx, "DELETE FROM events_v2 WHERE site_id=? AND substr(source_id,1,6)='umami:'", site.ID)
 	if err != nil {
 		return rep, err
 	}

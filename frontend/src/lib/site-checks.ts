@@ -28,6 +28,7 @@ export type ExpirySnapshot = {checkedAt: string; domain: DomainExpiry; certifica
 
 export type SiteCheckReport = {
   enabled: boolean
+  content?: string
   path: string
   url: string
   expiry: ExpirySnapshot | null

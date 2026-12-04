@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { HelpHint } from "./HelpHint"
 import { List, ReportCard, ReportMenu, type DetailsSpec, type ListRow } from "./ui"
 import { useT } from "~/lib/i18n"
@@ -8,7 +9,6 @@ type PageReportData = {
   exitPages: ListRow[]
   hostnames: ListRow[]
   titles?: ListRow[]
-  queries?: ListRow[]
   notFoundPages?: ListRow[]
   eventSummary?: {
     total: number
@@ -22,7 +22,7 @@ type PageReportData = {
 }
 
 /** One view spec keeps the card and its searchable detail sheet in agreement. */
-export function pageReportView(data: PageReportData, tab: string, mode: string, eventMode: string, domain: string): DetailsSpec {
+function pageReportView(data: PageReportData, tab: string, mode: string, eventMode: string, domain: string): DetailsSpec {
   if (tab === "404") return {
     title: "404 页面", kind: "notfound", rows: data.notFoundPages || [], valueLabel: "次数", showPercent: false,
     description: "按页面标题识别或显式上报的 404 事件，不代表服务端状态检查。",
@@ -53,7 +53,7 @@ export function pageReportView(data: PageReportData, tab: string, mode: string, 
   }
   if (mode === "hostname") return {title: "主机名", kind: "hostname", rows: data.hostnames}
   if (tab === "title") return {title: "标题", kind: "title", rows: data.titles || []}
-  if (tab === "query") return {title: "查询", kind: "query", rows: data.queries || []}
+  if (tab === "query") return {title: "查询", kind: "query", rows: []}
   const rows = tab === "entry" ? data.entryPages : tab === "exit" ? data.exitPages : data.pages
   return {
     title: tab === "entry" ? "进入页" : tab === "exit" ? "退出页" : "热门页面", kind: "page",
@@ -72,8 +72,9 @@ function linkRows(rows: ListRow[]): ListRow[] {
   return rows.map(row => ({...row, href: safeWebLink(row.name)}))
 }
 
-export function PageReport({data, domain, active, onChange, mode, onMode, eventMode, onEventMode, onPick}: {
+export function PageReport({data, domain, active, onChange, mode, onMode, eventMode, onEventMode, onPick, placeholder}: {
   data: PageReportData
+  placeholder?: ReactNode
   domain: string
   active: string
   onChange: (tab: string) => void
@@ -86,7 +87,7 @@ export function PageReport({data, domain, active, onChange, mode, onMode, eventM
   const { t } = useT()
   const spec = pageReportView(data, active, mode, eventMode, domain)
   const pick = mode === "path" && active === "pages" ? onPick : undefined
-  return <ReportCard className="page-report" autoRevealActive
+  return <ReportCard className="page-report" autoRevealActive placeholder={placeholder}
     tabs={[{id: "pages", label: "热门页面"}, {id: "entry", label: "进入页"}, {id: "exit", label: "退出页"}, {id: "404", label: "404"}, {id: "events", label: "事件"}, {id: "title", label: "标题"}, {id: "query", label: "查询"}]}
     active={active} onChange={onChange}
     extra={<>
@@ -96,6 +97,6 @@ export function PageReport({data, domain, active, onChange, mode, onMode, eventM
     </>}
     details={{...spec, onPick: pick}}
   >
-    <List plain {...spec} title={undefined} onPick={pick}/>
+    <List {...spec} onPick={pick}/>
   </ReportCard>
 }

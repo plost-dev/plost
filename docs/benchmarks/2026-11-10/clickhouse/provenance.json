@@ -1,0 +1,18 @@
+{
+  "run_completed": "2026-11-11",
+  "server": "ClickHouse 26.10.2.103 official native macOS ARM",
+  "official_release": "https://github.com/ClickHouse/ClickHouse/releases/tag/v26.10.2.103-stable",
+  "macos_arm_zip_sha256": "992a893f01bba4419a50b50d2ce4557e9e0c2f9f7f3ae344dd5a4361cb81ba88",
+  "root_application_changes_this_round": false,
+  "existing_instance_accessed": false,
+  "read_result_vectors_matched": 45,
+  "write_cases_row_count_validated": 36,
+  "tool_checks": [
+    "go test -race ./...",
+    "go vet ./...",
+    "CGO_ENABLED=0 go build"
+  ],
+  "scope": "tools/dbbench nested module; prior root application checks belong to previous SQLite optimization round",
+  "launcher_smoke_test": "passed: exact isolated root path, readiness, shutdown",
+  "cleanup": "all task-private native server processes exited; temporary synthetic fixtures, service data and downloaded binary removed"
+}

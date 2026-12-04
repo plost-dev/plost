@@ -20,7 +20,6 @@ html .traffic-overview[data-chart="bar"] {
   --traffic-visits: color-mix(in srgb, var(--traffic-visitors) var(--bar-visits-tooltip, 80%), var(--color-gray-800));
   --traffic-pageviews: color-mix(in srgb, var(--traffic-visitors) var(--bar-pageviews-tooltip, 58%), var(--color-gray-800));
 }
-.traffic-overview .traffic-summary,
 .traffic-overview-skeleton .metric-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 /* Columns as wide as their content, spread from edge to edge, so the space left of the first figure and right of the
    last one match and the gaps between them are even (2026-11-03). */

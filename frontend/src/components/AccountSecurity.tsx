@@ -32,12 +32,44 @@ export function AccountSecurity({
   const [setup, setSetup] = useState<{ qr: string, secret: string } | null>(null)
   const [code, setCode] = useState("")
   const [codes, setCodes] = useState<string[] | null>(null)
-  const [enableOpen, setEnableOpen] = useState(false)
-  const [disableOpen, setDisableOpen] = useState(false)
-  const [regenOpen, setRegenOpen] = useState(false)
+  const [verificationAction, setVerificationAction] = useState<"enable" | "disable" | "recovery" | null>(null)
   const [securePassword, setSecurePassword] = useState("")
   const [secureCode, setSecureCode] = useState("")
   const [pending, setPending] = useState(false)
+
+  const verificationTitle = t(verificationAction === "disable" ? "security.disable_2fa"
+    : verificationAction === "recovery" ? "security.generate_new" : "security.enable_2fa")
+
+  function closeVerification() {
+    setVerificationAction(null)
+    setSecurePassword("")
+    setSecureCode("")
+  }
+
+  async function submitVerification() {
+    if (!verificationAction) return
+    setPending(true)
+    try {
+      if (verificationAction === "enable") {
+        setSetup(await initiate2faFn({ data: { password: securePassword } }))
+        // The QR confirmation step also requires the current password.
+        setVerificationAction(null)
+      } else {
+        const data = { password: securePassword, code: secureCode }
+        if (verificationAction === "disable") {
+          await disable2faFn({ data })
+          closeVerification()
+          onSaved()
+        } else {
+          const result = await regenRecoveryFn({ data })
+          closeVerification()
+          setCodes(result.codes)
+        }
+      }
+    } finally {
+      setPending(false)
+    }
+  }
 
   return (
     <>
@@ -125,6 +157,7 @@ export function AccountSecurity({
               try {
                 const result = await confirm2faFn({ data: { code, password: securePassword } })
                 setSetup(null)
+                setSecurePassword("")
                 setCode("")
                 setCodes(result.codes)
               } catch (err) {
@@ -147,8 +180,8 @@ export function AccountSecurity({
           </SettingsForm>
         ) : user.totp_enabled ? (
           <div className="flex flex-wrap gap-2">
-            <ActionButton type="button" className="btn btn-danger" onClick={() => setDisableOpen(true)}>{t("security.disable_2fa")}</ActionButton>
-            <ActionButton  type="button" className="btn btn-secondary" onClick={() => setRegenOpen(true)}>{t("security.generate_new")}</ActionButton>
+            <ActionButton type="button" className="btn btn-danger" onClick={() => setVerificationAction("disable")}>{t("security.disable_2fa")}</ActionButton>
+            <ActionButton  type="button" className="btn btn-secondary" onClick={() => setVerificationAction("recovery")}>{t("security.generate_new")}</ActionButton>
           </div>
         ) : (
           <ActionButton
@@ -158,7 +191,7 @@ export function AccountSecurity({
             onClick={() => {
               setError("")
               setSecurePassword("")
-              setEnableOpen(true)
+              setVerificationAction("enable")
             }}
           >
             {t("security.enable_2fa")}
@@ -168,71 +201,24 @@ export function AccountSecurity({
       </Tile>
 
       <ConfirmModal
-        open={enableOpen}
-        title={t("security.enable_2fa")}
-        confirmLabel={t("继续")}
+        open={verificationAction !== null}
+        title={verificationTitle}
+        confirmLabel={verificationAction === "enable" ? t("继续") : verificationTitle}
+        danger={verificationAction === "disable"}
         pending={pending}
-        onClose={() => { setEnableOpen(false); setSecurePassword("") }}
-        onSubmit={async () => {
-          setPending(true)
-          try {
-            setSetup(await initiate2faFn({ data: { password: securePassword } }))
-            setEnableOpen(false)
-          } finally {
-            setPending(false)
-          }
-        }}
+        onClose={closeVerification}
+        onSubmit={submitVerification}
       >
+        {verificationAction === "disable" && <p>{t("security.disable_confirm")}</p>}
+        {verificationAction === "recovery" && <p>{t("security.recovery_confirm")}</p>}
         <Field label={t("security.confirm_password")}>
           <PasswordInput className="squircle input" required autoComplete="current-password" value={securePassword} onChange={event => setSecurePassword(event.target.value)} />
         </Field>
-      </ConfirmModal>
-      <ConfirmModal
-        open={disableOpen}
-        title={t("security.disable_2fa")}
-        confirmLabel={t("security.disable_2fa")}
-        danger
-        pending={pending}
-        onClose={() => setDisableOpen(false)}
-        onSubmit={async () => {
-          setPending(true)
-          try {
-            await disable2faFn({ data: { password: securePassword, code: secureCode } })
-            setDisableOpen(false)
-            setSecurePassword("")
-            setSecureCode("")
-            onSaved()
-          } finally {
-            setPending(false)
-          }
-        }}
-      >
-        <p>{t("security.disable_confirm")}</p>
-        <Field label={t("security.confirm_password")}><PasswordInput className="squircle input" autoComplete="current-password" value={securePassword} onChange={(e) => setSecurePassword(e.target.value)} required /></Field>
-        <Field label={t("security.verify_2fa")}><input className="squircle input" autoComplete="one-time-code" value={secureCode} onChange={(e) => setSecureCode(e.target.value)} required /></Field>
-      </ConfirmModal>
-      <ConfirmModal
-        open={regenOpen}
-        title={t("security.generate_new")}
-        confirmLabel={t("security.generate_new")}
-        pending={pending}
-        onClose={() => setRegenOpen(false)}
-        onSubmit={async () => {
-          setPending(true)
-          try {
-            const result = await regenRecoveryFn({ data: { password: securePassword, code: secureCode } })
-            setRegenOpen(false)
-            setSecurePassword("")
-            setSecureCode("")
-            setCodes(result.codes)
-          } finally {
-            setPending(false)
-          }
-        }}
-      >
-        <p>{t("security.disable_confirm")}</p>
-        <Field label={t("security.confirm_password")}><PasswordInput className="squircle input" autoComplete="current-password" value={securePassword} onChange={(e) => setSecurePassword(e.target.value)} required /></Field>
-        <Field label={t("security.verify_2fa")}><input className="squircle input" autoComplete="one-time-code" value={secureCode} onChange={(e) => setSecureCode(e.target.value)} required /></Field>
+        {verificationAction !== "enable" && (
+          <Field label={t("security.verify_2fa")}>
+            <input className="squircle input" required autoComplete="one-time-code" value={secureCode} onChange={event => setSecureCode(event.target.value)} />
+          </Field>
+        )}
       </ConfirmModal>
     </>
   )

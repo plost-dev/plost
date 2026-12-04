@@ -26,6 +26,23 @@ function SkeletonReport({ className = "", tabs = 3, rows, more }: { className?: 
   </Surface>
 }
 
+export function MapSkeleton(){
+  return (<section className="geography-section col-span-full" aria-hidden="true">
+        <div className="geography-grid geography-with-ranking">
+          <Surface className="geography-map analytics-panel">
+            <div className="analytics-heading geography-map-heading">
+              <span className="skeleton skeleton-line skeleton-heading" />
+              <span className="skeleton squircle skeleton-count" />
+              <span className="skeleton squircle skeleton-toggle" />
+            </div>
+            <span className="skeleton squircle map-skeleton" />
+            <span className="skeleton skeleton-line map-legend-skeleton" />
+          </Surface>
+        </div>
+      </section>
+  )
+}
+
 /**
  * Stands in for AnalyticsDashboard while its data loads. The toolbar is real, so the period and
  * filters work immediately; every card keeps the size of its loaded form to avoid layout jumps.
@@ -60,19 +77,7 @@ export function AnalyticsDashboardSkeleton({ domain, search, onSearch, readonly 
         </div>
       </Surface>
 
-      <section className="geography-section col-span-full" aria-hidden="true">
-        <div className="geography-grid geography-with-ranking">
-          <Surface className="geography-map analytics-panel">
-            <div className="analytics-heading geography-map-heading">
-              <span className="skeleton skeleton-line skeleton-heading" />
-              <span className="skeleton squircle skeleton-count" />
-              <span className="skeleton squircle skeleton-toggle" />
-            </div>
-            <span className="skeleton squircle map-skeleton" />
-            <span className="skeleton skeleton-line map-legend-skeleton" />
-          </Surface>
-        </div>
-      </section>
+      <MapSkeleton />
 
       <SkeletonReport className="source-report" tabs={4} more />
       <SkeletonReport tabs={5} more />

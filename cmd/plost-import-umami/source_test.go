@@ -203,7 +203,7 @@ func TestReadsUmamiVersionTwo(t *testing.T) {
 	// Last, because a refused write aborts the transaction. SQLSTATE 25006 is read_only_sql_transaction;
 	// the message itself is localised by the server.
 	var pgErr *pgconn.PgError
-	if _, err := db.tx.Exec(ctx, "DELETE FROM website_event"); !errors.As(err, &pgErr) || pgErr.Code != "25006" {
+	if _, err := db.Tx().Exec(ctx, "DELETE FROM website_event"); !errors.As(err, &pgErr) || pgErr.Code != "25006" {
 		t.Fatalf("the Umami connection must be read-only, got %v", err)
 	}
 }

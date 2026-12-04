@@ -1,0 +1,8 @@
+{
+  "portable_module": "default/tagged race tests and vet passed; Linux amd64 CGO=0 and native DuckDB builds passed",
+  "embedded_json": "both HTML files match delivered JSON; no external script dependency",
+  "png_integrity": "25 images passed",
+  "privacy_scan": "no instance database/configuration/log/credential files",
+  "temporary_data": "task-private data/server roots removed; services stopped",
+  "publication": "none"
+}

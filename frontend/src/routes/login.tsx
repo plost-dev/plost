@@ -1,12 +1,12 @@
+import { DropdownPanel, useOutsidePress } from "~/components/DropdownPanel"
 import { ActionButton } from "~/components/ActionButton"
 import { redirect, Link, createFileRoute, useRouter } from "@tanstack/react-router"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { BrandMark } from "~/components/BrandMark"
 import { SiteFooter } from "~/components/Shell"
 import { instanceSetupFn, loginFn, meFn, updateProfileFn } from "~/lib/actions"
 import { passkeyLoginFn, verifyLogin2faFn } from "~/lib/auth-actions"
 import { useT } from "~/lib/i18n"
-import { useChoiceMenu } from "~/lib/use-choice-menu"
 import { PasswordInput } from "~/components/PasswordInput"
 import { UIIcon } from "~/components/UIIcon"
 import { LoginBandEffect } from "~/components/LoginBandEffect"
@@ -94,10 +94,12 @@ function LoginPage() {
                   </span>
                 </label>
                 {error ? <p role="alert" className="text-sm text-red-500">{t(error || "")}</p> : null}
-                <ActionButton className="btn btn-primary w-full" loading={pending} type="submit">
-                  {pending ? t("login.verifying") : t("login.2fa_submit")}
-                </ActionButton>
-                <ActionButton type="button" className="btn btn-ghost w-full" onClick={() => { setNeeds2fa(false); setCode("") }}>{t("login.back")}</ActionButton>
+                <div className="login-actions">
+                  <ActionButton className="btn btn-primary w-full" loading={pending} type="submit">
+                    {pending ? t("login.verifying") : t("login.2fa_submit")}
+                  </ActionButton>
+                  <ActionButton type="button" className="btn btn-ghost w-full" onClick={() => { setNeeds2fa(false); setCode("") }}>{t("login.back")}</ActionButton>
+                </div>
               </form>
             ) : (
               <form
@@ -135,15 +137,17 @@ function LoginPage() {
                   </span>
                 </label>
                 {error ? <p role="alert" className="text-sm text-red-500">{t(error || "")}</p> : null}
-                <ActionButton className="btn btn-primary w-full" loading={pending} type="submit">
-                  {pending ? t("login.pending") : t("login.submit")}
-                </ActionButton>
-                {passkeyEnabled ? <>
-                  <p className="login-or">{t("login.or")}</p>
-                  <ActionButton type="button" className="btn btn-secondary login-passkey w-full" disabled={pending} onClick={passkeyLogin}>
-                    <UIIcon name="key" className="login-passkey-icon" />{t("login.passkey")}
+                <div className="login-actions">
+                  <ActionButton className="btn btn-primary w-full" loading={pending} type="submit">
+                    {pending ? t("login.pending") : t("login.submit")}
                   </ActionButton>
-                </> : null}
+                  {passkeyEnabled ? <>
+                    <p className="login-or">{t("login.or")}</p>
+                    <ActionButton type="button" className="btn btn-secondary login-passkey w-full" disabled={pending} onClick={passkeyLogin}>
+                      <UIIcon name="key" className="login-passkey-icon" />{t("login.passkey")}
+                    </ActionButton>
+                  </> : null}
+                </div>
               </form>
             )}
           </div>
@@ -157,20 +161,23 @@ function LoginPage() {
 
 function LoginEffectMenu({ effect, onChange }: { effect: LoginEffect, onChange: (next: LoginEffect) => void }) {
   const { t } = useT()
-  const { open, setOpen, boxRef, triggerRef } = useChoiceMenu()
+  const [open, setOpen] = useState(false)
+  const close = () => setOpen(false)
+  const boxRef = useOutsidePress(open, close)
+  const checked = useRef<HTMLButtonElement>(null)
   const label = t("login.effect")
   return <div className="login-effect" ref={boxRef}>
-    <button type="button" ref={triggerRef} className="squircle login-effect-trigger" aria-label={label} title={label}
+    <button type="button" className="squircle login-effect-trigger" aria-label={label} title={label}
       aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>
       <UIIcon name="shirt" />
     </button>
-    {open ? <div className="squircle choice-menu login-effect-menu" role="menu" aria-label={label}>
-      {LOGIN_EFFECTS.map(item => <button key={item.value} type="button" role="menuitemradio" aria-checked={item.value === effect}
+    <DropdownPanel open={open} initialFocusRef={checked} onClose={close} className="absolute end-0 top-full z-60 mt-1.5 min-w-40" surfaceClassName="squircle choice-menu login-effect-menu"><div role="menu" aria-label={label}>
+      {LOGIN_EFFECTS.map(item => <button key={item.value} ref={item.value === effect ? checked : undefined} type="button" role="menuitemradio" aria-checked={item.value === effect}
         className={`squircle choice-menu-item login-effect-item${item.value === effect ? " is-active" : ""}`}
         onClick={() => { onChange(item.value); setOpen(false) }}>
         <span className="choice-menu-name">{t(item.label)}</span>
         {item.value === effect ? <UIIcon name="check" className="choice-menu-check" /> : null}
       </button>)}
-    </div> : null}
+    </div></DropdownPanel>
   </div>
 }

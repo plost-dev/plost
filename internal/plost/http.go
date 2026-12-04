@@ -56,10 +56,21 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
 
 type endpoint func(http.ResponseWriter, *http.Request) error
 
+const apiTimeout = 20 * time.Second
+
 func (a *App) api(fn endpoint, auth bool) http.HandlerFunc {
+	return a.apiWithTimeout(fn, auth, apiTimeout)
+}
+
+func (a *App) apiWithTimeout(fn endpoint, auth bool, timeout time.Duration) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
+		if timeout > apiTimeout {
+			// Historical report panels may run longer than the server's normal write deadline.
+			deadline, _ := ctx.Deadline()
+			_ = http.NewResponseController(w).SetWriteDeadline(deadline.Add(10 * time.Second))
+		}
 		r = r.WithContext(ctx)
 		a.mu.RLock()
 		defer a.mu.RUnlock()
@@ -101,8 +112,11 @@ func (a *App) apiOpen(fn endpoint, timeout time.Duration) http.HandlerFunc {
 func writeError(w http.ResponseWriter, err error) {
 	status, msg := 500, "暂时无法完成操作，请重试"
 	var e *apiError
+	var safe safeError
 	if errors.As(err, &e) {
 		status, msg = e.status, e.message
+	} else if errors.As(err, &safe) {
+		status, msg = 400, safe.Error()
 	} else if errors.Is(err, context.DeadlineExceeded) {
 		status, msg = 503, "查询超时，请缩短统计时间范围"
 	} else if !errors.Is(err, context.Canceled) {
@@ -114,6 +128,9 @@ func writeError(w http.ResponseWriter, err error) {
 }
 
 func (a *App) Handler() http.Handler {
+	if a.cfg.DatabaseEngine == "opendb" {
+		a.monthIndex.start.Do(func() { a.startJob(a.maintainMonthIndex) })
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.RLock()
@@ -140,6 +157,9 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/account/totp", a.api(a.manageTOTP, true))
 	mux.HandleFunc("GET /api/preferences", a.api(a.preferences, false))
 	mux.HandleFunc("PUT /api/mapbox", a.api(a.mapboxSettings, true))
+	mux.HandleFunc("GET /api/notifications", a.api(a.notificationsGet, true))
+	mux.HandleFunc("PUT /api/notifications", a.api(a.notificationsPut, true))
+	mux.HandleFunc("POST /api/notifications/test", a.apiOpen(a.notificationsTest, 30*time.Second))
 	mux.HandleFunc("GET /api/mapbox", a.api(a.mapboxSettings, true))
 	mux.HandleFunc("GET /api/geoip", a.api(a.geoipGet, true))
 	mux.HandleFunc("PUT /api/geoip", a.api(a.geoipPut, true))
@@ -152,17 +172,25 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/map-usage", a.api(a.mapUsage, true))
 	mux.HandleFunc("GET /api/overview/map", a.api(a.overviewMap, true))
 	mux.HandleFunc("PUT /api/sparkline", a.api(a.sparklineSettingsPut, true))
+	mux.HandleFunc("PUT /api/site-order", a.api(a.saveSiteOrder, true))
 	mux.HandleFunc("GET /api/sites", a.api(a.listSites, true))
 	mux.HandleFunc("GET /api/overview/live", a.api(a.overviewLive, true))
 	mux.HandleFunc("GET /api/changes", a.changeStream)
 	mux.HandleFunc("GET /api/overview/charts", a.api(a.overviewCharts, true))
 	mux.HandleFunc("POST /api/sites", a.api(a.createSite, true))
+	mux.HandleFunc("POST /api/site-drafts", a.api(a.prepareSiteDraft, true))
+	mux.HandleFunc("GET /api/site-drafts/{draft}", a.api(a.readSiteDraft, true))
+	mux.HandleFunc("DELETE /api/site-drafts/{draft}", a.api(a.cancelSiteDraft, true))
+	mux.HandleFunc("POST /api/site-drafts/{draft}/commit", a.api(a.commitSiteDraft, true))
 	mux.HandleFunc("GET /api/sites/{domain}/settings", a.api(a.siteSettings, true))
 	mux.HandleFunc("PUT /api/sites/{domain}/settings", a.api(a.updateSite, true))
 	mux.HandleFunc("DELETE /api/sites/{domain}", a.api(a.deleteSite, true))
 	mux.HandleFunc("PUT /api/sites/{domain}/icon", a.api(a.putSiteIcon, true))
 	mux.HandleFunc("DELETE /api/sites/{domain}/icon", a.api(a.deleteSiteIcon, true))
+	mux.HandleFunc("POST /api/sites/{domain}/icon/refresh", a.apiOpen(a.refreshSiteIcon, 20*time.Second))
 	mux.HandleFunc("GET /api/sites/{domain}/report", a.api(a.siteReport, false))
+	mux.HandleFunc("GET /api/sites/{domain}/summary", a.apiWithTimeout(a.siteSummary, false, reportComputeMax))
+	mux.HandleFunc("GET /api/sites/{domain}/parts", a.apiWithTimeout(a.reportParts, false, reportComputeMax))
 	mux.HandleFunc("GET /api/sites/{domain}/checks", a.api(a.siteCheckGet, true))
 	mux.HandleFunc("PUT /api/sites/{domain}/checks", a.api(a.siteCheckPut, true))
 	mux.HandleFunc("POST /api/sites/{domain}/checks/run", a.apiOpen(a.siteCheckRun, 30*time.Second))
@@ -171,11 +199,14 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/sites/{domain}/shares", a.api(a.createShare, true))
 	mux.HandleFunc("DELETE /api/sites/{domain}/shares/{id}", a.api(a.deleteShare, true))
 	mux.HandleFunc("PUT /api/sites/{domain}/share", a.api(a.setShare, true))
-	mux.HandleFunc("GET /api/share/{token}", a.api(a.shareReport, false))
+	mux.HandleFunc("GET /api/share/{token}", a.api(a.siteReport, false))
+	mux.HandleFunc("GET /api/share/{token}/summary", a.apiWithTimeout(a.siteSummary, false, reportComputeMax))
+	mux.HandleFunc("GET /api/share/{token}/parts", a.apiWithTimeout(a.reportParts, false, reportComputeMax))
 	mux.HandleFunc("GET /api/api-keys", a.api(a.apiKeys, true))
 	mux.HandleFunc("POST /api/api-keys", a.api(a.createAPIKey, true))
 	mux.HandleFunc("DELETE /api/api-keys/{id}", a.api(a.deleteAPIKey, true))
 	mux.HandleFunc("GET /api/v1/stats", a.api(a.statsAPI, false))
+	mux.HandleFunc("GET /api/v1/metrics", a.apiWithTimeout(a.metricsAPI, false, reportComputeMax))
 	mux.HandleFunc("GET /api/v1/openapi.json", a.openapi)
 	mux.HandleFunc("GET /api/export/{domain}", a.api(a.exportCSV, true))
 	mux.HandleFunc("POST /api/event", a.collect)
@@ -187,16 +218,24 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /e", a.collect)
 	mux.HandleFunc("POST /e", a.collect)
 	mux.HandleFunc("OPTIONS /e", a.collect)
+	mux.HandleFunc("GET /api/import/umami", a.api(a.umamiStatus, true))
+	mux.HandleFunc("GET /api/import/umami/sites", a.api(a.umamiImported, true))
+	mux.HandleFunc("POST /api/import/umami/connect", a.apiOpen(a.umamiConnect, 2*time.Minute))
+	mux.HandleFunc("POST /api/import/umami/start", a.apiOpen(a.umamiStart, time.Minute))
+	mux.HandleFunc("POST /api/import/umami/cancel", a.api(a.umamiCancel, true))
+	mux.HandleFunc("DELETE /api/import/umami/sites/{domain}", a.api(a.umamiRemove, true))
 	mux.HandleFunc("GET /api/backup/settings", a.api(a.backupSettingsGet, true))
 	mux.HandleFunc("PUT /api/backup/settings", a.api(a.backupSettingsPut, true))
 	mux.HandleFunc("POST /api/backup/cloud/test", a.apiOpen(a.cloudTest, 30*time.Second))
 	mux.HandleFunc("POST /api/backup/cloud/scan", a.apiOpen(a.cloudScan, 60*time.Second))
 	mux.HandleFunc("POST /api/backup/run", a.apiOpen(a.runNow, 10*time.Second))
 	mux.HandleFunc("GET /api/backup/local", a.api(a.localList, true))
-	mux.HandleFunc("GET /api/backup/local/{name}", a.apiOpen(a.localDownload, 30*time.Minute))
-	mux.HandleFunc("POST /api/backup", a.api(a.downloadBackup, true))
-	mux.HandleFunc("POST /api/backup/validate", a.validateBackup)
-	mux.HandleFunc("POST /api/backup/restore", a.restoreBackup)
+	mux.HandleFunc("GET /api/backup/local/{name}", a.backupAPI(a.localDownload))
+	mux.HandleFunc("POST /api/backup/download", a.backupAPI(a.prepareBackupDownload))
+	mux.HandleFunc("GET /api/backup/download/{token}", a.backupAPI(a.downloadPreparedBackup))
+	mux.HandleFunc("POST /api/backup", a.backupAPI(a.downloadBackup))
+	mux.HandleFunc("POST /api/backup/validate", a.backupUploadAPI(a.validateBackup))
+	mux.HandleFunc("POST /api/backup/restore", a.backupUploadAPI(a.restoreBackup))
 	for _, p := range []string{"/script.js", "/js/script.js", "/tracker.js"} {
 		mux.HandleFunc("GET "+p, func(w http.ResponseWriter, r *http.Request) { a.serveAsset(w, r, "script.js") })
 	}
@@ -310,7 +349,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 			redirect = "/dashboard"
 		}
 	case "/dashboard", "/sites/new", "/settings", "/settings/security", "/settings/api", "/settings/appearance",
-		"/settings/map", "/settings/geoip", "/settings/backup":
+		"/settings/map", "/settings/geoip", "/settings/backup", "/settings/import", "/settings/notifications":
 		if count == 0 {
 			redirect = "/setup"
 		} else if u == nil {
@@ -328,6 +367,17 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	}
 	b, _ := assets.ReadFile("web/index.html")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if body, ok := a.initialReportPage(r, b, count, u); ok {
+		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			w.Header().Set("Content-Encoding", "gzip")
+			w.Header().Add("Vary", "Accept-Encoding")
+			z := gzip.NewWriter(w)
+			_, _ = z.Write(body)
+			_ = z.Close()
+			return
+		}
+		b = body
+	}
 	_, _ = w.Write(b)
 }
 
@@ -350,8 +400,16 @@ func (a *App) listSites(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	expiries := a.certificateExpiries(r.Context())
 	icons := a.siteIconVersions(r)
+	a.applySiteOrder(r.Context(), sites)
+	if r.URL.Query().Get("fields") == "identity" {
+		result := make([]map[string]any, 0, len(sites))
+		for _, site := range sites {
+			result = append(result, map[string]any{"site": site, "iconVersion": icons[site.ID]})
+		}
+		return jsonResponse(w, result)
+	}
+	expiries := a.certificateExpiries(r.Context())
 	_, trendSpan := a.sparklineSettings(r.Context())
 	result := []map[string]any{}
 	for _, s := range sites {
@@ -429,18 +487,11 @@ func (a *App) createSite(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	res, err := a.db.ExecContext(r.Context(), "INSERT INTO sites(domain,name,timezone,public,created_at) VALUES(?,?,?,?,?)", in.Domain, in.Name, in.Timezone, in.Public, unixNow())
+	site, err := a.insertSite(r.Context(), in)
 	if err != nil {
-		if _, e := readSite(r.Context(), a.db, in.Domain); e == nil {
-			return failure(409, "这个网站已经添加")
-		}
 		return err
 	}
-	// A new site has its checks on from the start; its settings page can turn them off.
-	if id, err := res.LastInsertId(); err == nil {
-		_ = a.saveSiteCheck(r.Context(), Site{ID: id, Domain: in.Domain}, true, "/")
-	}
-	return jsonResponse(w, map[string]string{"domain": in.Domain})
+	return jsonResponse(w, map[string]string{"domain": site.Domain})
 }
 
 func (a *App) siteSettings(w http.ResponseWriter, r *http.Request) error {

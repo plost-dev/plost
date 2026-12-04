@@ -23,18 +23,7 @@ export function loadWorldMap(): Promise<WorldJsonCountryData[]> {
   })
 }
 
-type CountryEntry = {
-  alpha_3: string | null
-  flag: string
-}
-
-const lookup: Record<string, CountryEntry> = {}
-for (const [alpha2, pair] of Object.entries(countriesMeta as Record<string, string[]>)) {
-  const [alpha3, flag] = pair
-  lookup[alpha2] = { alpha_3: alpha3, flag }
-}
-
-export const COUNTRIES_BY_TWO_LETTER_CODE = lookup
+export const COUNTRIES_BY_TWO_LETTER_CODE: Record<string, { alpha_3: string | null }> = countriesMeta
 
 let centroidCache: Map<string, [number, number]> | null = null
 export function countryCentroids(features: WorldJsonCountryData[]) {

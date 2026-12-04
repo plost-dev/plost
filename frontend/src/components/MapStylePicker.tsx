@@ -1,4 +1,5 @@
 import { GoogleStylePreview } from "./GoogleStylePreview"
+import { ButtonSpinner } from "./ActionButton"
 import { useEffect, useState, type ReactNode } from "react"
 import { useRouter } from "@tanstack/react-router"
 import { MAPBOX_STYLES, type MapboxStyleId } from "~/lib/mapbox-styles"
@@ -47,10 +48,7 @@ function StylePicker<Id extends MapboxStyleId | GoogleMapStyleId>({name, saved, 
     } finally {setPending(false)}
   }
   return <fieldset className="map-style-picker" disabled={pending} aria-busy={pending}>
-    <legend>{t("地图样式")}{pending ? <svg className="button-spinner map-style-spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" opacity=".25"/>
-      <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/>
-    </svg> : null}<span className="sr-only" role="status">{pending ? t("保存中…") : ""}</span></legend>
+    <legend>{t("地图样式")}{pending && <ButtonSpinner className="map-style-spinner"/>}<span className="sr-only" role="status">{pending ? t("保存中…") : ""}</span></legend>
     <div className="map-style-options">
       {options.map(style => <label key={style.id} className={`squircle map-style-card${selected === style.id ? " is-selected" : ""}`}>
         <input className="sr-only" type="radio" name={name} value={style.id} checked={selected === style.id} onChange={() => void choose(style.id)}/>

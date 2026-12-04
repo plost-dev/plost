@@ -1,0 +1,615 @@
+{
+  "before": {
+    "hashedJS": 62,
+    "hashedCSS": 5,
+    "pages": {
+      "dashboard": {
+        "js": {
+          "files": [
+            "assets/ActionButton-Bz7RS4jC.js",
+            "assets/ImageWithFallback-B7RjJ_X1.js",
+            "assets/ReportValue-DfKDrma4.js",
+            "assets/SiteFavicon-DJYIY1_7.js",
+            "assets/Surface-pwOunOyK.js",
+            "assets/UIIcon-CBGs_fSi.js",
+            "assets/dashboard-CET9ITZH.js",
+            "assets/google-maps-loader-DtbZL1am.js",
+            "assets/index-BQQ3RDnL.js",
+            "assets/matchContext-DEHSpnx3.js",
+            "assets/rolldown-runtime-WkwZ5CU-.js",
+            "assets/root-CDpNo7ef.js",
+            "assets/route-CrzMaGLn.js",
+            "assets/router-refresh-DZ1dZmCH.js",
+            "assets/rpc-BTJSWXHt.js",
+            "assets/settled-CfvPHxLp.js",
+            "assets/sparkline-styles-CbHExpCJ.js",
+            "assets/src-BhNVOquP.js",
+            "assets/useMatch-C8dtMMEu.js",
+            "assets/useSelector-CngtT5Ai.js",
+            "theme.js"
+          ],
+          "bytes": 1019716,
+          "gzipBytes": 387237
+        },
+        "css": {
+          "files": [
+            "assets/UIIcon-BYnqIcK5.css",
+            "assets/index-B5EH2-0h.css",
+            "icons/fontawesome.css"
+          ],
+          "bytes": 361888,
+          "gzipBytes": 77270
+        }
+      },
+      "login": {
+        "js": {
+          "files": [
+            "assets/ActionButton-Bz7RS4jC.js",
+            "assets/ImageWithFallback-B7RjJ_X1.js",
+            "assets/PasswordInput-ABddlgwA.js",
+            "assets/ReportValue-DfKDrma4.js",
+            "assets/Surface-pwOunOyK.js",
+            "assets/UIIcon-CBGs_fSi.js",
+            "assets/index-BQQ3RDnL.js",
+            "assets/login-C8p6zms-.js",
+            "assets/login-effect-2me2rtpC.js",
+            "assets/matchContext-DEHSpnx3.js",
+            "assets/rolldown-runtime-WkwZ5CU-.js",
+            "assets/root-CDpNo7ef.js",
+            "assets/route-CrzMaGLn.js",
+            "assets/rpc-BTJSWXHt.js",
+            "assets/settled-CfvPHxLp.js",
+            "assets/sparkline-styles-CbHExpCJ.js",
+            "assets/src-BhNVOquP.js",
+            "assets/useMatch-C8dtMMEu.js",
+            "assets/useSelector-CngtT5Ai.js",
+            "theme.js"
+          ],
+          "bytes": 976848,
+          "gzipBytes": 370972
+        },
+        "css": {
+          "files": [
+            "assets/UIIcon-BYnqIcK5.css",
+            "assets/index-B5EH2-0h.css",
+            "icons/fontawesome.css"
+          ],
+          "bytes": 361888,
+          "gzipBytes": 77270
+        }
+      },
+      "settings": {
+        "js": {
+          "files": [
+            "assets/ActionButton-Bz7RS4jC.js",
+            "assets/ImageWithFallback-B7RjJ_X1.js",
+            "assets/MapServicesSettings-CpO9OtkV.js",
+            "assets/ReportValue-DfKDrma4.js",
+            "assets/SettingsChrome-D6FVELRZ.js",
+            "assets/SettingsLayout-DgIm3xoo.js",
+            "assets/SiteFavicon-DJYIY1_7.js",
+            "assets/Surface-pwOunOyK.js",
+            "assets/Toggle-Q_pOGcw5.js",
+            "assets/UIIcon-CBGs_fSi.js",
+            "assets/index-BQQ3RDnL.js",
+            "assets/matchContext-DEHSpnx3.js",
+            "assets/rolldown-runtime-WkwZ5CU-.js",
+            "assets/root-CDpNo7ef.js",
+            "assets/route-CrzMaGLn.js",
+            "assets/rpc-BTJSWXHt.js",
+            "assets/settings-FE2aiOnj.js",
+            "assets/settings.index-DqQrhUup.js",
+            "assets/settled-CfvPHxLp.js",
+            "assets/sparkline-styles-CbHExpCJ.js",
+            "assets/src-BhNVOquP.js",
+            "assets/useMatch-C8dtMMEu.js",
+            "assets/useSelector-CngtT5Ai.js",
+            "theme.js"
+          ],
+          "bytes": 987153,
+          "gzipBytes": 376126
+        },
+        "css": {
+          "files": [
+            "assets/UIIcon-BYnqIcK5.css",
+            "assets/index-B5EH2-0h.css",
+            "icons/fontawesome.css"
+          ],
+          "bytes": 361888,
+          "gzipBytes": 77270
+        }
+      },
+      "statistics": {
+        "js": {
+          "files": [
+            "assets/ActionButton-Bz7RS4jC.js",
+            "assets/HelpHint-b0LHKg41.js",
+            "assets/ImageWithFallback-B7RjJ_X1.js",
+            "assets/ReportValue-DfKDrma4.js",
+            "assets/SiteFavicon-DJYIY1_7.js",
+            "assets/SiteHealthPanel-Bbpj7iQx.js",
+            "assets/SiteSwitcher-D5krCBf9.js",
+            "assets/Surface-pwOunOyK.js",
+            "assets/UIIcon-CBGs_fSi.js",
+            "assets/_domain-DQRT7Rpa.js",
+            "assets/_domain.index-CEg6q386.js",
+            "assets/dashboard-refresh-FkoV7Ku1.js",
+            "assets/google-maps-loader-DtbZL1am.js",
+            "assets/index-BQQ3RDnL.js",
+            "assets/matchContext-DEHSpnx3.js",
+            "assets/rolldown-runtime-WkwZ5CU-.js",
+            "assets/root-CDpNo7ef.js",
+            "assets/route-CrzMaGLn.js",
+            "assets/router-refresh-DZ1dZmCH.js",
+            "assets/rpc-BTJSWXHt.js",
+            "assets/settled-CfvPHxLp.js",
+            "assets/sparkline-styles-CbHExpCJ.js",
+            "assets/src-BhNVOquP.js",
+            "assets/useMatch-C8dtMMEu.js",
+            "assets/useSelector-CngtT5Ai.js",
+            "theme.js"
+          ],
+          "bytes": 1109966,
+          "gzipBytes": 417318
+        },
+        "css": {
+          "files": [
+            "assets/SiteHealthPanel-BblFUJyj.css",
+            "assets/UIIcon-BYnqIcK5.css",
+            "assets/dashboard-refresh-C_5jKRre.css",
+            "assets/index-B5EH2-0h.css",
+            "icons/fontawesome.css"
+          ],
+          "bytes": 370664,
+          "gzipBytes": 79585
+        }
+      },
+      "activity": {
+        "js": {
+          "files": [
+            "assets/ActionButton-Bz7RS4jC.js",
+            "assets/ImageWithFallback-B7RjJ_X1.js",
+            "assets/ReportValue-DfKDrma4.js",
+            "assets/SettingsChrome-D6FVELRZ.js",
+            "assets/SiteFavicon-DJYIY1_7.js",
+            "assets/SiteSwitcher-D5krCBf9.js",
+            "assets/Surface-pwOunOyK.js",
+            "assets/UIIcon-CBGs_fSi.js",
+            "assets/_domain-DQRT7Rpa.js",
+            "assets/_domain.activity-C47trmGU.js",
+            "assets/index-BQQ3RDnL.js",
+            "assets/matchContext-DEHSpnx3.js",
+            "assets/rolldown-runtime-WkwZ5CU-.js",
+            "assets/root-CDpNo7ef.js",
+            "assets/route-CrzMaGLn.js",
+            "assets/router-refresh-DZ1dZmCH.js",
+            "assets/rpc-BTJSWXHt.js",
+            "assets/settled-CfvPHxLp.js",
+            "assets/sparkline-styles-CbHExpCJ.js",
+            "assets/src-BhNVOquP.js",
+            "assets/useMatch-C8dtMMEu.js",
+            "assets/useSelector-CngtT5Ai.js",
+            "theme.js"
+          ],
+          "bytes": 983387,
+          "gzipBytes": 373885
+        },
+        "css": {
+          "files": [
+            "assets/UIIcon-BYnqIcK5.css",
+            "assets/index-B5EH2-0h.css",
+            "icons/fontawesome.css"
+          ],
+          "bytes": 361888,
+          "gzipBytes": 77270
+        }
+      },
+      "addSite": {
+        "js": {
+          "files": [
+            "assets/ActionButton-Bz7RS4jC.js",
+            "assets/ImageWithFallback-B7RjJ_X1.js",
+            "assets/ReportValue-DfKDrma4.js",
+            "assets/SettingsChrome-D6FVELRZ.js",
+            "assets/SiteFavicon-DJYIY1_7.js",
+            "assets/Surface-pwOunOyK.js",
+            "assets/TrackingSnippet-Cr3n9MaT.js",
+            "assets/UIIcon-CBGs_fSi.js",
+            "assets/domain-input-CUSOFYi0.js",
+            "assets/index-BQQ3RDnL.js",
+            "assets/matchContext-DEHSpnx3.js",
+            "assets/new-BgellufL.js",
+            "assets/rolldown-runtime-WkwZ5CU-.js",
+            "assets/root-CDpNo7ef.js",
+            "assets/route-CrzMaGLn.js",
+            "assets/rpc-BTJSWXHt.js",
+            "assets/settled-CfvPHxLp.js",
+            "assets/sparkline-styles-CbHExpCJ.js",
+            "assets/src-BhNVOquP.js",
+            "assets/useMatch-C8dtMMEu.js",
+            "assets/useSelector-CngtT5Ai.js",
+            "theme.js"
+          ],
+          "bytes": 980070,
+          "gzipBytes": 372824
+        },
+        "css": {
+          "files": [
+            "assets/UIIcon-BYnqIcK5.css",
+            "assets/index-B5EH2-0h.css",
+            "icons/fontawesome.css"
+          ],
+          "bytes": 361888,
+          "gzipBytes": 77270
+        }
+      }
+    }
+  },
+  "after": {
+    "hashedJS": 10,
+    "hashedCSS": 2,
+    "pages": {
+      "dashboard": {
+        "js": {
+          "files": [
+            "assets/index-C4f5IVcQ.min.js",
+            "assets/rolldown-runtime-WkwZ5CU-.min.js",
+            "assets/theme-19d3a5ae.min.js",
+            "assets/vendor-DVEL-0M8.min.js"
+          ],
+          "bytes": 1232179,
+          "gzipBytes": 442047
+        },
+        "css": {
+          "files": [
+            "assets/index-BS7SPaYJ.min.css"
+          ],
+          "bytes": 202228,
+          "gzipBytes": 38042
+        }
+      },
+      "login": {
+        "js": {
+          "files": [
+            "assets/index-C4f5IVcQ.min.js",
+            "assets/rolldown-runtime-WkwZ5CU-.min.js",
+            "assets/theme-19d3a5ae.min.js",
+            "assets/vendor-DVEL-0M8.min.js"
+          ],
+          "bytes": 1232179,
+          "gzipBytes": 442047
+        },
+        "css": {
+          "files": [
+            "assets/index-BS7SPaYJ.min.css"
+          ],
+          "bytes": 202228,
+          "gzipBytes": 38042
+        }
+      },
+      "settings": {
+        "js": {
+          "files": [
+            "assets/index-C4f5IVcQ.min.js",
+            "assets/rolldown-runtime-WkwZ5CU-.min.js",
+            "assets/theme-19d3a5ae.min.js",
+            "assets/vendor-DVEL-0M8.min.js"
+          ],
+          "bytes": 1232179,
+          "gzipBytes": 442047
+        },
+        "css": {
+          "files": [
+            "assets/index-BS7SPaYJ.min.css"
+          ],
+          "bytes": 202228,
+          "gzipBytes": 38042
+        }
+      },
+      "statistics": {
+        "js": {
+          "files": [
+            "assets/index-C4f5IVcQ.min.js",
+            "assets/rolldown-runtime-WkwZ5CU-.min.js",
+            "assets/theme-19d3a5ae.min.js",
+            "assets/vendor-DVEL-0M8.min.js"
+          ],
+          "bytes": 1232179,
+          "gzipBytes": 442047
+        },
+        "css": {
+          "files": [
+            "assets/index-BS7SPaYJ.min.css"
+          ],
+          "bytes": 202228,
+          "gzipBytes": 38042
+        }
+      },
+      "activity": {
+        "js": {
+          "files": [
+            "assets/index-C4f5IVcQ.min.js",
+            "assets/rolldown-runtime-WkwZ5CU-.min.js",
+            "assets/theme-19d3a5ae.min.js",
+            "assets/vendor-DVEL-0M8.min.js"
+          ],
+          "bytes": 1232179,
+          "gzipBytes": 442047
+        },
+        "css": {
+          "files": [
+            "assets/index-BS7SPaYJ.min.css"
+          ],
+          "bytes": 202228,
+          "gzipBytes": 38042
+        }
+      },
+      "addSite": {
+        "js": {
+          "files": [
+            "assets/index-C4f5IVcQ.min.js",
+            "assets/rolldown-runtime-WkwZ5CU-.min.js",
+            "assets/theme-19d3a5ae.min.js",
+            "assets/vendor-DVEL-0M8.min.js"
+          ],
+          "bytes": 1232179,
+          "gzipBytes": 442047
+        },
+        "css": {
+          "files": [
+            "assets/index-BS7SPaYJ.min.css"
+          ],
+          "bytes": 202228,
+          "gzipBytes": 38042
+        }
+      }
+    }
+  },
+  "notes": [
+    "Counts include the blocking theme bootstrap. Locale and optional map modules load on demand.",
+    "Traditional Chinese additionally needs its conversion module; external map providers have their own requests.",
+    "Production route grouping trades a modest JavaScript payload increase for fewer requests; see exact compressed sizes."
+  ],
+  "cssScanBefore": {
+    "files": 18,
+    "bytes": 207359,
+    "duplicateRules": 0,
+    "unreferenced": [
+      "keywords.css",
+      "search-integrations.css"
+    ],
+    "styles": [
+      {
+        "file": "accent-colors.css",
+        "bytes": 7916,
+        "lines": 217,
+        "declarations": 211,
+        "importedBy": [
+          "src/styles/traffic-overview.css",
+          "src/styles/app.css"
+        ],
+        "duplicates": []
+      },
+      {
+        "file": "app.css",
+        "bytes": 95937,
+        "lines": 1617,
+        "declarations": 2605,
+        "importedBy": [
+          "src/main.tsx"
+        ],
+        "duplicates": []
+      },
+      {
+        "file": "backup-settings.css",
+        "bytes": 5109,
+        "lines": 60,
+        "declarations": 164,
+        "importedBy": [
+          "src/routes/settings.tsx",
+          "src/components/GeoIPSettingsPanel.tsx",
+          "src/components/BackupPanel.tsx"
+        ],
+        "duplicates": []
+      },
+      {
+        "file": "brand.css",
+        "bytes": 5455,
+        "lines": 149,
+        "declarations": 121,
+        "importedBy": [
+          "src/styles/app.css"
+        ],
+        "duplicates": []
+      },
+      {
+        "file": "design-tokens.css",
+        "bytes": 1349,
+        "lines": 45,
+        "declarations": 40,
+        "importedBy": [
+          "src/styles/app.css"
+        ],
+        "duplicates": []
+      },
+      {
+        "file": "dropdowns.css",
+        "bytes": 2310,
+        "lines": 67,
+        "declarations": 57,
+        "importedBy": [
+          "src/styles/app.css"
+        ],
+        "duplicates": []
+      },
+      {
+        "file": "fonts.css",
+        "bytes": 905,
+        "lines": 37,
+        "declarations": 17,
+        "importedBy": [
+          "src/styles/app.css"
+        ],
+        "duplicates": []
+      },
+      {
+        "file": "keywords.css",
+        "bytes": 6506,
+        "lines": 70,
+        "declarations": 227,
+        "importedBy": [],
+        "duplicates": []
+      },
+      {
+        "file": "management.css",
+        "bytes": 43200,
+        "lines": 464,
+        "declarations": 1082,
+        "importedBy": [
+          "src/styles/app.css"
+        ],
+        "duplicates": []
+      },
+      {
+        "file": "radius-system.css",
+        "bytes": 5105,
+        "lines": 78,
+        "declarations": 65,
+        "importedBy": [
+          "src/styles/app.css"
+        ],
+        "duplicates": []
+      },
+      {
+        "file": "search-integrations.css",
+        "bytes": 3329,
+        "lines": 38,
+        "declarations": 104,
+        "importedBy": [],
+        "duplicates": []
+      },
+      {
+        "file": "site-health.css",
+        "bytes": 4427,
+        "lines": 34,
+        "declarations": 142,
+        "importedBy": [
+          "src/components/SiteHealthPanel.tsx"
+        ],
+        "duplicates": []
+      },
+      {
+        "file": "skeleton.css",
+        "bytes": 3727,
+        "lines": 63,
+        "declarations": 109,
+        "importedBy": [
+          "src/styles/app.css"
+        ],
+        "duplicates": []
+      },
+      {
+        "file": "traffic-overview.css",
+        "bytes": 6251,
+        "lines": 83,
+        "declarations": 125,
+        "importedBy": [
+          "src/components/DashboardSkeleton.tsx",
+          "src/components/VisitorGraph.tsx",
+          "src/styles/accent-colors.css"
+        ],
+        "duplicates": []
+      },
+      {
+        "file": "transitions-accordion.css",
+        "bytes": 1814,
+        "lines": 56,
+        "declarations": 36,
+        "importedBy": [
+          "src/components/DropdownPanel.tsx",
+          "src/styles/app.css"
+        ],
+        "duplicates": []
+      },
+      {
+        "file": "transitions-number-pop.css",
+        "bytes": 9060,
+        "lines": 110,
+        "declarations": 128,
+        "importedBy": [
+          "src/components/NumberPop.tsx"
+        ],
+        "duplicates": []
+      },
+      {
+        "file": "transitions-success-check.css",
+        "bytes": 2483,
+        "lines": 68,
+        "declarations": 37,
+        "importedBy": [
+          "src/components/WizardSteps.tsx",
+          "src/components/SuccessCheck.tsx"
+        ],
+        "duplicates": []
+      },
+      {
+        "file": "transitions-tooltip.css",
+        "bytes": 2476,
+        "lines": 77,
+        "declarations": 47,
+        "importedBy": [
+          "src/components/TooltipGroup.tsx"
+        ],
+        "duplicates": []
+      }
+    ]
+  },
+  "cssScanAfterFile": "frontend-css-audit-2026-11-10.json",
+  "iconCSS": {
+    "beforeBytes": 175434,
+    "afterBytes": 7994,
+    "glyphNames": 94,
+    "fontDataUnchanged": true
+  },
+  "changes": {
+    "mergedRecipes": "frontend/src/styles/motion.css",
+    "removedUnreferencedStyles": [
+      "keywords.css",
+      "search-integrations.css"
+    ],
+    "deployment": "Local source and embedded production assets only; no deployment"
+  },
+  "references": [
+    "https://vite.dev/config/build-options",
+    "https://rolldown.rs/in-depth/manual-code-splitting"
+  ],
+  "chromeVerification": {
+    "jsRequests": 4,
+    "cssRequests": 1,
+    "encodedBytes": 479997,
+    "checks": [
+      "production light dashboard",
+      "production dark dashboard",
+      "390px dark dashboard without horizontal overflow",
+      "toolbar buttons aligned at 40px",
+      "purple completed steps / green final success / selected A confetti"
+    ],
+    "consoleErrors": 0
+  },
+  "loginVerification": {
+    "inputHeight": 45,
+    "loginButtonHeight": 45,
+    "passkeyButtonHeight": 45,
+    "mobileViewport": [
+      390,
+      844
+    ],
+    "horizontalOverflow": false,
+    "logoFix": "Restrict fixed-size O override to non-animated brand marks; login O uses original geometric scale.",
+    "fixture": "Temporary router loader used real login component with Passkey enabled; no sign-in or data writes; deleted after Chrome checks.",
+    "controlFontSize": 16,
+    "cornerShape": "superellipse(2), unchanged",
+    "desktopControlWidth": 414,
+    "brandRegion": "Original logo size, title and spacing retained per user clarification."
+  }
+}

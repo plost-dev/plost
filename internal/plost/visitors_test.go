@@ -174,9 +174,9 @@ func TestVisitorsAndVisitsAreCountedByTheDocumentedRules(t *testing.T) {
 	if err != nil || len(points) != 2 {
 		t.Fatalf("series: %v %d", err, len(points))
 	}
-	// [visitors, visits] for the hours starting at 10:00 and 11:00. B2 at 11:30 is s3 coming back: a visit in that hour,
-	// but the visitor was already counted at 10:00, so the hours add up to the overview's 4 visitors and 5 visits.
-	for i, want := range [][2]int64{{4, 4}, {0, 1}} {
+	// [visitors, visits] for the hours starting at 10:00 and 11:00. B2 at 11:30 is s3 coming back: visitors are distinct
+	// within each hour, as in Umami, so s3 counts in both hours while the visits still add up to the overview's 5.
+	for i, want := range [][2]int64{{4, 4}, {1, 1}} {
 		if points[i].Visitors != want[0] || points[i].Visits != want[1] {
 			t.Errorf("hour %d: visitors %d visits %d, want %v", 10+i, points[i].Visitors, points[i].Visits, want)
 		}
@@ -290,7 +290,7 @@ func TestEveryReaderShowsTheSameVisitors(t *testing.T) {
 }
 
 func TestMigrationAddsTheSessionHashToAnOlderDatabase(t *testing.T) {
-	x := newTestApp(t)
+	x := newConfiguredTestApp(t, Config{DataDir: t.TempDir(), Version: "test"})
 	// A database from before the column has neither the column nor the index that uses it.
 	for _, statement := range []string{"DROP INDEX events_hash_time", "ALTER TABLE events_v2 DROP COLUMN session_visitor_id"} {
 		if _, err := x.app.db.Exec(statement); err != nil {

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { reportValueLabel } from "~/lib/report-values"
-import { createPortal } from "react-dom"
+import { ReportDialog } from "./ReportDialog"
 import { recentVisitorsFn } from "~/lib/actions"
 import { countryName } from "~/lib/countries"
 import { isDirectSource } from "~/lib/source-icons"
@@ -14,13 +14,11 @@ import { HelpHint } from "./HelpHint"
 type Result = Awaited<ReturnType<typeof recentVisitorsFn>>
 export function RecentVisitors({domain,onClose}:{domain:string;onClose:()=>void}) {
   const {t,locale}=useT()
-  const dialog=useRef<HTMLDialogElement>(null)
   const [data,setData]=useState<Result|null>(null)
   const [error,setError]=useState(false)
   const [busy,setBusy]=useState(true)
   const [refresh,setRefresh]=useState(0)
   const [onlyActive,setOnlyActive]=useState(false)
-  useEffect(()=>{dialog.current?.showModal(); const previous=document.body.style.overflow; document.body.style.overflow="hidden"; return()=>{document.body.style.overflow=previous}},[])
   useEffect(()=>{
     let disposed=false, pending=false
     async function load(){
@@ -36,7 +34,7 @@ export function RecentVisitors({domain,onClose}:{domain:string;onClose:()=>void}
   },[domain,refresh])
   const format=(value:string)=>new Intl.DateTimeFormat(intlLocale(locale),{timeZone:data?.timezone || "UTC",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(new Date(value))
   const rows=data?.rows.filter(row=>!onlyActive || row.active) || []
-  return createPortal(<dialog ref={dialog} className="squircle recent-visitors-dialog" aria-labelledby="recent-visitors-title" onCancel={onClose} onClick={event=>{if(event.target===event.currentTarget)onClose()}}>
+  return <ReportDialog className="recent-visitors-dialog" labelledBy="recent-visitors-title" onClose={onClose}>
     <header><div className="flex min-w-0 items-center gap-2"><h2 id="recent-visitors-title">{t("最近访客")}</h2><HelpHint><p>{t("近 5 分钟有事件上报视为活跃，不代表持续连接在线。")}</p><p>{t("全站最近访客，不受统计页日期和筛选影响；每 30 秒刷新。")}</p><p>{t("匿名标识用于区分访客，不包含姓名或原始 IP。")}</p></HelpHint></div><ActionButton className="ui-icon-button" aria-label={t("关闭")} onClick={onClose}><UIIcon name="close"/></ActionButton></header>
     <div className="recent-visitors-controls"><div className="squircle segmented-control" role="group" aria-label={t("访客范围")}><button className="squircle" aria-pressed={!onlyActive} onClick={()=>setOnlyActive(false)}>{t("近 30 分钟")} <strong>{data?.total ?? "—"}</strong></button><button className="squircle" aria-pressed={onlyActive} onClick={()=>setOnlyActive(true)}>{t("当前活跃")} <strong>{data?.online ?? "—"}</strong></button></div><ActionButton  disabled={busy} onClick={()=>setRefresh(n=>n+1)}>{t(busy ? "刷新中…" : "刷新")}</ActionButton></div>
     {error ? <p role="alert" className="squircle settings-feedback is-error">{t("刷新失败，请重试")}</p> : null}
@@ -48,5 +46,5 @@ export function RecentVisitors({domain,onClose}:{domain:string;onClose:()=>void}
     </dl></details>)}
     </div>
     <footer><span>{data && data.total>200 ? t("仅显示最近 200 位访客。") : ""}</span><span>{data ? `${t("更新于")} ${format(data.fetchedAt)} · ${data.timezone}` : ""}</span></footer>
-  </dialog>,document.body)
+  </ReportDialog>
 }

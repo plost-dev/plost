@@ -31,7 +31,18 @@ type testApp struct {
 
 func newTestApp(t *testing.T) *testApp {
 	t.Helper()
-	a, err := Open(Config{DataDir: t.TempDir(), Version: "test"})
+	if os.Getenv("PLOST_TEST_BACKEND") == "opendb" {
+		return newNativeTestApp(t)
+	}
+	if os.Getenv("PLOST_TEST_BACKEND") == "postgres" {
+		return newPostgresTestApp(t)
+	}
+	return newConfiguredTestApp(t, Config{DataDir: t.TempDir(), Version: "test"})
+}
+
+func newConfiguredTestApp(t *testing.T, cfg Config) *testApp {
+	t.Helper()
+	a, err := Open(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,6 +50,7 @@ func newTestApp(t *testing.T) *testApp {
 	a.cnipVersion = newCNIPVersion("http://127.0.0.1:9/ip2region/version.json", a.online.client)
 	a.cnip = newOnlineGeo("http://127.0.0.1:9/geoip/", a.online.client)
 	a.cnip.stats = a.cnipStats
+	a.favicons.client = offlineFaviconClient()
 	s := httptest.NewServer(a.Handler())
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar, Timeout: 15 * time.Second}
@@ -93,6 +105,20 @@ func (x *testApp) event(t *testing.T, domain, visitor, page string) {
 	resp.Body.Close()
 	if resp.StatusCode != 202 {
 		t.Errorf("collection returned %d", resp.StatusCode)
+	}
+}
+
+func TestSetupKeepsChosenLanguage(t *testing.T) {
+	x := newTestApp(t)
+	x.call(t, "POST", "/api/setup", map[string]any{"email": "owner@example.test", "name": "Owner", "password": testPassword, "locale": "en"}, 200)
+	var locale string
+	if err := x.app.db.QueryRow("SELECT locale FROM users").Scan(&locale); err != nil || locale != "en" {
+		t.Fatalf("locale = %q", locale)
+	}
+	y := newTestApp(t)
+	y.call(t, "POST", "/api/setup", map[string]any{"email": "owner@example.test", "name": "Owner", "password": testPassword, "locale": "no-such"}, 200)
+	if err := y.app.db.QueryRow("SELECT locale FROM users").Scan(&locale); err != nil || locale != "zh-CN" {
+		t.Fatalf("unknown locale stored as %q", locale)
 	}
 }
 
@@ -644,7 +670,7 @@ func TestUISettingsAuthorizationAndShareVisibility(t *testing.T) {
 	x.call(t, "PUT", "/api/map-style", map[string]string{"styleId": "dark-v11"}, 200)
 	x.call(t, "PUT", "/api/map-style", map[string]string{"styleId": "invalid"}, 400)
 	x.call(t, "PUT", "/api/account", map[string]any{"name": "Owner", "email": "owner@example.test", "locale": "zh-CN", "theme": "system", "avatar": "data:image/svg+xml;base64,PHN2Zz4="}, 400)
-	for _, locale := range []string{"ja", "ar", "pt-BR", "zh-TW", "zh-CN"} {
+	for _, locale := range []string{"ja", "ko", "ru", "en", "zh-TW", "zh-CN"} {
 		x.call(t, "PUT", "/api/account", map[string]any{"name": "Owner", "email": "owner@example.test", "locale": locale, "theme": "system"}, 200)
 	}
 	x.call(t, "PUT", "/api/account", map[string]any{"name": "Owner", "email": "owner@example.test", "locale": "pt", "theme": "system"}, 400)

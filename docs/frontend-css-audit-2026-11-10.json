@@ -1,0 +1,153 @@
+{
+  "files": 14,
+  "bytes": 206648,
+  "duplicateRules": 0,
+  "unreferenced": [],
+  "styles": [
+    {
+      "file": "accent-colors.css",
+      "bytes": 7916,
+      "lines": 217,
+      "declarations": 211,
+      "importedBy": [
+        "src/styles/traffic-overview.css",
+        "src/styles/app.css"
+      ],
+      "duplicates": []
+    },
+    {
+      "file": "app.css",
+      "bytes": 96833,
+      "lines": 1626,
+      "declarations": 2636,
+      "importedBy": [
+        "src/main.tsx"
+      ],
+      "duplicates": []
+    },
+    {
+      "file": "backup-settings.css",
+      "bytes": 5109,
+      "lines": 60,
+      "declarations": 164,
+      "importedBy": [
+        "src/routes/settings.tsx",
+        "src/components/GeoIPSettingsPanel.tsx",
+        "src/components/BackupPanel.tsx"
+      ],
+      "duplicates": []
+    },
+    {
+      "file": "brand.css",
+      "bytes": 5455,
+      "lines": 149,
+      "declarations": 121,
+      "importedBy": [
+        "src/styles/app.css"
+      ],
+      "duplicates": []
+    },
+    {
+      "file": "design-tokens.css",
+      "bytes": 1349,
+      "lines": 45,
+      "declarations": 40,
+      "importedBy": [
+        "src/styles/app.css"
+      ],
+      "duplicates": []
+    },
+    {
+      "file": "dropdowns.css",
+      "bytes": 2310,
+      "lines": 67,
+      "declarations": 57,
+      "importedBy": [
+        "src/styles/app.css"
+      ],
+      "duplicates": []
+    },
+    {
+      "file": "fonts.css",
+      "bytes": 905,
+      "lines": 37,
+      "declarations": 17,
+      "importedBy": [
+        "src/styles/app.css"
+      ],
+      "duplicates": []
+    },
+    {
+      "file": "icons.css",
+      "bytes": 7994,
+      "lines": 7,
+      "declarations": 162,
+      "importedBy": [
+        "src/styles/app.css"
+      ],
+      "duplicates": []
+    },
+    {
+      "file": "management.css",
+      "bytes": 43200,
+      "lines": 464,
+      "declarations": 1082,
+      "importedBy": [
+        "src/styles/app.css"
+      ],
+      "duplicates": []
+    },
+    {
+      "file": "motion.css",
+      "bytes": 16067,
+      "lines": 317,
+      "declarations": 248,
+      "importedBy": [
+        "src/styles/app.css"
+      ],
+      "duplicates": []
+    },
+    {
+      "file": "radius-system.css",
+      "bytes": 5105,
+      "lines": 78,
+      "declarations": 65,
+      "importedBy": [
+        "src/styles/app.css"
+      ],
+      "duplicates": []
+    },
+    {
+      "file": "site-health.css",
+      "bytes": 4427,
+      "lines": 34,
+      "declarations": 142,
+      "importedBy": [
+        "src/components/SiteHealthPanel.tsx"
+      ],
+      "duplicates": []
+    },
+    {
+      "file": "skeleton.css",
+      "bytes": 3727,
+      "lines": 63,
+      "declarations": 109,
+      "importedBy": [
+        "src/styles/app.css"
+      ],
+      "duplicates": []
+    },
+    {
+      "file": "traffic-overview.css",
+      "bytes": 6251,
+      "lines": 83,
+      "declarations": 125,
+      "importedBy": [
+        "src/components/DashboardSkeleton.tsx",
+        "src/components/VisitorGraph.tsx",
+        "src/styles/accent-colors.css"
+      ],
+      "duplicates": []
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "application_go_test": "passed with isolated PostgreSQL integration cluster",
+  "application_go_test_race": "passed",
+  "application_go_vet": "passed",
+  "CGO_disabled_linux_amd64_build": "passed",
+  "benchmark_race_and_vet": "passed",
+  "portable_source_go_test_and_vet": "passed",
+  "correctness": "all 5 reports x 4 variants x 3 scales agree; application edge-case regression passed",
+  "median_definition": "conventional median; all raw samples retained",
+  "chrome_states": 132,
+  "existing_instance_accessed": false,
+  "deployed": false,
+  "default_index_added": false
+}

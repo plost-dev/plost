@@ -1,15 +1,19 @@
+import { Select } from "~/components/Select"
 import { TrackingSnippet } from "~/components/TrackingSnippet"
 import { ActionButton, ActionLink } from "~/components/ActionButton"
 import { Surface } from "~/components/Surface"
+import { WizardSteps } from "~/components/WizardSteps"
 import { Navigate } from "@tanstack/react-router"
 import { Link, createFileRoute } from "@tanstack/react-router"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { SettingsHeader } from "~/components/SettingsChrome"
 import { Shell } from "~/components/Shell"
-import { createSiteFn, meFn, siteReadyFn } from "~/lib/actions"
+import { cancelSiteDraftFn, commitSiteDraftFn, meFn, prepareSiteDraftFn, siteDraftReadyFn } from "~/lib/actions"
 import { useT } from "~/lib/i18n"
 import { timezoneOptions } from "~/lib/timezones"
 import { cleanDomainInput } from "~/lib/domain-input"
+import { SuccessCheck } from "~/components/SuccessCheck"
+import { SiteSuccessCelebration } from "~/components/SiteSuccessCelebration"
 
 export const Route = createFileRoute("/sites/new")({
   loader: async () => ({ me: await meFn() }),
@@ -26,12 +30,16 @@ function NewSitePage() {
   const [timezone, setTimezone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai")
   const ZONES = useMemo(() => timezoneOptions(timezone), [timezone])
   const [created, setCreated] = useState("")
+  const [draft, setDraft] = useState("")
+  const draftRef = useRef("")
   const [error, setError] = useState("")
   const [pending, setPending] = useState(false)
   const [ready, setReady] = useState(false)
   const origin = typeof window === "undefined" ? "" : window.location.origin
   const site = created || domain
   const snippet = `<script defer data-domain="${site}" src="${origin}/script.js"></script>`
+  useEffect(() => () => { if (draftRef.current) void cancelSiteDraftFn(draftRef.current).catch(() => {}) }, [])
+  const back = (step: number) => { setError(""); setStep(step) }
 
   if (!me) {
     return <Navigate to="/login" />
@@ -48,24 +56,9 @@ function NewSitePage() {
           </ActionLink>
         )}
       />
-      <div className="new-site-wizard mx-auto mt-6 min-w-0 w-full max-w-2xl pb-16">
-        <div className="wizard-steps" role="list" aria-label={t("site.new_title")}>
-          <div role="listitem" aria-current={step === 1 ? "step" : undefined} className={`wizard-step${step === 1 ? " is-active" : step > 1 ? " is-done" : ""}`}>
-            <span className="wizard-index shrink-0">1</span>
-            <span className="wizard-step-label min-w-0 break-words">{t("site.step_site")}</span>
-          </div>
-          <div className="wizard-line" />
-          <div role="listitem" aria-current={step === 2 ? "step" : undefined} className={`wizard-step${step === 2 ? " is-active" : step > 2 ? " is-done" : ""}`}>
-            <span className="wizard-index shrink-0">2</span>
-            <span className="wizard-step-label min-w-0 break-words">{t("site.step_install")}</span>
-          </div>
-          <div className="wizard-line" />
-          <div role="listitem" aria-current={step === 3 ? "step" : undefined} className={`wizard-step${step === 3 ? " is-active" : ""}`}>
-            <span className="wizard-index shrink-0">3</span>
-            <span className="wizard-step-label min-w-0 break-words">{t("site.step_done")}</span>
-          </div>
-        </div>
-        <Surface className="setup-card bg-white shadow-sm">
+      <div className="new-site-wizard mx-auto mt-6 min-w-0 w-full pb-16">
+        <WizardSteps step={created ? 4 : step} />
+        <Surface className={`setup-card bg-white shadow-sm${created ? " site-success-card" : ""}`}>
         {step === 1 ? (
           <form
             className="space-y-6"
@@ -74,8 +67,13 @@ function NewSitePage() {
               setError("")
               setPending(true)
               try {
-                const siteRow = await createSiteFn({ data: { domain: cleanDomainInput(domain), timezone, name } })
-                setCreated(siteRow.domain)
+                const prepared = await prepareSiteDraftFn({ data: { domain: cleanDomainInput(domain), timezone, name, replace: draftRef.current } })
+                setDomain(prepared.domain)
+                setName(prepared.name)
+                setTimezone(prepared.timezone)
+                setDraft(prepared.draft)
+                draftRef.current = prepared.draft
+                setReady(false)
                 setStep(2)
               } catch (err) {
                 setError(err instanceof Error ? err.message : t("无法创建站点"))
@@ -98,13 +96,13 @@ function NewSitePage() {
             </label>
             <label className="block text-sm font-medium text-gray-900">
               {t("site.timezone")}
-              <select className="squircle input mt-2" value={timezone} onChange={(e) => setTimezone(e.target.value)}>
+              <Select aria-label={t("报表时区")} className="squircle input mt-2" value={timezone} onValueChange={setTimezone}>
                 {ZONES.map((zone) => <option key={zone.value} value={zone.value}>{t(zone.label)}</option>)}
-              </select>
+              </Select>
             </label>
             {error ? <p role="alert" className="min-w-0 break-words text-sm text-red-500">{t(error || "")}</p> : null}
             <div className="wizard-actions flex min-w-0 flex-wrap justify-end gap-2">
-              <ActionButton className="btn btn-primary"  disabled={pending} type="submit">{pending ? t("添加中…") : t("site.next")}</ActionButton>
+              <ActionButton className="btn btn-primary" disabled={pending} type="submit">{pending ? t("检查中…") : t("site.next")}</ActionButton>
             </div>
           </form>
         ) : null}
@@ -112,9 +110,11 @@ function NewSitePage() {
           <div className="space-y-4">
             <p className="text-sm text-gray-600">{t("site.snippet")}</p>
             <TrackingSnippet code={snippet} />
+            <p className="text-xs text-gray-500">{t("确认添加后开始统计访问；现在只检查代码是否安装。")}</p>
             {error ? <p role="alert" className="min-w-0 break-words text-sm text-red-500">{t(error || "")}</p> : null}
             <div className="wizard-actions flex min-w-0 flex-wrap justify-end gap-2">
-              <ActionButton type="button" className="btn btn-secondary" onClick={() => setStep(3)}>{t("site.skip")}</ActionButton>
+              <ActionButton type="button" className="btn btn-secondary" disabled={pending} onClick={() => back(1)}>{t("上一步")}</ActionButton>
+              <ActionButton type="button" className="btn btn-secondary" disabled={pending} onClick={() => { setReady(false); setError(""); setStep(3) }}>{t("site.skip")}</ActionButton>
               <ActionButton
                 type="button"
                 className="btn btn-primary"
@@ -124,7 +124,7 @@ function NewSitePage() {
                   setPending(true)
                   setError("")
                   try {
-                    const result = await siteReadyFn({ data: { domain: created } })
+                    const result = await siteDraftReadyFn(draft)
                     if (result.ready) {
                       setReady(true)
                       setStep(3)
@@ -145,9 +145,27 @@ function NewSitePage() {
         ) : null}
         {step === 3 ? (
           <div className="space-y-4">
-            <p className="text-sm text-gray-600">{ready ? t("site.detected") : t("site.snippet")}</p>
-            <div className="wizard-actions flex min-w-0 flex-wrap justify-end gap-2">
-              <Link to="/sites/$domain" params={{ domain: created }} className="squircle btn btn-primary">{t("site.done_go")}</Link>
+            {created ? <div className="wizard-complete"><SuccessCheck className="wizard-complete-check"/><h2>{t("网站添加成功")}</h2><p className="text-sm text-gray-600">{t(ready ? "已检测到代码安装，后续访问将开始统计。" : "网站已添加，安装代码后即可开始统计。")}</p><SiteSuccessCelebration/></div> : <>
+              <dl className="wizard-review">
+                <div><dt>{t("站点名称")}</dt><dd>{name || domain}</dd></div>
+                <div><dt>{t("site.domain")}</dt><dd>{domain}</dd></div>
+                <div><dt>{t("site.timezone")}</dt><dd>{timezone}</dd></div>
+                <div><dt>{t("安装状态")}</dt><dd>{t(ready ? "已检测到代码安装" : "稍后安装")}</dd></div>
+              </dl>
+              <p className="text-sm text-gray-500">{t("确认后才会正式添加网站，返回修改会保留已填写的信息。")}</p>
+            </>}
+            {error ? <p role="alert" className="text-sm text-red-600">{t(error)}</p> : null}
+            <div className={`wizard-actions flex min-w-0 flex-wrap justify-end gap-2${created ? " is-complete" : ""}`}>
+              {created ? <Link to="/sites/$domain" params={{ domain: created }} className="squircle btn btn-primary">{t("site.done_go")}</Link> : <>
+                <ActionButton type="button" className="btn btn-secondary" disabled={pending} onClick={() => back(2)}>{t("上一步")}</ActionButton>
+                <ActionButton type="button" className="btn btn-primary" disabled={pending} onClick={async () => {
+                  if (pending) return
+                  setPending(true); setError("")
+                  try { const result = await commitSiteDraftFn(draft); setCreated(result.domain); draftRef.current = "" }
+                  catch (error) { setError(error instanceof Error ? error.message : "无法创建站点") }
+                  finally { setPending(false) }
+                }}>{t(pending ? "添加中…" : "确认添加网站")}</ActionButton>
+              </>}
             </div>
           </div>
         ) : null}

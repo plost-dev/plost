@@ -1,3 +1,4 @@
+import { Select } from "~/components/Select"
 import { useCallback, useEffect, useState } from "react"
 import { ActionButton } from "./ActionButton"
 import { ConfirmModal, Field, FormActions, SettingsForm } from "./SettingsForm"
@@ -48,9 +49,9 @@ export function ApiKeyPanel() {
         setCreated(result.key); setCopied(false); setName("")
         await load()
       }}>
-        <Field label="站点"><select className="squircle input" value={domain} onChange={e => setDomain(e.target.value)}>
+        <Field label="站点"><Select aria-label={t("站点")}  className="squircle input" value={domain} onValueChange={value => setDomain(value)}>
           {sites.map(site => <option key={site.domain} value={site.domain}>{site.name && site.name !== site.domain ? `${site.name}（${site.domain}）` : site.domain}</option>)}
-        </select></Field>
+        </Select></Field>
         <Field label="名称" hint="写清用途，例如「博客侧栏」，以后便于识别和删除。">
           <input className="squircle input" value={name} maxLength={100} required autoComplete="off" onChange={e => setName(e.target.value)} />
         </Field>

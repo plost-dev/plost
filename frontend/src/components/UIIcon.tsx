@@ -34,6 +34,8 @@ const icons: Record<string, string> = {
   trash: "trash-can",
   arrow: "arrow-right",
   "arrow-left": "arrow-left",
+  "arrow-up": "arrow-up",
+  "arrow-down": "arrow-down",
   external: "arrow-up-right-from-square",
   refresh: "arrows-rotate",
   clock: "clock",

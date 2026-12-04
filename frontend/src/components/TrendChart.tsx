@@ -21,10 +21,6 @@ export const TRAFFIC_METRICS: ReadonlyArray<{key: TrafficMetric; label: string}>
 // The areas overlap transparently rather than stacking or offsetting values.
 // Visitors is drawn last so the headline metric is on top where it equals visits.
 const DRAW_ORDER: TrafficMetric[] = ["pageviews", "visits", "visitors"]
-const FILL_ORDER: TrafficMetric[] = ["pageviews", "visits", "visitors"]
-// Visitors never outnumber visits, nor visits pageviews, so the bars stand in front of each other at the same width,
-// the smallest at the front.
-const BAR_ORDER: TrafficMetric[] = ["pageviews", "visits", "visitors"]
 const BAR_MAX_WIDTH = 40
 const NONE: ReadonlyArray<TrafficMetric> = []
 // Point rings use their own outer-to-inner order so the surface-filled outer
@@ -67,15 +63,14 @@ const TICK_STEPS: Record<Interval, number[]> = {
 }
 function tickIndices(dates: ReadonlyArray<string>, interval: Interval, maxTicks: number): number[] {
   if (!dates.length) return []
-  const position = (date: string, i: number) => {
-    if (interval !== "hour" && interval !== "minute") return i
+  const clockPositions = interval === "hour" || interval === "minute" ? dates.map(date => {
     const d = parseStamp(date)
     return interval === "hour" ? d.getHours() : d.getHours() * 60 + d.getMinutes()
-  }
+  }) : undefined
   const steps = TICK_STEPS[interval] ?? [1]
   let picked: number[] = []
   for (const step of steps) {
-    picked = dates.flatMap((date, i) => position(date, i) % step === 0 ? [i] : [])
+    picked = dates.flatMap((_, i) => (clockPositions?.[i] ?? i) % step === 0 ? [i] : [])
     if (picked.length <= maxTicks) break
   }
   return picked.length ? picked : [0]
@@ -89,10 +84,7 @@ function tooltipLabel(date: string, interval: Interval, withYear: boolean, index
     const ago = total - index
     return translate(locale as Locale, ago === 1 ? "1 分钟前" : "{0} 分钟前", {0: ago})
   }
-  if (interval === "hour" || interval === "minute") {
-    return `${formatDayLong(date, withYear, locale)}, ${formatClock(date, interval === "minute")}`
-  }
-  return formatDayLong(date, withYear, locale)
+  return `${formatDayLong(date, withYear, locale)}, ${formatClock(date, interval === "minute")}`
 }
 
 export function TrendChart({
@@ -123,13 +115,18 @@ export function TrendChart({
   const pointerIndex = useRef<number | null>(null)
   const dismissedIndex = useRef<number | null>(null)
   const points = useMemo<TrafficPoint[]>(() => {
-    const dates = [...new Set(TRAFFIC_METRICS.flatMap(({key}) => series[key].map(point => point.date)))].sort()
-    const values = Object.fromEntries(TRAFFIC_METRICS.map(({key}) => [key, new Map(series[key].map(point => [point.date, point.value]))])) as Record<TrafficMetric, Map<string, number>>
-    return dates.map(date => ({date, values: {
-      visitors: values.visitors.get(date) ?? 0,
-      visits: values.visits.get(date) ?? 0,
-      pageviews: values.pageviews.get(date) ?? 0,
-    }}))
+    const byDate = new Map<string, TrafficPoint>()
+    for (const {key} of TRAFFIC_METRICS) {
+      for (const {date, value} of series[key]) {
+        let point = byDate.get(date)
+        if (!point) {
+          point = {date, values: {visitors: 0, visits: 0, pageviews: 0}}
+          byDate.set(date, point)
+        }
+        point.values[key] = value
+      }
+    }
+    return [...byDate.keys()].sort().map(date => byDate.get(date)!)
   }, [series])
   const firstDate = points[0]?.date
   const lastDate = points[points.length - 1]?.date
@@ -175,14 +172,19 @@ export function TrendChart({
     }
   }, [hover?.persistent])
 
-  const withYear = new Set(points.map((p) => p.date.slice(0, 4))).size > 1
+  const withYear = firstDate?.slice(0, 4) !== lastDate?.slice(0, 4)
   const canZoom = (interval === "day" || interval === "month") && points.length > 1 && !!onZoom
-  const visible = useMemo(() => TRAFFIC_METRICS.map(metric => metric.key).filter(key => !hidden.includes(key)), [hidden])
-  const shown = TRAFFIC_METRICS.filter(metric => visible.includes(metric.key))
+  const visible = useMemo(() => DRAW_ORDER.filter(key => !hidden.includes(key)), [hidden])
+  const shown = useMemo(() => TRAFFIC_METRICS.filter(({key}) => !hidden.includes(key)), [hidden])
+  const rings = useMemo(() => POINT_ORDER.filter(key => !hidden.includes(key)), [hidden])
   const label = shown.map(metric => t(metric.label)).join(" / ")
 
   const layout = useMemo(() => {
-    const scale = axisScale(Math.max(0, ...points.flatMap(point => visible.map(key => point.values[key]))))
+    let highest = 0
+    for (const point of points) {
+      for (const key of visible) highest = Math.max(highest, point.values[key])
+    }
+    const scale = axisScale(highest)
     const yMax = scale.max
     const yTickVals = scale.ticks
     const bars = type === "bar"
@@ -199,17 +201,16 @@ export function TrendChart({
     const slot = innerW / Math.max(points.length, 1)
     const x = (i: number) => bars ? left + slot * (i + 0.5) : left + (points.length <= 1 ? innerW / 2 : (i / (points.length - 1)) * innerW)
     const y = (v: number) => MARGIN.top + innerH - (v / yMax) * innerH
-    const lines = bars ? [] : DRAW_ORDER.filter(key => visible.includes(key)).map(key => ({key, path: chartLine<TrafficPoint>().x((_, i) => x(i)).y(point => y(point.values[key])).curve(curveMonotoneX)(points) || ""}))
-    const areas = bars ? [] : FILL_ORDER.filter(key => visible.includes(key)).map(key => {
-      const path = lines.find(line => line.key === key)!.path
+    const lines = bars ? [] : visible.map(key => ({key, path: chartLine<TrafficPoint>().x((_, i) => x(i)).y(point => y(point.values[key])).curve(curveMonotoneX)(points) || ""}))
+    const areas = lines.map(({key, path}) => {
       return {key, path: points.length ? `${path} L${x(points.length - 1)},${baseline} L${x(0)},${baseline} Z` : ""}
     })
     const barWidth = Math.max(2, Math.min(slot * 0.72, BAR_MAX_WIDTH))
-    const columns = !bars ? [] : points.map((point, i) => BAR_ORDER.filter(key => visible.includes(key)).map(key => {
+    const columns = !bars ? [] : points.flatMap((point, i) => visible.map(key => {
       const value = point.values[key]
       const top = value > 0 ? Math.min(y(value), baseline - 1) : baseline
       return {key, i, path: value > 0 ? barPath(x(i) - barWidth / 2, barWidth, top, baseline) : ""}
-    })).flat()
+    }))
     const maxTicks = Math.min(Math.max(2, Math.floor(innerW / (withYear ? 110 : 76))), 8)
     const xTicks = tickIndices(points.map(point => point.date), interval, maxTicks)
       .map(index => ({ index, x: x(index), label: axisLabel(points[index].date, interval, withYear, locale) }))
@@ -323,10 +324,10 @@ export function TrendChart({
                 <rect className="trend-value-backing" x={layout.left} y={layout.y(value) - LABEL_LIFT - AXIS_FONT_SIZE} width={text.length * LABEL_CHAR_WIDTH + 4} height={AXIS_FONT_SIZE + 2} rx="2" />
                 <text x={layout.left} y={layout.y(value) - LABEL_LIFT} textAnchor="start" className="trend-axis-label trend-value-label fill-gray-400" fontSize={AXIS_FONT_SIZE} fontWeight="400">{text}</text>
               </g> })}
-          {!layout.bars && points.length === 1 ? POINT_ORDER.filter(key => visible.includes(key)).map(key => <circle key={key} data-metric={key} cx={layout.x(0)} cy={layout.y(points[0].values[key])} r={POINT_RADIUS[key]} fill={key === "pageviews" ? "var(--surface)" : "none"} stroke={`var(--traffic-${key})`} strokeWidth="2" />) : null}
+          {!layout.bars && points.length === 1 ? rings.map(key => <circle key={key} data-metric={key} cx={layout.x(0)} cy={layout.y(points[0].values[key])} r={POINT_RADIUS[key]} fill={key === "pageviews" ? "var(--surface)" : "none"} stroke={`var(--traffic-${key})`} strokeWidth="2" />) : null}
           {hover && selected && !layout.bars ? <>
             <line x1={hover.x} x2={hover.x} y1={MARGIN.top - 4} y2={HEIGHT - MARGIN.bottom + 4} stroke="var(--analytics-guide)" strokeWidth="1" />
-            {POINT_ORDER.filter(key => visible.includes(key)).map(key => <circle key={key} data-metric={key} cx={hover.x} cy={layout.y(selected.values[key])} r={POINT_RADIUS[key]} fill={key === "pageviews" ? "var(--surface)" : "none"} stroke={`var(--traffic-${key})`} strokeWidth="2" />)}
+            {rings.map(key => <circle key={key} data-metric={key} cx={hover.x} cy={layout.y(selected.values[key])} r={POINT_RADIUS[key]} fill={key === "pageviews" ? "var(--surface)" : "none"} stroke={`var(--traffic-${key})`} strokeWidth="2" />)}
           </> : null}
         </svg>
       )}

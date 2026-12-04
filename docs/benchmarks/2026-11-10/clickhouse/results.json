@@ -1,0 +1,3595 @@
+{
+  "date": "2026-11-11",
+  "records": [
+    {
+      "initial_rows": 100000,
+      "profile": "sqlite",
+      "metric": "summary_1d",
+      "unit": "ms",
+      "samples": [
+        4.136,
+        4.115,
+        3.995,
+        3.915,
+        4.145
+      ],
+      "median": 4.115,
+      "details": {
+        "explain": [
+          {
+            "args": [
+              1,
+              1794182400,
+              1794268800
+            ],
+            "plan": [
+              [
+                "2.000000",
+                "0.000000",
+                "0.000000",
+                "CO-ROUTINE u"
+              ],
+              [
+                "5.000000",
+                "2.000000",
+                "0.000000",
+                "MATERIALIZE ev"
+              ],
+              [
+                "9.000000",
+                "5.000000",
+                "119.000000",
+                "SEARCH events_v2 USING INDEX events_site_time (site_id=? AND timestamp>? AND timestamp<?)"
+              ],
+              [
+                "37.000000",
+                "2.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR count(DISTINCT)"
+              ],
+              [
+                "40.000000",
+                "2.000000",
+                "113.000000",
+                "SCAN ev"
+              ],
+              [
+                "54.000000",
+                "0.000000",
+                "0.000000",
+                "MATERIALIZE v"
+              ],
+              [
+                "56.000000",
+                "54.000000",
+                "0.000000",
+                "CO-ROUTINE visits"
+              ],
+              [
+                "63.000000",
+                "56.000000",
+                "216.000000",
+                "SCAN ev"
+              ],
+              [
+                "65.000000",
+                "56.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "109.000000",
+                "54.000000",
+                "82.000000",
+                "SCAN visits"
+              ],
+              [
+                "143.000000",
+                "0.000000",
+                "16.000000",
+                "SCAN u"
+              ],
+              [
+                "148.000000",
+                "0.000000",
+                "16.000000",
+                "SCAN v"
+              ]
+            ],
+            "sql": "WITH ev AS MATERIALIZED (SELECT COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_v2 WHERE site_id=? AND timestamp>=? AND timestamp<? AND name='pageview'), visits AS (SELECT count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit) SELECT u.visitors,v.visits,v.pageviews,v.bounce,v.duration FROM (SELECT count(DISTINCT visitor) AS visitors FROM ev) AS u CROSS JOIN (SELECT count(*) AS visits,COALESCE(sum(pv),0) AS pageviews,COALESCE(100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*),0) AS bounce,COALESCE(avg(dur),0) AS duration FROM visits) AS v"
+          }
+        ],
+        "result_sha256": "a4dab999e274e85b3ef05c411b5eb7b1651de1c1620be011678683ea4bd780b6",
+        "warmup": 1
+      },
+      "engine": "sqlite",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "sqlite",
+      "metric": "summary_30d",
+      "unit": "ms",
+      "samples": [
+        154.33,
+        132.048,
+        131.56,
+        131.408,
+        131.709
+      ],
+      "median": 131.709,
+      "details": {
+        "explain": [
+          {
+            "args": [
+              1,
+              1791676800,
+              1794268800
+            ],
+            "plan": [
+              [
+                "2.000000",
+                "0.000000",
+                "0.000000",
+                "CO-ROUTINE u"
+              ],
+              [
+                "5.000000",
+                "2.000000",
+                "0.000000",
+                "MATERIALIZE ev"
+              ],
+              [
+                "9.000000",
+                "5.000000",
+                "180.000000",
+                "SEARCH events_v2 USING INDEX events_site_time (site_id=? AND timestamp>? AND timestamp<?)"
+              ],
+              [
+                "37.000000",
+                "2.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR count(DISTINCT)"
+              ],
+              [
+                "40.000000",
+                "2.000000",
+                "174.000000",
+                "SCAN ev"
+              ],
+              [
+                "54.000000",
+                "0.000000",
+                "0.000000",
+                "MATERIALIZE v"
+              ],
+              [
+                "56.000000",
+                "54.000000",
+                "0.000000",
+                "CO-ROUTINE visits"
+              ],
+              [
+                "63.000000",
+                "56.000000",
+                "216.000000",
+                "SCAN ev"
+              ],
+              [
+                "65.000000",
+                "56.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "109.000000",
+                "54.000000",
+                "82.000000",
+                "SCAN visits"
+              ],
+              [
+                "143.000000",
+                "0.000000",
+                "16.000000",
+                "SCAN u"
+              ],
+              [
+                "148.000000",
+                "0.000000",
+                "16.000000",
+                "SCAN v"
+              ]
+            ],
+            "sql": "WITH ev AS MATERIALIZED (SELECT COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_v2 WHERE site_id=? AND timestamp>=? AND timestamp<? AND name='pageview'), visits AS (SELECT count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit) SELECT u.visitors,v.visits,v.pageviews,v.bounce,v.duration FROM (SELECT count(DISTINCT visitor) AS visitors FROM ev) AS u CROSS JOIN (SELECT count(*) AS visits,COALESCE(sum(pv),0) AS pageviews,COALESCE(100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*),0) AS bounce,COALESCE(avg(dur),0) AS duration FROM visits) AS v"
+          }
+        ],
+        "result_sha256": "3bbf8df4a7040c43c8fe2eb52b4467c211ce35a39d4c7b6bdb5196c500d489d4",
+        "warmup": 1
+      },
+      "engine": "sqlite",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "sqlite",
+      "metric": "page_visitors_30d",
+      "unit": "ms",
+      "samples": [
+        109.725,
+        109.655,
+        114.317,
+        119.586,
+        117.064
+      ],
+      "median": 114.317,
+      "details": {
+        "explain": [
+          {
+            "args": [
+              1,
+              1791676800,
+              1794268800
+            ],
+            "plan": [
+              [
+                "9.000000",
+                "0.000000",
+                "180.000000",
+                "SEARCH events_v2 USING INDEX events_site_time (site_id=? AND timestamp>? AND timestamp<?)"
+              ],
+              [
+                "23.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "72.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR count(DISTINCT)"
+              ],
+              [
+                "75.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            ],
+            "sql": "SELECT pathname,count(DISTINCT COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_v2 WHERE site_id=? AND timestamp>=? AND timestamp<? AND name='pageview' GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200"
+          }
+        ],
+        "result_sha256": "0def30030131fc853ed45b954183c085be37bc62fc6ee82c42fa8ef9f4f6edad",
+        "warmup": 1
+      },
+      "engine": "sqlite",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "sqlite",
+      "metric": "entry_pages_30d",
+      "unit": "ms",
+      "samples": [
+        123.019,
+        119.621,
+        119.665,
+        119.636,
+        120.654
+      ],
+      "median": 119.665,
+      "details": {
+        "explain": [
+          {
+            "args": [
+              1,
+              1791676800,
+              1794268800
+            ],
+            "plan": [
+              [
+                "2.000000",
+                "0.000000",
+                "0.000000",
+                "CO-ROUTINE ordered_pages"
+              ],
+              [
+                "5.000000",
+                "2.000000",
+                "0.000000",
+                "CO-ROUTINE (subquery-3)"
+              ],
+              [
+                "9.000000",
+                "5.000000",
+                "179.000000",
+                "SEARCH events_v2 USING INDEX events_session (site_id=?)"
+              ],
+              [
+                "37.000000",
+                "2.000000",
+                "161.000000",
+                "SCAN (subquery-3)"
+              ],
+              [
+                "94.000000",
+                "0.000000",
+                "161.000000",
+                "SCAN ordered_pages"
+              ],
+              [
+                "99.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "143.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR count(DISTINCT)"
+              ],
+              [
+                "146.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            ],
+            "sql": "SELECT pathname,count(DISTINCT visitor) AS n FROM (SELECT pathname,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,row_number() OVER (PARTITION BY session_id ORDER BY timestamp ASC,id ASC) AS rn FROM events_v2 WHERE site_id=? AND timestamp>=? AND timestamp<? AND name='pageview') AS ordered_pages WHERE rn=1 GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200"
+          }
+        ],
+        "result_sha256": "ad18831c9ab1217c12f4a83cad322f62c6350d1e2fad04b7666c78d5d5835559",
+        "warmup": 1
+      },
+      "engine": "sqlite",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "sqlite",
+      "metric": "trend_30d",
+      "unit": "ms",
+      "samples": [
+        176.313,
+        176.194,
+        178.296,
+        174.9,
+        181.468
+      ],
+      "median": 176.313,
+      "details": {
+        "explain": [
+          {
+            "args": [
+              1791763200,
+              1791849600,
+              1791936000,
+              1792022400,
+              1792108800,
+              1792195200,
+              1792281600,
+              1792368000,
+              1792454400,
+              1792540800,
+              1792627200,
+              1792713600,
+              1792800000,
+              1792886400,
+              1792972800,
+              1793059200,
+              1793145600,
+              1793232000,
+              1793318400,
+              1793404800,
+              1793491200,
+              1793577600,
+              1793664000,
+              1793750400,
+              1793836800,
+              1793923200,
+              1794009600,
+              1794096000,
+              1794182400,
+              1794268800,
+              1,
+              1791676800,
+              1794268800
+            ],
+            "plan": [
+              [
+                "2.000000",
+                "0.000000",
+                "0.000000",
+                "CO-ROUTINE b"
+              ],
+              [
+                "5.000000",
+                "2.000000",
+                "0.000000",
+                "MATERIALIZE ev"
+              ],
+              [
+                "9.000000",
+                "5.000000",
+                "180.000000",
+                "SEARCH events_v2 USING INDEX events_site_time (site_id=? AND timestamp>? AND timestamp<?)"
+              ],
+              [
+                "162.000000",
+                "2.000000",
+                "174.000000",
+                "SCAN ev"
+              ],
+              [
+                "164.000000",
+                "2.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "200.000000",
+                "0.000000",
+                "0.000000",
+                "MATERIALIZE vu"
+              ],
+              [
+                "208.000000",
+                "200.000000",
+                "216.000000",
+                "SCAN ev"
+              ],
+              [
+                "210.000000",
+                "200.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "250.000000",
+                "200.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR count(DISTINCT)"
+              ],
+              [
+                "256.000000",
+                "0.000000",
+                "0.000000",
+                "MATERIALIZE va"
+              ],
+              [
+                "258.000000",
+                "256.000000",
+                "0.000000",
+                "CO-ROUTINE vi"
+              ],
+              [
+                "265.000000",
+                "258.000000",
+                "216.000000",
+                "SCAN ev"
+              ],
+              [
+                "267.000000",
+                "258.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "319.000000",
+                "256.000000",
+                "82.000000",
+                "SCAN vi"
+              ],
+              [
+                "322.000000",
+                "256.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "374.000000",
+                "0.000000",
+                "82.000000",
+                "SCAN b"
+              ],
+              [
+                "381.000000",
+                "0.000000",
+                "0.000000",
+                "BLOOM FILTER ON vu (bucket=?)"
+              ],
+              [
+                "391.000000",
+                "0.000000",
+                "47.000000",
+                "SEARCH vu USING AUTOMATIC COVERING INDEX (bucket=?) LEFT-JOIN"
+              ],
+              [
+                "403.000000",
+                "0.000000",
+                "0.000000",
+                "BLOOM FILTER ON va (bucket=?)"
+              ],
+              [
+                "415.000000",
+                "0.000000",
+                "47.000000",
+                "SEARCH va USING AUTOMATIC COVERING INDEX (bucket=?) LEFT-JOIN"
+              ]
+            ],
+            "sql": "WITH ev AS MATERIALIZED (SELECT CASE WHEN timestamp<? THEN 0 WHEN timestamp<? THEN 1 WHEN timestamp<? THEN 2 WHEN timestamp<? THEN 3 WHEN timestamp<? THEN 4 WHEN timestamp<? THEN 5 WHEN timestamp<? THEN 6 WHEN timestamp<? THEN 7 WHEN timestamp<? THEN 8 WHEN timestamp<? THEN 9 WHEN timestamp<? THEN 10 WHEN timestamp<? THEN 11 WHEN timestamp<? THEN 12 WHEN timestamp<? THEN 13 WHEN timestamp<? THEN 14 WHEN timestamp<? THEN 15 WHEN timestamp<? THEN 16 WHEN timestamp<? THEN 17 WHEN timestamp<? THEN 18 WHEN timestamp<? THEN 19 WHEN timestamp<? THEN 20 WHEN timestamp<? THEN 21 WHEN timestamp<? THEN 22 WHEN timestamp<? THEN 23 WHEN timestamp<? THEN 24 WHEN timestamp<? THEN 25 WHEN timestamp<? THEN 26 WHEN timestamp<? THEN 27 WHEN timestamp<? THEN 28 WHEN timestamp<? THEN 29 ELSE -1 END AS bucket,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_v2 WHERE site_id=? AND timestamp>=? AND timestamp<? AND name='pageview'), vi AS (SELECT min(bucket) AS bucket,count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit), b AS (SELECT bucket,count(*) AS pv FROM ev GROUP BY bucket), va AS (SELECT bucket,count(*) AS n,100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*) AS bounce,avg(dur) AS dur FROM vi GROUP BY bucket), vu AS (SELECT bucket,count(DISTINCT visitor) AS n FROM ev GROUP BY bucket) SELECT b.bucket,COALESCE(vu.n,0),b.pv,COALESCE(va.n,0),COALESCE(va.bounce,0),COALESCE(va.dur,0) FROM b LEFT JOIN vu ON vu.bucket=b.bucket LEFT JOIN va ON va.bucket=b.bucket"
+          }
+        ],
+        "result_sha256": "98dd315c8fbbf7cb0ce92ba2dab386a4e6df4e3bb0b9d89e1c8b1fc080f59468",
+        "warmup": 1
+      },
+      "engine": "sqlite",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "sqlite",
+      "metric": "bulk_append_64",
+      "unit": "rows/s",
+      "samples": [
+        19862.561885597614,
+        20006.809788574938,
+        20277.169200051267
+      ],
+      "median": 20006.809788574938,
+      "details": {
+        "batch": 64,
+        "events_per_sample": 8192,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "sqlite",
+      "metric": "bulk_append_256",
+      "unit": "rows/s",
+      "samples": [
+        24410.43924711137,
+        26026.41639962876,
+        24177.479534296293
+      ],
+      "median": 24410.43924711137,
+      "details": {
+        "batch": 256,
+        "events_per_sample": 8192,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "sqlite",
+      "metric": "bulk_append_16384",
+      "unit": "rows/s",
+      "samples": [
+        48054.47185561712,
+        47371.232426075825,
+        45046.57097564145
+      ],
+      "median": 47371.232426075825,
+      "details": {
+        "batch": 16384,
+        "events_per_sample": 32768,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "sqlite",
+      "metric": "bulk_shuffled_64",
+      "unit": "rows/s",
+      "samples": [
+        19023.34853160788,
+        18553.53783466108,
+        18243.23328814273
+      ],
+      "median": 18553.53783466108,
+      "details": {
+        "batch": 64,
+        "events_per_sample": 8192,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "sqlite",
+      "metric": "bulk_shuffled_256",
+      "unit": "rows/s",
+      "samples": [
+        19374.674802516438,
+        19929.887376332943,
+        19466.54916145582
+      ],
+      "median": 19466.54916145582,
+      "details": {
+        "batch": 256,
+        "events_per_sample": 8192,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "sqlite",
+      "metric": "bulk_shuffled_16384",
+      "unit": "rows/s",
+      "samples": [
+        45361.452402274925,
+        43584.3522859351,
+        41716.604513386
+      ],
+      "median": 43584.3522859351,
+      "details": {
+        "batch": 16384,
+        "events_per_sample": 32768,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "sqlite",
+      "metric": "storage_before",
+      "unit": "bytes",
+      "samples": [
+        57839616
+      ],
+      "median": 57839616,
+      "engine": "sqlite",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_1",
+      "metric": "summary_1d",
+      "unit": "ms",
+      "samples": [
+        7.627,
+        7.017,
+        45.767,
+        4.787,
+        4.337
+      ],
+      "median": 7.017,
+      "details": {
+        "max_threads": 1,
+        "result_sha256": "a4dab999e274e85b3ef05c411b5eb7b1651de1c1620be011678683ea4bd780b6",
+        "server_statistics_last": {
+          "bytes_read": 1767884,
+          "elapsed": 0.004006,
+          "rows_read": 17416
+        },
+        "sql": "SELECT u.visitors,s.visits,s.pageviews,s.bounce,s.duration FROM (SELECT uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS visitors FROM events_100000 WHERE site_id=1 AND timestamp>=1794182400 AND timestamp<1794268800 AND name='pageview') AS u CROSS JOIN (SELECT count() AS visits,sum(pv) AS pageviews,if(count()=0,0.,100.*countIf(pv=1)/count()) AS bounce,if(count()=0,0.,avg(dur)) AS duration FROM (SELECT count() AS pv,max(timestamp)-min(timestamp) AS dur FROM events_100000 WHERE site_id=1 AND timestamp>=1794182400 AND timestamp<1794268800 AND name='pageview' GROUP BY session_id)) AS s",
+        "warmup": 1
+      },
+      "engine": "clickhouse_1",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_1",
+      "metric": "summary_30d",
+      "unit": "ms",
+      "samples": [
+        12.524,
+        12.65,
+        12.436,
+        12.325,
+        11.928
+      ],
+      "median": 12.436,
+      "details": {
+        "max_threads": 1,
+        "result_sha256": "3bbf8df4a7040c43c8fe2eb52b4467c211ce35a39d4c7b6bdb5196c500d489d4",
+        "server_statistics_last": {
+          "bytes_read": 15311312,
+          "elapsed": 0.011502,
+          "rows_read": 150848
+        },
+        "sql": "SELECT u.visitors,s.visits,s.pageviews,s.bounce,s.duration FROM (SELECT uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS visitors FROM events_100000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview') AS u CROSS JOIN (SELECT count() AS visits,sum(pv) AS pageviews,if(count()=0,0.,100.*countIf(pv=1)/count()) AS bounce,if(count()=0,0.,avg(dur)) AS duration FROM (SELECT count() AS pv,max(timestamp)-min(timestamp) AS dur FROM events_100000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview' GROUP BY session_id)) AS s",
+        "warmup": 1
+      },
+      "engine": "clickhouse_1",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_1",
+      "metric": "page_visitors_30d",
+      "unit": "ms",
+      "samples": [
+        9.692,
+        9.179,
+        11.835,
+        8.818,
+        9.517
+      ],
+      "median": 9.517,
+      "details": {
+        "max_threads": 1,
+        "result_sha256": "0def30030131fc853ed45b954183c085be37bc62fc6ee82c42fa8ef9f4f6edad",
+        "server_statistics_last": {
+          "bytes_read": 12237597,
+          "elapsed": 0.009037,
+          "rows_read": 75424
+        },
+        "sql": "SELECT pathname,uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_100000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview' GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200",
+        "warmup": 1
+      },
+      "engine": "clickhouse_1",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_1",
+      "metric": "entry_pages_30d",
+      "unit": "ms",
+      "samples": [
+        16.592,
+        16.882,
+        21.047,
+        16.676,
+        16.856
+      ],
+      "median": 16.856,
+      "details": {
+        "max_threads": 1,
+        "result_sha256": "ad18831c9ab1217c12f4a83cad322f62c6350d1e2fad04b7666c78d5d5835559",
+        "server_statistics_last": {
+          "bytes_read": 15480829,
+          "elapsed": 0.016333,
+          "rows_read": 75424
+        },
+        "sql": "SELECT pathname,uniqExact(visitor) AS n FROM (SELECT pathname,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,row_number() OVER (PARTITION BY session_id ORDER BY timestamp ASC,id ASC) AS rn FROM events_100000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview') AS ordered_pages WHERE rn=1 GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200",
+        "warmup": 1
+      },
+      "engine": "clickhouse_1",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_1",
+      "metric": "trend_30d",
+      "unit": "ms",
+      "samples": [
+        30.129,
+        19.91,
+        36.527,
+        19.353,
+        20.492
+      ],
+      "median": 20.492,
+      "details": {
+        "max_threads": 1,
+        "result_sha256": "98dd315c8fbbf7cb0ce92ba2dab386a4e6df4e3bb0b9d89e1c8b1fc080f59468",
+        "server_statistics_last": {
+          "bytes_read": 16593640,
+          "elapsed": 0.019858,
+          "rows_read": 226272
+        },
+        "sql": "WITH ev AS (SELECT CASE WHEN timestamp<1791763200 THEN 0 WHEN timestamp<1791849600 THEN 1 WHEN timestamp<1791936000 THEN 2 WHEN timestamp<1792022400 THEN 3 WHEN timestamp<1792108800 THEN 4 WHEN timestamp<1792195200 THEN 5 WHEN timestamp<1792281600 THEN 6 WHEN timestamp<1792368000 THEN 7 WHEN timestamp<1792454400 THEN 8 WHEN timestamp<1792540800 THEN 9 WHEN timestamp<1792627200 THEN 10 WHEN timestamp<1792713600 THEN 11 WHEN timestamp<1792800000 THEN 12 WHEN timestamp<1792886400 THEN 13 WHEN timestamp<1792972800 THEN 14 WHEN timestamp<1793059200 THEN 15 WHEN timestamp<1793145600 THEN 16 WHEN timestamp<1793232000 THEN 17 WHEN timestamp<1793318400 THEN 18 WHEN timestamp<1793404800 THEN 19 WHEN timestamp<1793491200 THEN 20 WHEN timestamp<1793577600 THEN 21 WHEN timestamp<1793664000 THEN 22 WHEN timestamp<1793750400 THEN 23 WHEN timestamp<1793836800 THEN 24 WHEN timestamp<1793923200 THEN 25 WHEN timestamp<1794009600 THEN 26 WHEN timestamp<1794096000 THEN 27 WHEN timestamp<1794182400 THEN 28 WHEN timestamp<1794268800 THEN 29 ELSE -1 END AS bucket,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_100000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview'), vi AS (SELECT min(bucket) AS bucket,count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit), b AS (SELECT bucket,count(*) AS pv FROM ev GROUP BY bucket), va AS (SELECT bucket,count(*) AS n,100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*) AS bounce,avg(dur) AS dur FROM vi GROUP BY bucket), vu AS (SELECT bucket,uniqExact(visitor) AS n FROM ev GROUP BY bucket) SELECT b.bucket,COALESCE(vu.n,0),b.pv,COALESCE(va.n,0),COALESCE(va.bounce,0),COALESCE(va.dur,0) FROM b LEFT JOIN vu ON vu.bucket=b.bucket LEFT JOIN va ON va.bucket=b.bucket",
+        "warmup": 1
+      },
+      "engine": "clickhouse_1",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_6",
+      "metric": "summary_1d",
+      "unit": "ms",
+      "samples": [
+        4.337,
+        4.48,
+        4.411,
+        4.375,
+        4.992
+      ],
+      "median": 4.411,
+      "details": {
+        "max_threads": 6,
+        "result_sha256": "a4dab999e274e85b3ef05c411b5eb7b1651de1c1620be011678683ea4bd780b6",
+        "server_statistics_last": {
+          "bytes_read": 1767884,
+          "elapsed": 0.00455,
+          "rows_read": 17416
+        },
+        "sql": "SELECT u.visitors,s.visits,s.pageviews,s.bounce,s.duration FROM (SELECT uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS visitors FROM events_100000 WHERE site_id=1 AND timestamp>=1794182400 AND timestamp<1794268800 AND name='pageview') AS u CROSS JOIN (SELECT count() AS visits,sum(pv) AS pageviews,if(count()=0,0.,100.*countIf(pv=1)/count()) AS bounce,if(count()=0,0.,avg(dur)) AS duration FROM (SELECT count() AS pv,max(timestamp)-min(timestamp) AS dur FROM events_100000 WHERE site_id=1 AND timestamp>=1794182400 AND timestamp<1794268800 AND name='pageview' GROUP BY session_id)) AS s",
+        "warmup": 1
+      },
+      "engine": "clickhouse_6",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_6",
+      "metric": "summary_30d",
+      "unit": "ms",
+      "samples": [
+        10.427,
+        11.191,
+        10.852,
+        10.801,
+        10.94
+      ],
+      "median": 10.852,
+      "details": {
+        "max_threads": 6,
+        "result_sha256": "3bbf8df4a7040c43c8fe2eb52b4467c211ce35a39d4c7b6bdb5196c500d489d4",
+        "server_statistics_last": {
+          "bytes_read": 15311312,
+          "elapsed": 0.010378,
+          "rows_read": 150848
+        },
+        "sql": "SELECT u.visitors,s.visits,s.pageviews,s.bounce,s.duration FROM (SELECT uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS visitors FROM events_100000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview') AS u CROSS JOIN (SELECT count() AS visits,sum(pv) AS pageviews,if(count()=0,0.,100.*countIf(pv=1)/count()) AS bounce,if(count()=0,0.,avg(dur)) AS duration FROM (SELECT count() AS pv,max(timestamp)-min(timestamp) AS dur FROM events_100000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview' GROUP BY session_id)) AS s",
+        "warmup": 1
+      },
+      "engine": "clickhouse_6",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_6",
+      "metric": "page_visitors_30d",
+      "unit": "ms",
+      "samples": [
+        7.588,
+        7.38,
+        7.535,
+        7.485,
+        7.613
+      ],
+      "median": 7.535,
+      "details": {
+        "max_threads": 6,
+        "result_sha256": "0def30030131fc853ed45b954183c085be37bc62fc6ee82c42fa8ef9f4f6edad",
+        "server_statistics_last": {
+          "bytes_read": 12237597,
+          "elapsed": 0.007085,
+          "rows_read": 75424
+        },
+        "sql": "SELECT pathname,uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_100000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview' GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200",
+        "warmup": 1
+      },
+      "engine": "clickhouse_6",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_6",
+      "metric": "entry_pages_30d",
+      "unit": "ms",
+      "samples": [
+        8.705,
+        8.75,
+        8.648,
+        9.077,
+        8.67
+      ],
+      "median": 8.705,
+      "details": {
+        "max_threads": 6,
+        "result_sha256": "ad18831c9ab1217c12f4a83cad322f62c6350d1e2fad04b7666c78d5d5835559",
+        "server_statistics_last": {
+          "bytes_read": 15480829,
+          "elapsed": 0.008117,
+          "rows_read": 75424
+        },
+        "sql": "SELECT pathname,uniqExact(visitor) AS n FROM (SELECT pathname,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,row_number() OVER (PARTITION BY session_id ORDER BY timestamp ASC,id ASC) AS rn FROM events_100000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview') AS ordered_pages WHERE rn=1 GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200",
+        "warmup": 1
+      },
+      "engine": "clickhouse_6",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_6",
+      "metric": "trend_30d",
+      "unit": "ms",
+      "samples": [
+        17.316,
+        18.098,
+        17.433,
+        17.332,
+        17.4
+      ],
+      "median": 17.4,
+      "details": {
+        "max_threads": 6,
+        "result_sha256": "98dd315c8fbbf7cb0ce92ba2dab386a4e6df4e3bb0b9d89e1c8b1fc080f59468",
+        "server_statistics_last": {
+          "bytes_read": 16593640,
+          "elapsed": 0.016571,
+          "rows_read": 226272
+        },
+        "sql": "WITH ev AS (SELECT CASE WHEN timestamp<1791763200 THEN 0 WHEN timestamp<1791849600 THEN 1 WHEN timestamp<1791936000 THEN 2 WHEN timestamp<1792022400 THEN 3 WHEN timestamp<1792108800 THEN 4 WHEN timestamp<1792195200 THEN 5 WHEN timestamp<1792281600 THEN 6 WHEN timestamp<1792368000 THEN 7 WHEN timestamp<1792454400 THEN 8 WHEN timestamp<1792540800 THEN 9 WHEN timestamp<1792627200 THEN 10 WHEN timestamp<1792713600 THEN 11 WHEN timestamp<1792800000 THEN 12 WHEN timestamp<1792886400 THEN 13 WHEN timestamp<1792972800 THEN 14 WHEN timestamp<1793059200 THEN 15 WHEN timestamp<1793145600 THEN 16 WHEN timestamp<1793232000 THEN 17 WHEN timestamp<1793318400 THEN 18 WHEN timestamp<1793404800 THEN 19 WHEN timestamp<1793491200 THEN 20 WHEN timestamp<1793577600 THEN 21 WHEN timestamp<1793664000 THEN 22 WHEN timestamp<1793750400 THEN 23 WHEN timestamp<1793836800 THEN 24 WHEN timestamp<1793923200 THEN 25 WHEN timestamp<1794009600 THEN 26 WHEN timestamp<1794096000 THEN 27 WHEN timestamp<1794182400 THEN 28 WHEN timestamp<1794268800 THEN 29 ELSE -1 END AS bucket,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_100000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview'), vi AS (SELECT min(bucket) AS bucket,count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit), b AS (SELECT bucket,count(*) AS pv FROM ev GROUP BY bucket), va AS (SELECT bucket,count(*) AS n,100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*) AS bounce,avg(dur) AS dur FROM vi GROUP BY bucket), vu AS (SELECT bucket,uniqExact(visitor) AS n FROM ev GROUP BY bucket) SELECT b.bucket,COALESCE(vu.n,0),b.pv,COALESCE(va.n,0),COALESCE(va.bounce,0),COALESCE(va.dur,0) FROM b LEFT JOIN vu ON vu.bucket=b.bucket LEFT JOIN va ON va.bucket=b.bucket",
+        "warmup": 1
+      },
+      "engine": "clickhouse_6",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_append_64",
+      "unit": "rows/s",
+      "samples": [
+        991.6831683647744,
+        1003.2030367465361,
+        1019.3506196292157
+      ],
+      "median": 1003.2030367465361,
+      "details": {
+        "async_insert": false,
+        "batch": 64,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 8192,
+        "parts_after": [
+          [
+            "5.000000",
+            "124576.000000",
+            "9437797.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.611127083
+      },
+      "engine": "clickhouse_6",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_append_256",
+      "unit": "rows/s",
+      "samples": [
+        3892.6933831577817,
+        3907.9549095067696,
+        3966.1969516207237
+      ],
+      "median": 3907.9549095067696,
+      "details": {
+        "async_insert": false,
+        "batch": 256,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 8192,
+        "parts_after": [
+          [
+            "7.000000",
+            "124576.000000",
+            "9464875.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.613774584
+      },
+      "engine": "clickhouse_6",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_append_16384",
+      "unit": "rows/s",
+      "samples": [
+        171687.8139198347,
+        186805.1210644608,
+        170390.4849893096
+      ],
+      "median": 171687.8139198347,
+      "details": {
+        "async_insert": false,
+        "batch": 16384,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 32768,
+        "parts_after": [
+          [
+            "3.000000",
+            "198304.000000",
+            "13625650.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.612220958
+      },
+      "engine": "clickhouse_6",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_shuffled_64",
+      "unit": "rows/s",
+      "samples": [
+        979.7153458493908,
+        975.3447784499621,
+        995.1975975793932
+      ],
+      "median": 979.7153458493908,
+      "details": {
+        "async_insert": false,
+        "batch": 64,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 8192,
+        "parts_after": [
+          [
+            "12.000000",
+            "124576.000000",
+            "10045495.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.612574625
+      },
+      "engine": "clickhouse_6",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_shuffled_256",
+      "unit": "rows/s",
+      "samples": [
+        3819.471755502685,
+        3935.998623276856,
+        3880.6241471387534
+      ],
+      "median": 3880.6241471387534,
+      "details": {
+        "async_insert": false,
+        "batch": 256,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 8192,
+        "parts_after": [
+          [
+            "4.000000",
+            "124576.000000",
+            "9984413.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.918670458
+      },
+      "engine": "clickhouse_6",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_shuffled_16384",
+      "unit": "rows/s",
+      "samples": [
+        163960.10077381684,
+        174509.4734311377,
+        151989.47558227245
+      ],
+      "median": 163960.10077381684,
+      "details": {
+        "async_insert": false,
+        "batch": 16384,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 32768,
+        "parts_after": [
+          [
+            "4.000000",
+            "198304.000000",
+            "15794791.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.917861167
+      },
+      "engine": "clickhouse_6",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_6",
+      "metric": "storage_before",
+      "unit": "bytes",
+      "samples": [
+        7994991
+      ],
+      "median": 7994991,
+      "details": {
+        "input_sha256": "8d558ea0719147c52b033dd792e968da549e66634d42ee904f9fac0e6f98ffa8",
+        "merge_wait_seconds": 0.612441917,
+        "parts": {
+          "active_bytes": "7994991.000000",
+          "active_parts": "4.000000",
+          "all_parts": "16.000000",
+          "all_parts_bytes": "15708372.000000",
+          "note": "active compressed MergeTree parts include data and indexes; obsolete parts awaiting cleanup can occupy additional disk; server/log overhead excluded"
+        },
+        "quiet_parts": [
+          [
+            "4.000000",
+            "100000.000000",
+            "7994991.000000"
+          ]
+        ],
+        "schema": "CREATE TABLE events_100000 (id UInt64,site_id UInt64,timestamp Int64,name LowCardinality(String),hostname String,pathname String,referrer_source LowCardinality(String),referrer String,user_id String,session_id String,session_visitor_id String,country_code LowCardinality(String),region String,city String,city_zh String,browser LowCardinality(String),os LowCardinality(String),device LowCardinality(String),language LowCardinality(String),screen LowCardinality(String),title String,utm_source LowCardinality(String),utm_medium LowCardinality(String),utm_campaign LowCardinality(String),props String,via LowCardinality(String),source_id String) ENGINE=MergeTree PARTITION BY toYYYYMM(toDateTime(timestamp,'UTC')) ORDER BY (site_id,timestamp,id) SETTINGS index_granularity=8192"
+      },
+      "engine": "clickhouse_6",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "sqlite",
+      "metric": "summary_1d",
+      "unit": "ms",
+      "samples": [
+        45.774,
+        45.21,
+        45.036,
+        45.113,
+        45.209
+      ],
+      "median": 45.209,
+      "details": {
+        "explain": [
+          {
+            "args": [
+              1,
+              1794182400,
+              1794268800
+            ],
+            "plan": [
+              [
+                "2.000000",
+                "0.000000",
+                "0.000000",
+                "CO-ROUTINE u"
+              ],
+              [
+                "5.000000",
+                "2.000000",
+                "0.000000",
+                "MATERIALIZE ev"
+              ],
+              [
+                "9.000000",
+                "5.000000",
+                "152.000000",
+                "SEARCH events_v2 USING INDEX events_site_time (site_id=? AND timestamp>? AND timestamp<?)"
+              ],
+              [
+                "37.000000",
+                "2.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR count(DISTINCT)"
+              ],
+              [
+                "40.000000",
+                "2.000000",
+                "146.000000",
+                "SCAN ev"
+              ],
+              [
+                "54.000000",
+                "0.000000",
+                "0.000000",
+                "MATERIALIZE v"
+              ],
+              [
+                "56.000000",
+                "54.000000",
+                "0.000000",
+                "CO-ROUTINE visits"
+              ],
+              [
+                "63.000000",
+                "56.000000",
+                "216.000000",
+                "SCAN ev"
+              ],
+              [
+                "65.000000",
+                "56.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "109.000000",
+                "54.000000",
+                "82.000000",
+                "SCAN visits"
+              ],
+              [
+                "143.000000",
+                "0.000000",
+                "16.000000",
+                "SCAN u"
+              ],
+              [
+                "148.000000",
+                "0.000000",
+                "16.000000",
+                "SCAN v"
+              ]
+            ],
+            "sql": "WITH ev AS MATERIALIZED (SELECT COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_v2 WHERE site_id=? AND timestamp>=? AND timestamp<? AND name='pageview'), visits AS (SELECT count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit) SELECT u.visitors,v.visits,v.pageviews,v.bounce,v.duration FROM (SELECT count(DISTINCT visitor) AS visitors FROM ev) AS u CROSS JOIN (SELECT count(*) AS visits,COALESCE(sum(pv),0) AS pageviews,COALESCE(100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*),0) AS bounce,COALESCE(avg(dur),0) AS duration FROM visits) AS v"
+          }
+        ],
+        "result_sha256": "c41729fa1c043a58ab0c61e59c456826373ec5f24a1d08cc8e8cf4ee67c9bc94",
+        "warmup": 1
+      },
+      "engine": "sqlite",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "sqlite",
+      "metric": "summary_30d",
+      "unit": "ms",
+      "samples": [
+        1579.043,
+        1551.515,
+        1546.669,
+        1550.255,
+        1550.292
+      ],
+      "median": 1550.292,
+      "details": {
+        "explain": [
+          {
+            "args": [
+              1,
+              1791676800,
+              1794268800
+            ],
+            "plan": [
+              [
+                "2.000000",
+                "0.000000",
+                "0.000000",
+                "CO-ROUTINE u"
+              ],
+              [
+                "5.000000",
+                "2.000000",
+                "0.000000",
+                "MATERIALIZE ev"
+              ],
+              [
+                "9.000000",
+                "5.000000",
+                "213.000000",
+                "SEARCH events_v2 USING INDEX events_site_time (site_id=? AND timestamp>? AND timestamp<?)"
+              ],
+              [
+                "37.000000",
+                "2.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR count(DISTINCT)"
+              ],
+              [
+                "40.000000",
+                "2.000000",
+                "207.000000",
+                "SCAN ev"
+              ],
+              [
+                "54.000000",
+                "0.000000",
+                "0.000000",
+                "MATERIALIZE v"
+              ],
+              [
+                "56.000000",
+                "54.000000",
+                "0.000000",
+                "CO-ROUTINE visits"
+              ],
+              [
+                "63.000000",
+                "56.000000",
+                "216.000000",
+                "SCAN ev"
+              ],
+              [
+                "65.000000",
+                "56.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "109.000000",
+                "54.000000",
+                "82.000000",
+                "SCAN visits"
+              ],
+              [
+                "143.000000",
+                "0.000000",
+                "16.000000",
+                "SCAN u"
+              ],
+              [
+                "148.000000",
+                "0.000000",
+                "16.000000",
+                "SCAN v"
+              ]
+            ],
+            "sql": "WITH ev AS MATERIALIZED (SELECT COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_v2 WHERE site_id=? AND timestamp>=? AND timestamp<? AND name='pageview'), visits AS (SELECT count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit) SELECT u.visitors,v.visits,v.pageviews,v.bounce,v.duration FROM (SELECT count(DISTINCT visitor) AS visitors FROM ev) AS u CROSS JOIN (SELECT count(*) AS visits,COALESCE(sum(pv),0) AS pageviews,COALESCE(100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*),0) AS bounce,COALESCE(avg(dur),0) AS duration FROM visits) AS v"
+          }
+        ],
+        "result_sha256": "7e9ac408643b11cf834a7988da0276bf8091e1a7ce8354687b888d71401454ed",
+        "warmup": 1
+      },
+      "engine": "sqlite",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "sqlite",
+      "metric": "page_visitors_30d",
+      "unit": "ms",
+      "samples": [
+        1318.549,
+        1323.909,
+        1324.26,
+        1323.973,
+        1331.887
+      ],
+      "median": 1323.973,
+      "details": {
+        "explain": [
+          {
+            "args": [
+              1,
+              1791676800,
+              1794268800
+            ],
+            "plan": [
+              [
+                "9.000000",
+                "0.000000",
+                "213.000000",
+                "SEARCH events_v2 USING INDEX events_site_time (site_id=? AND timestamp>? AND timestamp<?)"
+              ],
+              [
+                "23.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "72.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR count(DISTINCT)"
+              ],
+              [
+                "75.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            ],
+            "sql": "SELECT pathname,count(DISTINCT COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_v2 WHERE site_id=? AND timestamp>=? AND timestamp<? AND name='pageview' GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200"
+          }
+        ],
+        "result_sha256": "0435cba59d6de2dd5cb55908863e9af472ba246cbd52a96d980223a43728201e",
+        "warmup": 1
+      },
+      "engine": "sqlite",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "sqlite",
+      "metric": "entry_pages_30d",
+      "unit": "ms",
+      "samples": [
+        1299.813,
+        1298.896,
+        1302.07,
+        1304.855,
+        1300.943
+      ],
+      "median": 1300.943,
+      "details": {
+        "explain": [
+          {
+            "args": [
+              1,
+              1791676800,
+              1794268800
+            ],
+            "plan": [
+              [
+                "2.000000",
+                "0.000000",
+                "0.000000",
+                "CO-ROUTINE ordered_pages"
+              ],
+              [
+                "5.000000",
+                "2.000000",
+                "0.000000",
+                "CO-ROUTINE (subquery-3)"
+              ],
+              [
+                "9.000000",
+                "5.000000",
+                "212.000000",
+                "SEARCH events_v2 USING INDEX events_session (site_id=?)"
+              ],
+              [
+                "37.000000",
+                "2.000000",
+                "194.000000",
+                "SCAN (subquery-3)"
+              ],
+              [
+                "94.000000",
+                "0.000000",
+                "194.000000",
+                "SCAN ordered_pages"
+              ],
+              [
+                "99.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "143.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR count(DISTINCT)"
+              ],
+              [
+                "146.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            ],
+            "sql": "SELECT pathname,count(DISTINCT visitor) AS n FROM (SELECT pathname,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,row_number() OVER (PARTITION BY session_id ORDER BY timestamp ASC,id ASC) AS rn FROM events_v2 WHERE site_id=? AND timestamp>=? AND timestamp<? AND name='pageview') AS ordered_pages WHERE rn=1 GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200"
+          }
+        ],
+        "result_sha256": "594e3b44edb56cf84aed633113fe1c16f4bd9a6d405d8b210e251e65b29415df",
+        "warmup": 1
+      },
+      "engine": "sqlite",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "sqlite",
+      "metric": "trend_30d",
+      "unit": "ms",
+      "samples": [
+        1961.926,
+        1968.864,
+        1975.76,
+        1973.748,
+        1967.25
+      ],
+      "median": 1968.864,
+      "details": {
+        "explain": [
+          {
+            "args": [
+              1791763200,
+              1791849600,
+              1791936000,
+              1792022400,
+              1792108800,
+              1792195200,
+              1792281600,
+              1792368000,
+              1792454400,
+              1792540800,
+              1792627200,
+              1792713600,
+              1792800000,
+              1792886400,
+              1792972800,
+              1793059200,
+              1793145600,
+              1793232000,
+              1793318400,
+              1793404800,
+              1793491200,
+              1793577600,
+              1793664000,
+              1793750400,
+              1793836800,
+              1793923200,
+              1794009600,
+              1794096000,
+              1794182400,
+              1794268800,
+              1,
+              1791676800,
+              1794268800
+            ],
+            "plan": [
+              [
+                "2.000000",
+                "0.000000",
+                "0.000000",
+                "CO-ROUTINE b"
+              ],
+              [
+                "5.000000",
+                "2.000000",
+                "0.000000",
+                "MATERIALIZE ev"
+              ],
+              [
+                "9.000000",
+                "5.000000",
+                "213.000000",
+                "SEARCH events_v2 USING INDEX events_site_time (site_id=? AND timestamp>? AND timestamp<?)"
+              ],
+              [
+                "162.000000",
+                "2.000000",
+                "207.000000",
+                "SCAN ev"
+              ],
+              [
+                "164.000000",
+                "2.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "200.000000",
+                "0.000000",
+                "0.000000",
+                "MATERIALIZE vu"
+              ],
+              [
+                "208.000000",
+                "200.000000",
+                "216.000000",
+                "SCAN ev"
+              ],
+              [
+                "210.000000",
+                "200.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "250.000000",
+                "200.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR count(DISTINCT)"
+              ],
+              [
+                "256.000000",
+                "0.000000",
+                "0.000000",
+                "MATERIALIZE va"
+              ],
+              [
+                "258.000000",
+                "256.000000",
+                "0.000000",
+                "CO-ROUTINE vi"
+              ],
+              [
+                "265.000000",
+                "258.000000",
+                "216.000000",
+                "SCAN ev"
+              ],
+              [
+                "267.000000",
+                "258.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "319.000000",
+                "256.000000",
+                "82.000000",
+                "SCAN vi"
+              ],
+              [
+                "322.000000",
+                "256.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "374.000000",
+                "0.000000",
+                "82.000000",
+                "SCAN b"
+              ],
+              [
+                "381.000000",
+                "0.000000",
+                "0.000000",
+                "BLOOM FILTER ON vu (bucket=?)"
+              ],
+              [
+                "391.000000",
+                "0.000000",
+                "47.000000",
+                "SEARCH vu USING AUTOMATIC COVERING INDEX (bucket=?) LEFT-JOIN"
+              ],
+              [
+                "403.000000",
+                "0.000000",
+                "0.000000",
+                "BLOOM FILTER ON va (bucket=?)"
+              ],
+              [
+                "415.000000",
+                "0.000000",
+                "47.000000",
+                "SEARCH va USING AUTOMATIC COVERING INDEX (bucket=?) LEFT-JOIN"
+              ]
+            ],
+            "sql": "WITH ev AS MATERIALIZED (SELECT CASE WHEN timestamp<? THEN 0 WHEN timestamp<? THEN 1 WHEN timestamp<? THEN 2 WHEN timestamp<? THEN 3 WHEN timestamp<? THEN 4 WHEN timestamp<? THEN 5 WHEN timestamp<? THEN 6 WHEN timestamp<? THEN 7 WHEN timestamp<? THEN 8 WHEN timestamp<? THEN 9 WHEN timestamp<? THEN 10 WHEN timestamp<? THEN 11 WHEN timestamp<? THEN 12 WHEN timestamp<? THEN 13 WHEN timestamp<? THEN 14 WHEN timestamp<? THEN 15 WHEN timestamp<? THEN 16 WHEN timestamp<? THEN 17 WHEN timestamp<? THEN 18 WHEN timestamp<? THEN 19 WHEN timestamp<? THEN 20 WHEN timestamp<? THEN 21 WHEN timestamp<? THEN 22 WHEN timestamp<? THEN 23 WHEN timestamp<? THEN 24 WHEN timestamp<? THEN 25 WHEN timestamp<? THEN 26 WHEN timestamp<? THEN 27 WHEN timestamp<? THEN 28 WHEN timestamp<? THEN 29 ELSE -1 END AS bucket,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_v2 WHERE site_id=? AND timestamp>=? AND timestamp<? AND name='pageview'), vi AS (SELECT min(bucket) AS bucket,count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit), b AS (SELECT bucket,count(*) AS pv FROM ev GROUP BY bucket), va AS (SELECT bucket,count(*) AS n,100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*) AS bounce,avg(dur) AS dur FROM vi GROUP BY bucket), vu AS (SELECT bucket,count(DISTINCT visitor) AS n FROM ev GROUP BY bucket) SELECT b.bucket,COALESCE(vu.n,0),b.pv,COALESCE(va.n,0),COALESCE(va.bounce,0),COALESCE(va.dur,0) FROM b LEFT JOIN vu ON vu.bucket=b.bucket LEFT JOIN va ON va.bucket=b.bucket"
+          }
+        ],
+        "result_sha256": "9b3458feb920313a31aa77c9f342ca5d42dc40f020aa1183f8be5818e61a392c",
+        "warmup": 1
+      },
+      "engine": "sqlite",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "sqlite",
+      "metric": "bulk_append_64",
+      "unit": "rows/s",
+      "samples": [
+        18806.43314542014,
+        19361.68902639617,
+        19494.134862799878
+      ],
+      "median": 19361.68902639617,
+      "details": {
+        "batch": 64,
+        "events_per_sample": 8192,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "sqlite",
+      "metric": "bulk_append_256",
+      "unit": "rows/s",
+      "samples": [
+        19369.181462245382,
+        20816.141657503067,
+        20058.092663236464
+      ],
+      "median": 20058.092663236464,
+      "details": {
+        "batch": 256,
+        "events_per_sample": 8192,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "sqlite",
+      "metric": "bulk_append_16384",
+      "unit": "rows/s",
+      "samples": [
+        29120.327162041238,
+        28845.344453307516,
+        28840.772436578052
+      ],
+      "median": 28845.344453307516,
+      "details": {
+        "batch": 16384,
+        "events_per_sample": 32768,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "sqlite",
+      "metric": "bulk_shuffled_64",
+      "unit": "rows/s",
+      "samples": [
+        15898.499569399462,
+        16124.637876447236,
+        16077.464394986106
+      ],
+      "median": 16077.464394986106,
+      "details": {
+        "batch": 64,
+        "events_per_sample": 8192,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "sqlite",
+      "metric": "bulk_shuffled_256",
+      "unit": "rows/s",
+      "samples": [
+        15338.076156566303,
+        16097.017004441142,
+        16306.760290349031
+      ],
+      "median": 16097.017004441142,
+      "details": {
+        "batch": 256,
+        "events_per_sample": 8192,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "sqlite",
+      "metric": "bulk_shuffled_16384",
+      "unit": "rows/s",
+      "samples": [
+        25988.804185269764,
+        25894.29898476173,
+        24054.137230194785
+      ],
+      "median": 25894.29898476173,
+      "details": {
+        "batch": 16384,
+        "events_per_sample": 32768,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "sqlite",
+      "metric": "storage_before",
+      "unit": "bytes",
+      "samples": [
+        579661824
+      ],
+      "median": 579661824,
+      "engine": "sqlite",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_1",
+      "metric": "summary_1d",
+      "unit": "ms",
+      "samples": [
+        12.114,
+        9.611,
+        8.595,
+        8.129,
+        7.793
+      ],
+      "median": 8.595,
+      "details": {
+        "max_threads": 1,
+        "result_sha256": "c41729fa1c043a58ab0c61e59c456826373ec5f24a1d08cc8e8cf4ee67c9bc94",
+        "server_statistics_last": {
+          "bytes_read": 7355858,
+          "elapsed": 0.007488,
+          "rows_read": 80342
+        },
+        "sql": "SELECT u.visitors,s.visits,s.pageviews,s.bounce,s.duration FROM (SELECT uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS visitors FROM events_1000000 WHERE site_id=1 AND timestamp>=1794182400 AND timestamp<1794268800 AND name='pageview') AS u CROSS JOIN (SELECT count() AS visits,sum(pv) AS pageviews,if(count()=0,0.,100.*countIf(pv=1)/count()) AS bounce,if(count()=0,0.,avg(dur)) AS duration FROM (SELECT count() AS pv,max(timestamp)-min(timestamp) AS dur FROM events_1000000 WHERE site_id=1 AND timestamp>=1794182400 AND timestamp<1794268800 AND name='pageview' GROUP BY session_id)) AS s",
+        "warmup": 1
+      },
+      "engine": "clickhouse_1",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_1",
+      "metric": "summary_30d",
+      "unit": "ms",
+      "samples": [
+        84.676,
+        86.525,
+        84.031,
+        84.478,
+        83.485
+      ],
+      "median": 84.478,
+      "details": {
+        "max_threads": 1,
+        "result_sha256": "7e9ac408643b11cf834a7988da0276bf8091e1a7ce8354687b888d71401454ed",
+        "server_statistics_last": {
+          "bytes_read": 137727092,
+          "elapsed": 0.083047,
+          "rows_read": 1382422
+        },
+        "sql": "SELECT u.visitors,s.visits,s.pageviews,s.bounce,s.duration FROM (SELECT uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS visitors FROM events_1000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview') AS u CROSS JOIN (SELECT count() AS visits,sum(pv) AS pageviews,if(count()=0,0.,100.*countIf(pv=1)/count()) AS bounce,if(count()=0,0.,avg(dur)) AS duration FROM (SELECT count() AS pv,max(timestamp)-min(timestamp) AS dur FROM events_1000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview' GROUP BY session_id)) AS s",
+        "warmup": 1
+      },
+      "engine": "clickhouse_1",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_1",
+      "metric": "page_visitors_30d",
+      "unit": "ms",
+      "samples": [
+        66.159,
+        65.722,
+        65.065,
+        65.801,
+        65.026
+      ],
+      "median": 65.722,
+      "details": {
+        "max_threads": 1,
+        "result_sha256": "0435cba59d6de2dd5cb55908863e9af472ba246cbd52a96d980223a43728201e",
+        "server_statistics_last": {
+          "bytes_read": 109939730,
+          "elapsed": 0.064584,
+          "rows_read": 691211
+        },
+        "sql": "SELECT pathname,uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_1000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview' GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200",
+        "warmup": 1
+      },
+      "engine": "clickhouse_1",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_1",
+      "metric": "entry_pages_30d",
+      "unit": "ms",
+      "samples": [
+        142.718,
+        143.243,
+        142.379,
+        145.873,
+        143.28
+      ],
+      "median": 143.243,
+      "details": {
+        "max_threads": 1,
+        "result_sha256": "594e3b44edb56cf84aed633113fe1c16f4bd9a6d405d8b210e251e65b29415df",
+        "server_statistics_last": {
+          "bytes_read": 139002764,
+          "elapsed": 0.142792,
+          "rows_read": 691211
+        },
+        "sql": "SELECT pathname,uniqExact(visitor) AS n FROM (SELECT pathname,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,row_number() OVER (PARTITION BY session_id ORDER BY timestamp ASC,id ASC) AS rn FROM events_1000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview') AS ordered_pages WHERE rn=1 GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200",
+        "warmup": 1
+      },
+      "engine": "clickhouse_1",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_1",
+      "metric": "trend_30d",
+      "unit": "ms",
+      "samples": [
+        102.842,
+        101.767,
+        101.312,
+        102.702,
+        103.085
+      ],
+      "median": 102.702,
+      "details": {
+        "max_threads": 1,
+        "result_sha256": "9b3458feb920313a31aa77c9f342ca5d42dc40f020aa1183f8be5818e61a392c",
+        "server_statistics_last": {
+          "bytes_read": 149477799,
+          "elapsed": 0.102505,
+          "rows_read": 2073633
+        },
+        "sql": "WITH ev AS (SELECT CASE WHEN timestamp<1791763200 THEN 0 WHEN timestamp<1791849600 THEN 1 WHEN timestamp<1791936000 THEN 2 WHEN timestamp<1792022400 THEN 3 WHEN timestamp<1792108800 THEN 4 WHEN timestamp<1792195200 THEN 5 WHEN timestamp<1792281600 THEN 6 WHEN timestamp<1792368000 THEN 7 WHEN timestamp<1792454400 THEN 8 WHEN timestamp<1792540800 THEN 9 WHEN timestamp<1792627200 THEN 10 WHEN timestamp<1792713600 THEN 11 WHEN timestamp<1792800000 THEN 12 WHEN timestamp<1792886400 THEN 13 WHEN timestamp<1792972800 THEN 14 WHEN timestamp<1793059200 THEN 15 WHEN timestamp<1793145600 THEN 16 WHEN timestamp<1793232000 THEN 17 WHEN timestamp<1793318400 THEN 18 WHEN timestamp<1793404800 THEN 19 WHEN timestamp<1793491200 THEN 20 WHEN timestamp<1793577600 THEN 21 WHEN timestamp<1793664000 THEN 22 WHEN timestamp<1793750400 THEN 23 WHEN timestamp<1793836800 THEN 24 WHEN timestamp<1793923200 THEN 25 WHEN timestamp<1794009600 THEN 26 WHEN timestamp<1794096000 THEN 27 WHEN timestamp<1794182400 THEN 28 WHEN timestamp<1794268800 THEN 29 ELSE -1 END AS bucket,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_1000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview'), vi AS (SELECT min(bucket) AS bucket,count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit), b AS (SELECT bucket,count(*) AS pv FROM ev GROUP BY bucket), va AS (SELECT bucket,count(*) AS n,100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*) AS bounce,avg(dur) AS dur FROM vi GROUP BY bucket), vu AS (SELECT bucket,uniqExact(visitor) AS n FROM ev GROUP BY bucket) SELECT b.bucket,COALESCE(vu.n,0),b.pv,COALESCE(va.n,0),COALESCE(va.bounce,0),COALESCE(va.dur,0) FROM b LEFT JOIN vu ON vu.bucket=b.bucket LEFT JOIN va ON va.bucket=b.bucket",
+        "warmup": 1
+      },
+      "engine": "clickhouse_1",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_6",
+      "metric": "summary_1d",
+      "unit": "ms",
+      "samples": [
+        5.994,
+        5.943,
+        5.632,
+        5.747,
+        5.92
+      ],
+      "median": 5.92,
+      "details": {
+        "max_threads": 6,
+        "result_sha256": "c41729fa1c043a58ab0c61e59c456826373ec5f24a1d08cc8e8cf4ee67c9bc94",
+        "server_statistics_last": {
+          "bytes_read": 7355858,
+          "elapsed": 0.005574,
+          "rows_read": 80342
+        },
+        "sql": "SELECT u.visitors,s.visits,s.pageviews,s.bounce,s.duration FROM (SELECT uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS visitors FROM events_1000000 WHERE site_id=1 AND timestamp>=1794182400 AND timestamp<1794268800 AND name='pageview') AS u CROSS JOIN (SELECT count() AS visits,sum(pv) AS pageviews,if(count()=0,0.,100.*countIf(pv=1)/count()) AS bounce,if(count()=0,0.,avg(dur)) AS duration FROM (SELECT count() AS pv,max(timestamp)-min(timestamp) AS dur FROM events_1000000 WHERE site_id=1 AND timestamp>=1794182400 AND timestamp<1794268800 AND name='pageview' GROUP BY session_id)) AS s",
+        "warmup": 1
+      },
+      "engine": "clickhouse_6",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_6",
+      "metric": "summary_30d",
+      "unit": "ms",
+      "samples": [
+        26.585,
+        26.12,
+        26.459,
+        26.223,
+        25.818
+      ],
+      "median": 26.223,
+      "details": {
+        "max_threads": 6,
+        "result_sha256": "7e9ac408643b11cf834a7988da0276bf8091e1a7ce8354687b888d71401454ed",
+        "server_statistics_last": {
+          "bytes_read": 137727092,
+          "elapsed": 0.025233,
+          "rows_read": 1382422
+        },
+        "sql": "SELECT u.visitors,s.visits,s.pageviews,s.bounce,s.duration FROM (SELECT uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS visitors FROM events_1000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview') AS u CROSS JOIN (SELECT count() AS visits,sum(pv) AS pageviews,if(count()=0,0.,100.*countIf(pv=1)/count()) AS bounce,if(count()=0,0.,avg(dur)) AS duration FROM (SELECT count() AS pv,max(timestamp)-min(timestamp) AS dur FROM events_1000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview' GROUP BY session_id)) AS s",
+        "warmup": 1
+      },
+      "engine": "clickhouse_6",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_6",
+      "metric": "page_visitors_30d",
+      "unit": "ms",
+      "samples": [
+        21.755,
+        21.717,
+        21.589,
+        21.675,
+        21.554
+      ],
+      "median": 21.675,
+      "details": {
+        "max_threads": 6,
+        "result_sha256": "0435cba59d6de2dd5cb55908863e9af472ba246cbd52a96d980223a43728201e",
+        "server_statistics_last": {
+          "bytes_read": 109939730,
+          "elapsed": 0.021054,
+          "rows_read": 691211
+        },
+        "sql": "SELECT pathname,uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_1000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview' GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200",
+        "warmup": 1
+      },
+      "engine": "clickhouse_6",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_6",
+      "metric": "entry_pages_30d",
+      "unit": "ms",
+      "samples": [
+        37.97,
+        37.172,
+        36.672,
+        36.778,
+        36.938
+      ],
+      "median": 36.938,
+      "details": {
+        "max_threads": 6,
+        "result_sha256": "594e3b44edb56cf84aed633113fe1c16f4bd9a6d405d8b210e251e65b29415df",
+        "server_statistics_last": {
+          "bytes_read": 139002764,
+          "elapsed": 0.036347,
+          "rows_read": 691211
+        },
+        "sql": "SELECT pathname,uniqExact(visitor) AS n FROM (SELECT pathname,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,row_number() OVER (PARTITION BY session_id ORDER BY timestamp ASC,id ASC) AS rn FROM events_1000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview') AS ordered_pages WHERE rn=1 GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200",
+        "warmup": 1
+      },
+      "engine": "clickhouse_6",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_6",
+      "metric": "trend_30d",
+      "unit": "ms",
+      "samples": [
+        34.808,
+        34.544,
+        34.804,
+        34.389,
+        34.585
+      ],
+      "median": 34.585,
+      "details": {
+        "max_threads": 6,
+        "result_sha256": "9b3458feb920313a31aa77c9f342ca5d42dc40f020aa1183f8be5818e61a392c",
+        "server_statistics_last": {
+          "bytes_read": 149477799,
+          "elapsed": 0.03374,
+          "rows_read": 2073633
+        },
+        "sql": "WITH ev AS (SELECT CASE WHEN timestamp<1791763200 THEN 0 WHEN timestamp<1791849600 THEN 1 WHEN timestamp<1791936000 THEN 2 WHEN timestamp<1792022400 THEN 3 WHEN timestamp<1792108800 THEN 4 WHEN timestamp<1792195200 THEN 5 WHEN timestamp<1792281600 THEN 6 WHEN timestamp<1792368000 THEN 7 WHEN timestamp<1792454400 THEN 8 WHEN timestamp<1792540800 THEN 9 WHEN timestamp<1792627200 THEN 10 WHEN timestamp<1792713600 THEN 11 WHEN timestamp<1792800000 THEN 12 WHEN timestamp<1792886400 THEN 13 WHEN timestamp<1792972800 THEN 14 WHEN timestamp<1793059200 THEN 15 WHEN timestamp<1793145600 THEN 16 WHEN timestamp<1793232000 THEN 17 WHEN timestamp<1793318400 THEN 18 WHEN timestamp<1793404800 THEN 19 WHEN timestamp<1793491200 THEN 20 WHEN timestamp<1793577600 THEN 21 WHEN timestamp<1793664000 THEN 22 WHEN timestamp<1793750400 THEN 23 WHEN timestamp<1793836800 THEN 24 WHEN timestamp<1793923200 THEN 25 WHEN timestamp<1794009600 THEN 26 WHEN timestamp<1794096000 THEN 27 WHEN timestamp<1794182400 THEN 28 WHEN timestamp<1794268800 THEN 29 ELSE -1 END AS bucket,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_1000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview'), vi AS (SELECT min(bucket) AS bucket,count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit), b AS (SELECT bucket,count(*) AS pv FROM ev GROUP BY bucket), va AS (SELECT bucket,count(*) AS n,100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*) AS bounce,avg(dur) AS dur FROM vi GROUP BY bucket), vu AS (SELECT bucket,uniqExact(visitor) AS n FROM ev GROUP BY bucket) SELECT b.bucket,COALESCE(vu.n,0),b.pv,COALESCE(va.n,0),COALESCE(va.bounce,0),COALESCE(va.dur,0) FROM b LEFT JOIN vu ON vu.bucket=b.bucket LEFT JOIN va ON va.bucket=b.bucket",
+        "warmup": 1
+      },
+      "engine": "clickhouse_6",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_append_64",
+      "unit": "rows/s",
+      "samples": [
+        999.7551767743788,
+        984.4795453704223,
+        1008.5355465735202
+      ],
+      "median": 999.7551767743788,
+      "details": {
+        "async_insert": false,
+        "batch": 64,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 8192,
+        "parts_after": [
+          [
+            "6.000000",
+            "1024576.000000",
+            "87311782.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.612851584
+      },
+      "engine": "clickhouse_6",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_append_256",
+      "unit": "rows/s",
+      "samples": [
+        3939.270619193598,
+        4072.4354468623064,
+        3964.189622730905
+      ],
+      "median": 3964.189622730905,
+      "details": {
+        "async_insert": false,
+        "batch": 256,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 8192,
+        "parts_after": [
+          [
+            "9.000000",
+            "1024576.000000",
+            "87345377.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.611694792
+      },
+      "engine": "clickhouse_6",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_append_16384",
+      "unit": "rows/s",
+      "samples": [
+        165553.89671574978,
+        183920.51854136097,
+        175779.68857008294
+      ],
+      "median": 175779.68857008294,
+      "details": {
+        "async_insert": false,
+        "batch": 16384,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 32768,
+        "parts_after": [
+          [
+            "4.000000",
+            "1098304.000000",
+            "91486297.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.918227416
+      },
+      "engine": "clickhouse_6",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_shuffled_64",
+      "unit": "rows/s",
+      "samples": [
+        975.1118434447584,
+        974.3382339108801,
+        1007.2646492619668
+      ],
+      "median": 975.1118434447584,
+      "details": {
+        "async_insert": false,
+        "batch": 64,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 8192,
+        "parts_after": [
+          [
+            "13.000000",
+            "1024576.000000",
+            "87911534.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.612446584
+      },
+      "engine": "clickhouse_6",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_shuffled_256",
+      "unit": "rows/s",
+      "samples": [
+        3842.222560055144,
+        3894.3094160263972,
+        3871.059886916323
+      ],
+      "median": 3871.059886916323,
+      "details": {
+        "async_insert": false,
+        "batch": 256,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 8192,
+        "parts_after": [
+          [
+            "5.000000",
+            "1024576.000000",
+            "87850356.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.917857
+      },
+      "engine": "clickhouse_6",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_shuffled_16384",
+      "unit": "rows/s",
+      "samples": [
+        170352.2469920427,
+        163441.06732244202,
+        172439.29683393124
+      ],
+      "median": 170352.2469920427,
+      "details": {
+        "async_insert": false,
+        "batch": 16384,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 32768,
+        "parts_after": [
+          [
+            "5.000000",
+            "1098304.000000",
+            "93661183.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.918714666
+      },
+      "engine": "clickhouse_6",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_6",
+      "metric": "storage_before",
+      "unit": "bytes",
+      "samples": [
+        84303172
+      ],
+      "median": 84303172,
+      "details": {
+        "input_sha256": "b53f6560734d671b1bdddbe6a55d9d2c886c4f890824560a376f3e805ef1a6c1",
+        "merge_wait_seconds": 0.91627375,
+        "parts": {
+          "active_bytes": "84303172.000000",
+          "active_parts": "9.000000",
+          "all_parts": "146.000000",
+          "all_parts_bytes": "223944893.000000",
+          "note": "active compressed MergeTree parts include data and indexes; obsolete parts awaiting cleanup can occupy additional disk; server/log overhead excluded"
+        },
+        "quiet_parts": [
+          [
+            "9.000000",
+            "1000000.000000",
+            "84303172.000000"
+          ]
+        ],
+        "schema": "CREATE TABLE events_1000000 (id UInt64,site_id UInt64,timestamp Int64,name LowCardinality(String),hostname String,pathname String,referrer_source LowCardinality(String),referrer String,user_id String,session_id String,session_visitor_id String,country_code LowCardinality(String),region String,city String,city_zh String,browser LowCardinality(String),os LowCardinality(String),device LowCardinality(String),language LowCardinality(String),screen LowCardinality(String),title String,utm_source LowCardinality(String),utm_medium LowCardinality(String),utm_campaign LowCardinality(String),props String,via LowCardinality(String),source_id String) ENGINE=MergeTree PARTITION BY toYYYYMM(toDateTime(timestamp,'UTC')) ORDER BY (site_id,timestamp,id) SETTINGS index_granularity=8192"
+      },
+      "engine": "clickhouse_6",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "sqlite",
+      "metric": "summary_1d",
+      "unit": "ms",
+      "samples": [
+        198.975,
+        200.009,
+        196.15,
+        199.911,
+        193.916
+      ],
+      "median": 198.975,
+      "details": {
+        "explain": [
+          {
+            "args": [
+              1,
+              1794182400,
+              1794268800
+            ],
+            "plan": [
+              [
+                "2.000000",
+                "0.000000",
+                "0.000000",
+                "CO-ROUTINE u"
+              ],
+              [
+                "5.000000",
+                "2.000000",
+                "0.000000",
+                "MATERIALIZE ev"
+              ],
+              [
+                "9.000000",
+                "5.000000",
+                "168.000000",
+                "SEARCH events_v2 USING INDEX events_site_time (site_id=? AND timestamp>? AND timestamp<?)"
+              ],
+              [
+                "37.000000",
+                "2.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR count(DISTINCT)"
+              ],
+              [
+                "40.000000",
+                "2.000000",
+                "162.000000",
+                "SCAN ev"
+              ],
+              [
+                "54.000000",
+                "0.000000",
+                "0.000000",
+                "MATERIALIZE v"
+              ],
+              [
+                "56.000000",
+                "54.000000",
+                "0.000000",
+                "CO-ROUTINE visits"
+              ],
+              [
+                "63.000000",
+                "56.000000",
+                "216.000000",
+                "SCAN ev"
+              ],
+              [
+                "65.000000",
+                "56.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "109.000000",
+                "54.000000",
+                "82.000000",
+                "SCAN visits"
+              ],
+              [
+                "143.000000",
+                "0.000000",
+                "16.000000",
+                "SCAN u"
+              ],
+              [
+                "148.000000",
+                "0.000000",
+                "16.000000",
+                "SCAN v"
+              ]
+            ],
+            "sql": "WITH ev AS MATERIALIZED (SELECT COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_v2 WHERE site_id=? AND timestamp>=? AND timestamp<? AND name='pageview'), visits AS (SELECT count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit) SELECT u.visitors,v.visits,v.pageviews,v.bounce,v.duration FROM (SELECT count(DISTINCT visitor) AS visitors FROM ev) AS u CROSS JOIN (SELECT count(*) AS visits,COALESCE(sum(pv),0) AS pageviews,COALESCE(100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*),0) AS bounce,COALESCE(avg(dur),0) AS duration FROM visits) AS v"
+          }
+        ],
+        "result_sha256": "b0f5ee12408d4f7b464bebda96def9b197dc1001ac01ddfe3fe4b9cb681ad723",
+        "warmup": 1
+      },
+      "engine": "sqlite",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "sqlite",
+      "metric": "summary_30d",
+      "unit": "ms",
+      "samples": [
+        7027.109,
+        6697.047,
+        6693.742,
+        6936.125,
+        6845.347
+      ],
+      "median": 6845.347,
+      "details": {
+        "explain": [
+          {
+            "args": [
+              1,
+              1791676800,
+              1794268800
+            ],
+            "plan": [
+              [
+                "2.000000",
+                "0.000000",
+                "0.000000",
+                "CO-ROUTINE u"
+              ],
+              [
+                "5.000000",
+                "2.000000",
+                "0.000000",
+                "MATERIALIZE ev"
+              ],
+              [
+                "9.000000",
+                "5.000000",
+                "229.000000",
+                "SEARCH events_v2 USING INDEX events_site_time (site_id=? AND timestamp>? AND timestamp<?)"
+              ],
+              [
+                "37.000000",
+                "2.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR count(DISTINCT)"
+              ],
+              [
+                "40.000000",
+                "2.000000",
+                "223.000000",
+                "SCAN ev"
+              ],
+              [
+                "54.000000",
+                "0.000000",
+                "0.000000",
+                "MATERIALIZE v"
+              ],
+              [
+                "56.000000",
+                "54.000000",
+                "0.000000",
+                "CO-ROUTINE visits"
+              ],
+              [
+                "63.000000",
+                "56.000000",
+                "216.000000",
+                "SCAN ev"
+              ],
+              [
+                "65.000000",
+                "56.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "109.000000",
+                "54.000000",
+                "82.000000",
+                "SCAN visits"
+              ],
+              [
+                "143.000000",
+                "0.000000",
+                "16.000000",
+                "SCAN u"
+              ],
+              [
+                "148.000000",
+                "0.000000",
+                "16.000000",
+                "SCAN v"
+              ]
+            ],
+            "sql": "WITH ev AS MATERIALIZED (SELECT COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_v2 WHERE site_id=? AND timestamp>=? AND timestamp<? AND name='pageview'), visits AS (SELECT count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit) SELECT u.visitors,v.visits,v.pageviews,v.bounce,v.duration FROM (SELECT count(DISTINCT visitor) AS visitors FROM ev) AS u CROSS JOIN (SELECT count(*) AS visits,COALESCE(sum(pv),0) AS pageviews,COALESCE(100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*),0) AS bounce,COALESCE(avg(dur),0) AS duration FROM visits) AS v"
+          }
+        ],
+        "result_sha256": "db293f482148f0bc1a1f93c525097a71e18e60ca856e76cc0b1c4979fff2e32e",
+        "warmup": 1
+      },
+      "engine": "sqlite",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "sqlite",
+      "metric": "page_visitors_30d",
+      "unit": "ms",
+      "samples": [
+        5218.407,
+        5126.068,
+        5153.71,
+        5163.949,
+        5174.346
+      ],
+      "median": 5163.949,
+      "details": {
+        "explain": [
+          {
+            "args": [
+              1,
+              1791676800,
+              1794268800
+            ],
+            "plan": [
+              [
+                "9.000000",
+                "0.000000",
+                "229.000000",
+                "SEARCH events_v2 USING INDEX events_site_time (site_id=? AND timestamp>? AND timestamp<?)"
+              ],
+              [
+                "23.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "72.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR count(DISTINCT)"
+              ],
+              [
+                "75.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            ],
+            "sql": "SELECT pathname,count(DISTINCT COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_v2 WHERE site_id=? AND timestamp>=? AND timestamp<? AND name='pageview' GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200"
+          }
+        ],
+        "result_sha256": "4f1a7fa1e2c92b51072a9cc43d417e17e4a4c9ed82f9860a8f04a4b583512b65",
+        "warmup": 1
+      },
+      "engine": "sqlite",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "sqlite",
+      "metric": "entry_pages_30d",
+      "unit": "ms",
+      "samples": [
+        4907.461,
+        4747.667,
+        4852.952,
+        4916.999,
+        4689.075
+      ],
+      "median": 4852.952,
+      "details": {
+        "explain": [
+          {
+            "args": [
+              1,
+              1791676800,
+              1794268800
+            ],
+            "plan": [
+              [
+                "2.000000",
+                "0.000000",
+                "0.000000",
+                "CO-ROUTINE ordered_pages"
+              ],
+              [
+                "5.000000",
+                "2.000000",
+                "0.000000",
+                "CO-ROUTINE (subquery-3)"
+              ],
+              [
+                "9.000000",
+                "5.000000",
+                "228.000000",
+                "SEARCH events_v2 USING INDEX events_session (site_id=?)"
+              ],
+              [
+                "37.000000",
+                "2.000000",
+                "210.000000",
+                "SCAN (subquery-3)"
+              ],
+              [
+                "94.000000",
+                "0.000000",
+                "210.000000",
+                "SCAN ordered_pages"
+              ],
+              [
+                "99.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "143.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR count(DISTINCT)"
+              ],
+              [
+                "146.000000",
+                "0.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR ORDER BY"
+              ]
+            ],
+            "sql": "SELECT pathname,count(DISTINCT visitor) AS n FROM (SELECT pathname,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,row_number() OVER (PARTITION BY session_id ORDER BY timestamp ASC,id ASC) AS rn FROM events_v2 WHERE site_id=? AND timestamp>=? AND timestamp<? AND name='pageview') AS ordered_pages WHERE rn=1 GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200"
+          }
+        ],
+        "result_sha256": "947ebd086dce66e336ee9e045ce12b76bafaf989798c8959ee1833735bfd2e49",
+        "warmup": 1
+      },
+      "engine": "sqlite",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "sqlite",
+      "metric": "trend_30d",
+      "unit": "ms",
+      "samples": [
+        7140.602,
+        7106.458,
+        7173.889,
+        7094.558,
+        7108.009
+      ],
+      "median": 7108.009,
+      "details": {
+        "explain": [
+          {
+            "args": [
+              1791763200,
+              1791849600,
+              1791936000,
+              1792022400,
+              1792108800,
+              1792195200,
+              1792281600,
+              1792368000,
+              1792454400,
+              1792540800,
+              1792627200,
+              1792713600,
+              1792800000,
+              1792886400,
+              1792972800,
+              1793059200,
+              1793145600,
+              1793232000,
+              1793318400,
+              1793404800,
+              1793491200,
+              1793577600,
+              1793664000,
+              1793750400,
+              1793836800,
+              1793923200,
+              1794009600,
+              1794096000,
+              1794182400,
+              1794268800,
+              1,
+              1791676800,
+              1794268800
+            ],
+            "plan": [
+              [
+                "2.000000",
+                "0.000000",
+                "0.000000",
+                "CO-ROUTINE b"
+              ],
+              [
+                "5.000000",
+                "2.000000",
+                "0.000000",
+                "MATERIALIZE ev"
+              ],
+              [
+                "9.000000",
+                "5.000000",
+                "229.000000",
+                "SEARCH events_v2 USING INDEX events_site_time (site_id=? AND timestamp>? AND timestamp<?)"
+              ],
+              [
+                "162.000000",
+                "2.000000",
+                "223.000000",
+                "SCAN ev"
+              ],
+              [
+                "164.000000",
+                "2.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "200.000000",
+                "0.000000",
+                "0.000000",
+                "MATERIALIZE vu"
+              ],
+              [
+                "208.000000",
+                "200.000000",
+                "216.000000",
+                "SCAN ev"
+              ],
+              [
+                "210.000000",
+                "200.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "250.000000",
+                "200.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR count(DISTINCT)"
+              ],
+              [
+                "256.000000",
+                "0.000000",
+                "0.000000",
+                "MATERIALIZE va"
+              ],
+              [
+                "258.000000",
+                "256.000000",
+                "0.000000",
+                "CO-ROUTINE vi"
+              ],
+              [
+                "265.000000",
+                "258.000000",
+                "216.000000",
+                "SCAN ev"
+              ],
+              [
+                "267.000000",
+                "258.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "319.000000",
+                "256.000000",
+                "82.000000",
+                "SCAN vi"
+              ],
+              [
+                "322.000000",
+                "256.000000",
+                "0.000000",
+                "USE TEMP B-TREE FOR GROUP BY"
+              ],
+              [
+                "374.000000",
+                "0.000000",
+                "82.000000",
+                "SCAN b"
+              ],
+              [
+                "381.000000",
+                "0.000000",
+                "0.000000",
+                "BLOOM FILTER ON vu (bucket=?)"
+              ],
+              [
+                "391.000000",
+                "0.000000",
+                "47.000000",
+                "SEARCH vu USING AUTOMATIC COVERING INDEX (bucket=?) LEFT-JOIN"
+              ],
+              [
+                "403.000000",
+                "0.000000",
+                "0.000000",
+                "BLOOM FILTER ON va (bucket=?)"
+              ],
+              [
+                "415.000000",
+                "0.000000",
+                "47.000000",
+                "SEARCH va USING AUTOMATIC COVERING INDEX (bucket=?) LEFT-JOIN"
+              ]
+            ],
+            "sql": "WITH ev AS MATERIALIZED (SELECT CASE WHEN timestamp<? THEN 0 WHEN timestamp<? THEN 1 WHEN timestamp<? THEN 2 WHEN timestamp<? THEN 3 WHEN timestamp<? THEN 4 WHEN timestamp<? THEN 5 WHEN timestamp<? THEN 6 WHEN timestamp<? THEN 7 WHEN timestamp<? THEN 8 WHEN timestamp<? THEN 9 WHEN timestamp<? THEN 10 WHEN timestamp<? THEN 11 WHEN timestamp<? THEN 12 WHEN timestamp<? THEN 13 WHEN timestamp<? THEN 14 WHEN timestamp<? THEN 15 WHEN timestamp<? THEN 16 WHEN timestamp<? THEN 17 WHEN timestamp<? THEN 18 WHEN timestamp<? THEN 19 WHEN timestamp<? THEN 20 WHEN timestamp<? THEN 21 WHEN timestamp<? THEN 22 WHEN timestamp<? THEN 23 WHEN timestamp<? THEN 24 WHEN timestamp<? THEN 25 WHEN timestamp<? THEN 26 WHEN timestamp<? THEN 27 WHEN timestamp<? THEN 28 WHEN timestamp<? THEN 29 ELSE -1 END AS bucket,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_v2 WHERE site_id=? AND timestamp>=? AND timestamp<? AND name='pageview'), vi AS (SELECT min(bucket) AS bucket,count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit), b AS (SELECT bucket,count(*) AS pv FROM ev GROUP BY bucket), va AS (SELECT bucket,count(*) AS n,100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*) AS bounce,avg(dur) AS dur FROM vi GROUP BY bucket), vu AS (SELECT bucket,count(DISTINCT visitor) AS n FROM ev GROUP BY bucket) SELECT b.bucket,COALESCE(vu.n,0),b.pv,COALESCE(va.n,0),COALESCE(va.bounce,0),COALESCE(va.dur,0) FROM b LEFT JOIN vu ON vu.bucket=b.bucket LEFT JOIN va ON va.bucket=b.bucket"
+          }
+        ],
+        "result_sha256": "b8344cb51892ebb01fb3933387c66de8b08b90e3915cd7d1330e036bb7c185e1",
+        "warmup": 1
+      },
+      "engine": "sqlite",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "sqlite",
+      "metric": "bulk_append_64",
+      "unit": "rows/s",
+      "samples": [
+        16480.147918662027,
+        16816.976917206757,
+        17028.26880739499
+      ],
+      "median": 16816.976917206757,
+      "details": {
+        "batch": 64,
+        "events_per_sample": 8192,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "sqlite",
+      "metric": "bulk_append_256",
+      "unit": "rows/s",
+      "samples": [
+        16296.960638525103,
+        16843.721311559308,
+        16617.4095301225
+      ],
+      "median": 16617.4095301225,
+      "details": {
+        "batch": 256,
+        "events_per_sample": 8192,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "sqlite",
+      "metric": "bulk_append_16384",
+      "unit": "rows/s",
+      "samples": [
+        19570.214861130953,
+        19426.31130205356,
+        18386.739610878816
+      ],
+      "median": 19426.31130205356,
+      "details": {
+        "batch": 16384,
+        "events_per_sample": 32768,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "sqlite",
+      "metric": "bulk_shuffled_64",
+      "unit": "rows/s",
+      "samples": [
+        12600.64966962387,
+        12758.605978762504,
+        12652.944122470368
+      ],
+      "median": 12652.944122470368,
+      "details": {
+        "batch": 64,
+        "events_per_sample": 8192,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "sqlite",
+      "metric": "bulk_shuffled_256",
+      "unit": "rows/s",
+      "samples": [
+        13205.488450537348,
+        12946.898402092756,
+        13614.59318993927
+      ],
+      "median": 13205.488450537348,
+      "details": {
+        "batch": 256,
+        "events_per_sample": 8192,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "sqlite",
+      "metric": "bulk_shuffled_16384",
+      "unit": "rows/s",
+      "samples": [
+        14803.145558564098,
+        14864.67365636241,
+        14915.262129914763
+      ],
+      "median": 14864.67365636241,
+      "details": {
+        "batch": 16384,
+        "events_per_sample": 32768,
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "sqlite_large_batch": "one transaction; individual SQL statements capped at 512 rows to respect bind limits"
+      },
+      "engine": "sqlite",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "sqlite",
+      "metric": "storage_before",
+      "unit": "bytes",
+      "samples": [
+        1743568896
+      ],
+      "median": 1743568896,
+      "engine": "sqlite",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_1",
+      "metric": "summary_1d",
+      "unit": "ms",
+      "samples": [
+        22.811,
+        18.046,
+        16.701,
+        15.934,
+        16.044
+      ],
+      "median": 16.701,
+      "details": {
+        "max_threads": 1,
+        "result_sha256": "b0f5ee12408d4f7b464bebda96def9b197dc1001ac01ddfe3fe4b9cb681ad723",
+        "server_statistics_last": {
+          "bytes_read": 18300023,
+          "elapsed": 0.015578,
+          "rows_read": 209320
+        },
+        "sql": "SELECT u.visitors,s.visits,s.pageviews,s.bounce,s.duration FROM (SELECT uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS visitors FROM events_3000000 WHERE site_id=1 AND timestamp>=1794182400 AND timestamp<1794268800 AND name='pageview') AS u CROSS JOIN (SELECT count() AS visits,sum(pv) AS pageviews,if(count()=0,0.,100.*countIf(pv=1)/count()) AS bounce,if(count()=0,0.,avg(dur)) AS duration FROM (SELECT count() AS pv,max(timestamp)-min(timestamp) AS dur FROM events_3000000 WHERE site_id=1 AND timestamp>=1794182400 AND timestamp<1794268800 AND name='pageview' GROUP BY session_id)) AS s",
+        "warmup": 1
+      },
+      "engine": "clickhouse_1",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_1",
+      "metric": "summary_30d",
+      "unit": "ms",
+      "samples": [
+        244.257,
+        246.351,
+        242.712,
+        241.901,
+        240.203
+      ],
+      "median": 242.712,
+      "details": {
+        "max_threads": 1,
+        "result_sha256": "db293f482148f0bc1a1f93c525097a71e18e60ca856e76cc0b1c4979fff2e32e",
+        "server_statistics_last": {
+          "bytes_read": 406026912,
+          "elapsed": 0.239628,
+          "rows_read": 4046706
+        },
+        "sql": "SELECT u.visitors,s.visits,s.pageviews,s.bounce,s.duration FROM (SELECT uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS visitors FROM events_3000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview') AS u CROSS JOIN (SELECT count() AS visits,sum(pv) AS pageviews,if(count()=0,0.,100.*countIf(pv=1)/count()) AS bounce,if(count()=0,0.,avg(dur)) AS duration FROM (SELECT count() AS pv,max(timestamp)-min(timestamp) AS dur FROM events_3000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview' GROUP BY session_id)) AS s",
+        "warmup": 1
+      },
+      "engine": "clickhouse_1",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_1",
+      "metric": "page_visitors_30d",
+      "unit": "ms",
+      "samples": [
+        249.697,
+        249.861,
+        250.325,
+        246.717,
+        248.232
+      ],
+      "median": 249.697,
+      "details": {
+        "max_threads": 1,
+        "result_sha256": "4f1a7fa1e2c92b51072a9cc43d417e17e4a4c9ed82f9860a8f04a4b583512b65",
+        "server_statistics_last": {
+          "bytes_read": 324111969,
+          "elapsed": 0.247731,
+          "rows_read": 2023353
+        },
+        "sql": "SELECT pathname,uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_3000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview' GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200",
+        "warmup": 1
+      },
+      "engine": "clickhouse_1",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_1",
+      "metric": "entry_pages_30d",
+      "unit": "ms",
+      "samples": [
+        502.376,
+        513.027,
+        539.169,
+        507.417,
+        503.826
+      ],
+      "median": 507.417,
+      "details": {
+        "max_threads": 1,
+        "result_sha256": "947ebd086dce66e336ee9e045ce12b76bafaf989798c8959ee1833735bfd2e49",
+        "server_statistics_last": {
+          "bytes_read": 409866654,
+          "elapsed": 0.503298,
+          "rows_read": 2023353
+        },
+        "sql": "SELECT pathname,uniqExact(visitor) AS n FROM (SELECT pathname,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,row_number() OVER (PARTITION BY session_id ORDER BY timestamp ASC,id ASC) AS rn FROM events_3000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview') AS ordered_pages WHERE rn=1 GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200",
+        "warmup": 1
+      },
+      "engine": "clickhouse_1",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_1",
+      "metric": "trend_30d",
+      "unit": "ms",
+      "samples": [
+        287.722,
+        287.492,
+        288.683,
+        286.396,
+        286.153
+      ],
+      "median": 287.492,
+      "details": {
+        "max_threads": 1,
+        "result_sha256": "b8344cb51892ebb01fb3933387c66de8b08b90e3915cd7d1330e036bb7c185e1",
+        "server_statistics_last": {
+          "bytes_read": 440424073,
+          "elapsed": 0.28549,
+          "rows_read": 6070059
+        },
+        "sql": "WITH ev AS (SELECT CASE WHEN timestamp<1791763200 THEN 0 WHEN timestamp<1791849600 THEN 1 WHEN timestamp<1791936000 THEN 2 WHEN timestamp<1792022400 THEN 3 WHEN timestamp<1792108800 THEN 4 WHEN timestamp<1792195200 THEN 5 WHEN timestamp<1792281600 THEN 6 WHEN timestamp<1792368000 THEN 7 WHEN timestamp<1792454400 THEN 8 WHEN timestamp<1792540800 THEN 9 WHEN timestamp<1792627200 THEN 10 WHEN timestamp<1792713600 THEN 11 WHEN timestamp<1792800000 THEN 12 WHEN timestamp<1792886400 THEN 13 WHEN timestamp<1792972800 THEN 14 WHEN timestamp<1793059200 THEN 15 WHEN timestamp<1793145600 THEN 16 WHEN timestamp<1793232000 THEN 17 WHEN timestamp<1793318400 THEN 18 WHEN timestamp<1793404800 THEN 19 WHEN timestamp<1793491200 THEN 20 WHEN timestamp<1793577600 THEN 21 WHEN timestamp<1793664000 THEN 22 WHEN timestamp<1793750400 THEN 23 WHEN timestamp<1793836800 THEN 24 WHEN timestamp<1793923200 THEN 25 WHEN timestamp<1794009600 THEN 26 WHEN timestamp<1794096000 THEN 27 WHEN timestamp<1794182400 THEN 28 WHEN timestamp<1794268800 THEN 29 ELSE -1 END AS bucket,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_3000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview'), vi AS (SELECT min(bucket) AS bucket,count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit), b AS (SELECT bucket,count(*) AS pv FROM ev GROUP BY bucket), va AS (SELECT bucket,count(*) AS n,100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*) AS bounce,avg(dur) AS dur FROM vi GROUP BY bucket), vu AS (SELECT bucket,uniqExact(visitor) AS n FROM ev GROUP BY bucket) SELECT b.bucket,COALESCE(vu.n,0),b.pv,COALESCE(va.n,0),COALESCE(va.bounce,0),COALESCE(va.dur,0) FROM b LEFT JOIN vu ON vu.bucket=b.bucket LEFT JOIN va ON va.bucket=b.bucket",
+        "warmup": 1
+      },
+      "engine": "clickhouse_1",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_6",
+      "metric": "summary_1d",
+      "unit": "ms",
+      "samples": [
+        8.512,
+        7.974,
+        8.28,
+        8.178,
+        7.765
+      ],
+      "median": 8.178,
+      "details": {
+        "max_threads": 6,
+        "result_sha256": "b0f5ee12408d4f7b464bebda96def9b197dc1001ac01ddfe3fe4b9cb681ad723",
+        "server_statistics_last": {
+          "bytes_read": 18300023,
+          "elapsed": 0.007296,
+          "rows_read": 209320
+        },
+        "sql": "SELECT u.visitors,s.visits,s.pageviews,s.bounce,s.duration FROM (SELECT uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS visitors FROM events_3000000 WHERE site_id=1 AND timestamp>=1794182400 AND timestamp<1794268800 AND name='pageview') AS u CROSS JOIN (SELECT count() AS visits,sum(pv) AS pageviews,if(count()=0,0.,100.*countIf(pv=1)/count()) AS bounce,if(count()=0,0.,avg(dur)) AS duration FROM (SELECT count() AS pv,max(timestamp)-min(timestamp) AS dur FROM events_3000000 WHERE site_id=1 AND timestamp>=1794182400 AND timestamp<1794268800 AND name='pageview' GROUP BY session_id)) AS s",
+        "warmup": 1
+      },
+      "engine": "clickhouse_6",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_6",
+      "metric": "summary_30d",
+      "unit": "ms",
+      "samples": [
+        62.165,
+        62.473,
+        62.007,
+        61.841,
+        62.239
+      ],
+      "median": 62.165,
+      "details": {
+        "max_threads": 6,
+        "result_sha256": "db293f482148f0bc1a1f93c525097a71e18e60ca856e76cc0b1c4979fff2e32e",
+        "server_statistics_last": {
+          "bytes_read": 406026912,
+          "elapsed": 0.061596,
+          "rows_read": 4046706
+        },
+        "sql": "SELECT u.visitors,s.visits,s.pageviews,s.bounce,s.duration FROM (SELECT uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS visitors FROM events_3000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview') AS u CROSS JOIN (SELECT count() AS visits,sum(pv) AS pageviews,if(count()=0,0.,100.*countIf(pv=1)/count()) AS bounce,if(count()=0,0.,avg(dur)) AS duration FROM (SELECT count() AS pv,max(timestamp)-min(timestamp) AS dur FROM events_3000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview' GROUP BY session_id)) AS s",
+        "warmup": 1
+      },
+      "engine": "clickhouse_6",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_6",
+      "metric": "page_visitors_30d",
+      "unit": "ms",
+      "samples": [
+        64.809,
+        66.068,
+        66.399,
+        65.647,
+        66.675
+      ],
+      "median": 66.068,
+      "details": {
+        "max_threads": 6,
+        "result_sha256": "4f1a7fa1e2c92b51072a9cc43d417e17e4a4c9ed82f9860a8f04a4b583512b65",
+        "server_statistics_last": {
+          "bytes_read": 324111969,
+          "elapsed": 0.066144,
+          "rows_read": 2023353
+        },
+        "sql": "SELECT pathname,uniqExact(COALESCE(NULLIF(session_visitor_id,''),user_id)) AS n FROM events_3000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview' GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200",
+        "warmup": 1
+      },
+      "engine": "clickhouse_6",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_6",
+      "metric": "entry_pages_30d",
+      "unit": "ms",
+      "samples": [
+        126.163,
+        123.303,
+        124.51,
+        127.178,
+        123.526
+      ],
+      "median": 124.51,
+      "details": {
+        "max_threads": 6,
+        "result_sha256": "947ebd086dce66e336ee9e045ce12b76bafaf989798c8959ee1833735bfd2e49",
+        "server_statistics_last": {
+          "bytes_read": 409866654,
+          "elapsed": 0.12285,
+          "rows_read": 2023353
+        },
+        "sql": "SELECT pathname,uniqExact(visitor) AS n FROM (SELECT pathname,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,row_number() OVER (PARTITION BY session_id ORDER BY timestamp ASC,id ASC) AS rn FROM events_3000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview') AS ordered_pages WHERE rn=1 GROUP BY pathname ORDER BY n DESC,pathname LIMIT 200",
+        "warmup": 1
+      },
+      "engine": "clickhouse_6",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_6",
+      "metric": "trend_30d",
+      "unit": "ms",
+      "samples": [
+        77.264,
+        77.123,
+        76.618,
+        77.264,
+        76.251
+      ],
+      "median": 77.123,
+      "details": {
+        "max_threads": 6,
+        "result_sha256": "b8344cb51892ebb01fb3933387c66de8b08b90e3915cd7d1330e036bb7c185e1",
+        "server_statistics_last": {
+          "bytes_read": 440424073,
+          "elapsed": 0.075267,
+          "rows_read": 6070059
+        },
+        "sql": "WITH ev AS (SELECT CASE WHEN timestamp<1791763200 THEN 0 WHEN timestamp<1791849600 THEN 1 WHEN timestamp<1791936000 THEN 2 WHEN timestamp<1792022400 THEN 3 WHEN timestamp<1792108800 THEN 4 WHEN timestamp<1792195200 THEN 5 WHEN timestamp<1792281600 THEN 6 WHEN timestamp<1792368000 THEN 7 WHEN timestamp<1792454400 THEN 8 WHEN timestamp<1792540800 THEN 9 WHEN timestamp<1792627200 THEN 10 WHEN timestamp<1792713600 THEN 11 WHEN timestamp<1792800000 THEN 12 WHEN timestamp<1792886400 THEN 13 WHEN timestamp<1792972800 THEN 14 WHEN timestamp<1793059200 THEN 15 WHEN timestamp<1793145600 THEN 16 WHEN timestamp<1793232000 THEN 17 WHEN timestamp<1793318400 THEN 18 WHEN timestamp<1793404800 THEN 19 WHEN timestamp<1793491200 THEN 20 WHEN timestamp<1793577600 THEN 21 WHEN timestamp<1793664000 THEN 22 WHEN timestamp<1793750400 THEN 23 WHEN timestamp<1793836800 THEN 24 WHEN timestamp<1793923200 THEN 25 WHEN timestamp<1794009600 THEN 26 WHEN timestamp<1794096000 THEN 27 WHEN timestamp<1794182400 THEN 28 WHEN timestamp<1794268800 THEN 29 ELSE -1 END AS bucket,COALESCE(NULLIF(session_visitor_id,''),user_id) AS visitor,session_id AS visit,timestamp FROM events_3000000 WHERE site_id=1 AND timestamp>=1791676800 AND timestamp<1794268800 AND name='pageview'), vi AS (SELECT min(bucket) AS bucket,count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit), b AS (SELECT bucket,count(*) AS pv FROM ev GROUP BY bucket), va AS (SELECT bucket,count(*) AS n,100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*) AS bounce,avg(dur) AS dur FROM vi GROUP BY bucket), vu AS (SELECT bucket,uniqExact(visitor) AS n FROM ev GROUP BY bucket) SELECT b.bucket,COALESCE(vu.n,0),b.pv,COALESCE(va.n,0),COALESCE(va.bounce,0),COALESCE(va.dur,0) FROM b LEFT JOIN vu ON vu.bucket=b.bucket LEFT JOIN va ON va.bucket=b.bucket",
+        "warmup": 1
+      },
+      "engine": "clickhouse_6",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_append_64",
+      "unit": "rows/s",
+      "samples": [
+        1051.8569408603657,
+        1045.2113615442636,
+        1056.9059691203283
+      ],
+      "median": 1051.8569408603657,
+      "details": {
+        "async_insert": false,
+        "batch": 64,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 8192,
+        "parts_after": [
+          [
+            "7.000000",
+            "3024576.000000",
+            "259483214.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.914864958
+      },
+      "engine": "clickhouse_6",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_append_256",
+      "unit": "rows/s",
+      "samples": [
+        4163.641567430558,
+        4107.245210232113,
+        4104.659806025763
+      ],
+      "median": 4107.245210232113,
+      "details": {
+        "async_insert": false,
+        "batch": 256,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 8192,
+        "parts_after": [
+          [
+            "11.000000",
+            "3024576.000000",
+            "259525142.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.609835583
+      },
+      "engine": "clickhouse_6",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_append_16384",
+      "unit": "rows/s",
+      "samples": [
+        175105.6018824622,
+        171236.4514997495,
+        183248.28386483426
+      ],
+      "median": 175105.6018824622,
+      "details": {
+        "async_insert": false,
+        "batch": 16384,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 32768,
+        "parts_after": [
+          [
+            "6.000000",
+            "3098304.000000",
+            "263671905.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.913454458
+      },
+      "engine": "clickhouse_6",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_shuffled_64",
+      "unit": "rows/s",
+      "samples": [
+        969.3210872194312,
+        983.3220020396878,
+        1040.9678022417027
+      ],
+      "median": 983.3220020396878,
+      "details": {
+        "async_insert": false,
+        "batch": 64,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 8192,
+        "parts_after": [
+          [
+            "15.000000",
+            "3024576.000000",
+            "260093749.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.607899208
+      },
+      "engine": "clickhouse_6",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_shuffled_256",
+      "unit": "rows/s",
+      "samples": [
+        3875.2819449741864,
+        3857.6730405650264,
+        3929.7960698433794
+      ],
+      "median": 3875.2819449741864,
+      "details": {
+        "async_insert": false,
+        "batch": 256,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 8192,
+        "parts_after": [
+          [
+            "7.000000",
+            "3024576.000000",
+            "260032958.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.916504292
+      },
+      "engine": "clickhouse_6",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_6",
+      "metric": "bulk_shuffled_16384",
+      "unit": "rows/s",
+      "samples": [
+        157022.57067674893,
+        167404.81608554296,
+        168372.55378978472
+      ],
+      "median": 167404.81608554296,
+      "details": {
+        "async_insert": false,
+        "batch": 16384,
+        "durability": "default fsync_after_insert=0; acknowledged part write, not a power-loss guarantee",
+        "events_per_sample": 32768,
+        "parts_after": [
+          [
+            "7.000000",
+            "3098304.000000",
+            "265846313.000000"
+          ]
+        ],
+        "payload_generation_included": false,
+        "samples": 3,
+        "session_lookup_included": false,
+        "wait_for_merge_after_samples_seconds": 0.914389625
+      },
+      "engine": "clickhouse_6",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_6",
+      "metric": "storage_before",
+      "unit": "bytes",
+      "samples": [
+        256863852
+      ],
+      "median": 256863852,
+      "details": {
+        "input_sha256": "972411a199389d8b3bb7dc545941fd28e9c6abe95b7aee85d99fe41c3540aa35",
+        "merge_wait_seconds": 0.915273708,
+        "parts": {
+          "active_bytes": "256863852.000000",
+          "active_parts": "12.000000",
+          "all_parts": "436.000000",
+          "all_parts_bytes": "887477304.000000",
+          "note": "active compressed MergeTree parts include data and indexes; obsolete parts awaiting cleanup can occupy additional disk; server/log overhead excluded"
+        },
+        "quiet_parts": [
+          [
+            "12.000000",
+            "3000000.000000",
+            "256863852.000000"
+          ]
+        ],
+        "schema": "CREATE TABLE events_3000000 (id UInt64,site_id UInt64,timestamp Int64,name LowCardinality(String),hostname String,pathname String,referrer_source LowCardinality(String),referrer String,user_id String,session_id String,session_visitor_id String,country_code LowCardinality(String),region String,city String,city_zh String,browser LowCardinality(String),os LowCardinality(String),device LowCardinality(String),language LowCardinality(String),screen LowCardinality(String),title String,utm_source LowCardinality(String),utm_medium LowCardinality(String),utm_campaign LowCardinality(String),props String,via LowCardinality(String),source_id String) ENGINE=MergeTree PARTITION BY toYYYYMM(toDateTime(timestamp,'UTC')) ORDER BY (site_id,timestamp,id) SETTINGS index_granularity=8192"
+      },
+      "engine": "clickhouse_6",
+      "rows": 3000000
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "sqlite",
+      "metric": "storage_all_parts",
+      "unit": "bytes",
+      "samples": [
+        57839616
+      ],
+      "median": 57839616,
+      "engine": "sqlite",
+      "rows": 100000,
+      "details": {
+        "derived_from": "storage_before; same sample, all parts including inactive for ClickHouse; SQLite unchanged file pages"
+      }
+    },
+    {
+      "initial_rows": 100000,
+      "profile": "clickhouse_6",
+      "metric": "storage_all_parts",
+      "unit": "bytes",
+      "samples": [
+        15708372.0
+      ],
+      "median": 15708372.0,
+      "details": {
+        "derived_from": "storage_before; same sample, all parts including inactive for ClickHouse; SQLite unchanged file pages"
+      },
+      "engine": "clickhouse_6",
+      "rows": 100000
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "sqlite",
+      "metric": "storage_all_parts",
+      "unit": "bytes",
+      "samples": [
+        579661824
+      ],
+      "median": 579661824,
+      "engine": "sqlite",
+      "rows": 1000000,
+      "details": {
+        "derived_from": "storage_before; same sample, all parts including inactive for ClickHouse; SQLite unchanged file pages"
+      }
+    },
+    {
+      "initial_rows": 1000000,
+      "profile": "clickhouse_6",
+      "metric": "storage_all_parts",
+      "unit": "bytes",
+      "samples": [
+        223944893.0
+      ],
+      "median": 223944893.0,
+      "details": {
+        "derived_from": "storage_before; same sample, all parts including inactive for ClickHouse; SQLite unchanged file pages"
+      },
+      "engine": "clickhouse_6",
+      "rows": 1000000
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "sqlite",
+      "metric": "storage_all_parts",
+      "unit": "bytes",
+      "samples": [
+        1743568896
+      ],
+      "median": 1743568896,
+      "engine": "sqlite",
+      "rows": 3000000,
+      "details": {
+        "derived_from": "storage_before; same sample, all parts including inactive for ClickHouse; SQLite unchanged file pages"
+      }
+    },
+    {
+      "initial_rows": 3000000,
+      "profile": "clickhouse_6",
+      "metric": "storage_all_parts",
+      "unit": "bytes",
+      "samples": [
+        887477304.0
+      ],
+      "median": 887477304.0,
+      "details": {
+        "derived_from": "storage_before; same sample, all parts including inactive for ClickHouse; SQLite unchanged file pages"
+      },
+      "engine": "clickhouse_6",
+      "rows": 3000000
+    }
+  ],
+  "versions": [
+    {
+      "engine": "sqlite",
+      "version": "3.54.1"
+    },
+    {
+      "engine": "clickhouse",
+      "version": "26.10.2.103"
+    }
+  ],
+  "failures": [],
+  "machine": {
+    "cpu": "Apple M5 Max",
+    "logical_cpus": 18,
+    "memory": "64 GiB",
+    "os": "macOS 27.3",
+    "description": "Apple M5 Max · 18 logical CPUs · 64 GiB RAM · macOS 27.3"
+  },
+  "method": {
+    "reads": "1 warmup + 5 timed samples; exact distinct counts; same input and matching five-report checksums; no result cache",
+    "writes": "3 timed samples per 64/256/16384 logical rows per synchronous commit; preassigned IDs; not per-event app/session lookup throughput",
+    "storage": "SQLite pages + indexes; ClickHouse active compressed parts + indexes, inactive/all-part bytes retained separately",
+    "resource_limits": "SQLite 4 MiB/conn; ClickHouse mark cache 128 MiB, query cap 4 GiB, server cap 8 GiB; query threads 1/6; budgets differ",
+    "durability": "SQLite WAL/NORMAL; CH fsync_after_insert=0 fsync_part_directory=0; not identical crash guarantees; no power-loss test",
+    "input": "same generated 27-column rows; seed 20261110; each scale covers 30 days; shared JSON input SHA-256 recorded",
+    "not_supported_backend": "ClickHouse is a separate statistics-table experiment; no current Go backend integration",
+    "previous_engine_round": "PostgreSQL and MySQL were not rerun in this round; their archived results remain a separate comparison"
+  },
+  "source_sha256": "e16c4888e5b9db962c8b3419bbebc477d8ff69ef36482fc5a39c59881157057c"
+}

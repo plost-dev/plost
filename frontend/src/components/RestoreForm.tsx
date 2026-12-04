@@ -1,31 +1,39 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { ActionButton } from "./ActionButton"
 import { Field, SettingsForm } from "./SettingsForm"
 import { useT } from "~/lib/i18n"
-import { rpc } from "~/lib/rpc"
+import { restoreValidatedBackup, validateBackup } from "~/lib/backup-transfer"
 import { PasswordInput } from "~/components/PasswordInput"
 
 /** Verify, then restore. The backup is either an uploaded file or a listed one named by `source` ("local:<name>" / "cloud:<name>"). */
-export function RestoreForm({ source, label, onCancel }: { source?: string, label?: string, onCancel: () => void }) {
+export function RestoreForm({ source, label, onCancel, onPendingChange }: { source?: string, label?: string, onCancel: () => void, onPendingChange?: (pending: boolean) => void }) {
   const { t } = useT()
   const [current, setCurrent] = useState("")
   const [password, setPassword] = useState("")
   const [file, setFile] = useState<File | null>(null)
-  const [verified, setVerified] = useState(false)
+  const [validationToken, setValidationToken] = useState("")
+  const verified = !!validationToken
   const [confirmation, setConfirmation] = useState("")
   const [notice, setNotice] = useState("")
-  const stale = () => { setVerified(false); setNotice("") }
+  const [pending, setPending] = useState(false)
+  const pendingRef = useRef(false)
+  const stale = () => { setValidationToken(""); setConfirmation(""); setNotice("") }
 
   return <SettingsForm className="squircle full-backup-confirm" onSubmit={async () => {
+    if (pendingRef.current) return
     if (!source && !file) throw Error(t("请选择备份文件"))
     if (verified && confirmation !== "RESTORE") throw Error(t("输入 RESTORE 确认恢复"))
-    const data = new FormData()
-    if (source) data.set("source", source)
-    else data.set("file", file!)
-    data.set("currentPassword", current); data.set("password", password); data.set("confirmation", confirmation)
-    await rpc("/api/backup/" + (verified ? "restore" : "validate"), "POST", data)
-    if (verified) location.assign("/login")
-    else { setVerified(true); setNotice("校验通过，可以恢复此备份。") }
+    pendingRef.current = true; setPending(true); onPendingChange?.(true)
+    try {
+      if (verified) {
+        try { await restoreValidatedBackup({ validationToken, currentPassword: current, confirmation }) }
+        catch (error) { stale(); throw error }
+        location.assign("/login")
+      } else {
+        const token = await validateBackup({ currentPassword: current, password, source, file })
+        setValidationToken(token); setNotice("校验通过，可以恢复此备份。")
+      }
+    } finally { pendingRef.current = false; setPending(false); onPendingChange?.(false) }
   }}>
     <h3>{t("校验与恢复")}</h3>
     {notice ? <p role="status" className="squircle settings-feedback">{t(notice)}</p> : null}
@@ -41,7 +49,7 @@ export function RestoreForm({ source, label, onCancel }: { source?: string, labe
     <Field label={t("备份密码")}><PasswordInput className="squircle input" required minLength={12} autoComplete="off" value={password} onChange={e => { setPassword(e.target.value); stale() }} /></Field>
     {verified ? <Field label={t("输入 RESTORE 确认恢复")}><input className="squircle input" required pattern="RESTORE" autoComplete="off" spellCheck={false} value={confirmation} onChange={e => setConfirmation(e.target.value)} /></Field> : null}
     <div className="backup-run-actions">
-      <ActionButton className={verified ? "btn btn-danger" : ""} type="submit">{t(verified ? "恢复此完整备份" : "校验备份文件")}</ActionButton>
+      <ActionButton className={verified ? "btn btn-danger" : ""} type="submit" loading={pending}>{t(pending ? (verified ? "处理中…" : "正在校验备份") : verified ? "恢复此完整备份" : "校验备份文件")}</ActionButton>
       <ActionButton onClick={onCancel}>{t("取消")}</ActionButton>
     </div>
   </SettingsForm>

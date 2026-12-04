@@ -1,6 +1,7 @@
 import { ActionButton } from "~/components/ActionButton"
 import { createFileRoute, getRouteApi, useRouter } from "@tanstack/react-router"
-import { useRef, useState } from "react"
+import { useState } from "react"
+import { useClipboardFeedback } from "~/lib/use-clipboard-feedback"
 import { Toggle } from "~/components/Toggle"
 import { Tile } from "~/components/ui"
 import { useT } from "~/lib/i18n"
@@ -14,14 +15,10 @@ export const Route = createFileRoute("/sites/$domain/settings/visibility")({ com
 /** The address with a copy button; dimmed while its switch is off, when it cannot be opened. */
 function LinkRow({ url, enabled }: { url: string, enabled: boolean }) {
   const { t } = useT()
-  const [copied, setCopied] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const { copied, copy } = useClipboardFeedback(2000)
   return <div className={`flex min-w-0 items-center gap-2${enabled ? "" : " opacity-50"}`}>
     <input className="squircle input min-w-0 flex-1" readOnly value={url} aria-label={t("链接地址")} onFocus={event => event.target.select()} />
-    <ActionButton type="button" className="btn btn-secondary shrink-0" icon={copied ? "check" : "copy"} onClick={async () => {
-      try { await navigator.clipboard.writeText(url); setCopied(true); clearTimeout(timer.current); timer.current = setTimeout(() => setCopied(false), 2000) }
-      catch { showToast("无法复制，请手动选中链接", "error") }
-    }}>{t(copied ? "已复制" : "复制")}</ActionButton>
+    <ActionButton type="button" className="btn btn-secondary shrink-0" icon={copied ? "check" : "copy"} onClick={() => void copy(url, () => showToast("无法复制，请手动选中链接", "error"))}>{t(copied ? "已复制" : "复制")}</ActionButton>
   </div>
 }
 

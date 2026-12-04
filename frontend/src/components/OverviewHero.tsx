@@ -1,11 +1,12 @@
 import { Link, useRouter } from "@tanstack/react-router"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { UIIcon } from "~/components/UIIcon"
+import { TooltipGroup } from "~/components/TooltipGroup"
 import type { OverviewPlace } from "~/components/OverviewGlobe"
 import { OverviewMap } from "~/components/OverviewMap"
 import { overviewMapFn, type OverviewMapConfig } from "~/lib/map-usage-actions"
-import { RollingNumber } from "~/components/RollingNumber"
-import { rollAllNumbers } from "~/lib/roll-signal"
+import { NumberPop } from "~/components/NumberPop"
+import { replayNumberAnimations } from "~/lib/number-animation-signal"
 import { useLiveChanges } from "~/lib/live-changes"
 import { takeOverviewPrefetch } from "~/lib/overview-prefetch"
 import { overviewChartsFn, overviewLiveFn, type OverviewCharts, type sitesFn } from "~/lib/actions"
@@ -83,8 +84,8 @@ export function OverviewHero({ sites, layout, onLayout }: { sites: OverviewSite[
     // Kept turning for a moment at least, so a fast reload still shows that it happened.
     try { await Promise.all([router.invalidate(), load(), new Promise(resolve => setTimeout(resolve, 600))]) } finally {
       setRefreshing(false)
-      // Every figure on the page rolls over once the new ones are in.
-      rollAllNumbers()
+      // Replay the number feedback once the refreshed figures are in.
+      replayNumberAnimations()
     }
   }
   const spinning = refreshing || loading > 0
@@ -97,22 +98,22 @@ export function OverviewHero({ sites, layout, onLayout }: { sites: OverviewSite[
           {/* A quiet chip counts the sites; the green dot says the page updates by itself. */}
           <div className="overview-hero-meta">
             <span className="overview-hero-chip">{t("footer.sites").replace("{n}", numberShort(sites.length))}</span>
-            <span className="overview-hero-live">
+            <TooltipGroup className="overview-hero-live">
               <i aria-hidden="true" />
               <span role="status" className="overview-hero-updated">{updated}</span>
-              <button type="button" className="overview-hero-refresh" disabled={refreshing} onClick={refresh} aria-label={t("刷新")} title={t("刷新")}>
+              <button type="button" className="overview-hero-refresh" disabled={refreshing} onClick={refresh} aria-label={t("刷新")} data-tooltip={t("刷新")}>
                 <UIIcon name="refresh" className={spinning ? "is-spinning" : undefined} />
               </button>
-            </span>
+            </TooltipGroup>
           </div>
         </div>
-        <div className="overview-hero-tools">
+        <TooltipGroup className="overview-hero-tools">
           <div className="squircle overview-hero-seg" role="group" aria-label={t("站点显示方式")}>
-            <button type="button" className="squircle" aria-pressed={layout === "grid"} onClick={() => onLayout("grid")} aria-label={t("卡片")} title={t("卡片")}><UIIcon name="grid" /></button>
-            <button type="button" className="squircle" aria-pressed={layout === "compact"} onClick={() => onLayout("compact")} aria-label={t("紧凑")} title={t("紧凑")}><UIIcon name="list" /></button>
+            <button type="button" className="squircle" aria-pressed={layout === "grid"} onClick={() => onLayout("grid")} aria-label={t("卡片")} data-tooltip={t("卡片视图")}><UIIcon name="grid" /></button>
+            <button type="button" className="squircle" aria-pressed={layout === "compact"} onClick={() => onLayout("compact")} aria-label={t("紧凑")} data-tooltip={t("紧凑视图")}><UIIcon name="list" /></button>
           </div>
-          <Link to="/sites/new" className="squircle overview-hero-icon is-primary" aria-label={t("添加网站")} title={t("添加网站")}><UIIcon name="plus" /></Link>
-        </div>
+          <Link to="/sites/new" className="squircle overview-hero-icon is-primary" aria-label={t("添加网站")} data-tooltip={t("添加网站")}><UIIcon name="plus" /></Link>
+        </TooltipGroup>
       </div>
       <div className="overview-hero-body">
         {charts ? <MetricsChart charts={charts} /> : <div className="overview-hero-loading" aria-hidden="true" />}
@@ -128,7 +129,7 @@ function Delta({ value }: { value: number }) {
   const { t } = useT()
   return (
     <span className={`overview-hero-delta${value > 0 ? " is-up" : value < 0 ? " is-down" : ""}`} title={t("与前一周期相比")}>
-      {value > 0 ? <UIIcon name="arrow-up-right" /> : value < 0 ? <UIIcon name="arrow-down-right" /> : null}<RollingNumber text={`${Math.abs(value)}%`} />
+      {value > 0 ? <UIIcon name="arrow-up-right" /> : value < 0 ? <UIIcon name="arrow-down-right" /> : null}<NumberPop text={`${Math.abs(value)}%`} />
     </span>
   )
 }
@@ -148,7 +149,7 @@ function MetricsChart({ charts }: { charts: OverviewCharts }) {
         {tiles.map(tile => (
           <div key={tile.label} className={`overview-hero-tile${tile.delta === undefined ? " is-online" : ""}`}>
             <span className="label">{tile.delta === undefined ? <i /> : null}{tile.label}</span>
-            <strong><RollingNumber text={numberShort(tile.value)} /></strong>
+            <strong><NumberPop text={numberShort(tile.value)} /></strong>
             {tile.delta === undefined ? <span className="overview-hero-note">{t("实时，5 分钟内")}</span> : <Delta value={tile.delta} />}
           </div>
         ))}

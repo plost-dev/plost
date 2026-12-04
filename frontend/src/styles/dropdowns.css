@@ -1,0 +1,66 @@
+/* All detached menus use DropdownPanel. Only the supplied accordion recipe owns motion. */
+.motion-dropdown {
+  animation:none;
+  transform:none;
+  translate:none;
+  scale:none;
+}
+.motion-dropdown .app-dropdown-surface.squircle {
+  --sq-r:16px;
+  box-sizing:border-box;
+  padding:4px;
+  border:1px solid var(--color-gray-200);
+  outline:none;
+  background:var(--surface);
+  color:var(--color-gray-800);
+  font-size:var(--ui-text-body);
+  font-weight:400;
+  line-height:20px;
+  box-shadow:none;
+  animation:none;
+  transition:none;
+  transform:none;
+  translate:none;
+  scale:none;
+}
+.motion-dropdown .app-dropdown-surface :is(.control-menu-item,.select-option,.site-header-menu-item,.choice-menu-item,[role="menuitem"],[role="menuitemradio"]) {
+  --sq-r:8px;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  width:100%;
+  min-width:0;
+  min-height:var(--ui-control-height);
+  height:auto;
+  padding:8px 12px;
+  border:0;
+  background:transparent;
+  color:inherit;
+  font-size:var(--ui-text-body);
+  font-weight:400;
+  line-height:20px;
+  text-align:start;
+  animation:none;
+  transition:none;
+  transform:none;
+  translate:none;
+  scale:none;
+}
+.motion-dropdown .app-dropdown-surface :is([data-selected="true"],[aria-selected="true"],[aria-checked="true"],.is-active) {
+  background:transparent;
+  color:var(--accent-text);
+  box-shadow:none;
+}
+.motion-dropdown .app-dropdown-surface :is(.control-menu-item,.select-option,.site-header-menu-item,.choice-menu-item,[role="menuitem"],[role="menuitemradio"]):not(:disabled):is(:hover,[data-active="true"]) {
+  background:var(--color-gray-100);
+}
+.motion-dropdown .app-dropdown-surface :is(button,a):focus-visible { outline:2px solid var(--accent-focus); outline-offset:-2px; }
+.motion-dropdown .app-dropdown-surface :disabled { opacity:.5; cursor:default; }
+.motion-dropdown .select-check, .motion-dropdown .choice-menu-check { color:var(--accent-text); }
+:is(.control-trigger,.select-trigger,.report-tab-trigger,.ui-icon-button,.site-header-account,.login-effect-trigger,.settings-mobile-toggle)[aria-expanded] {
+  animation:none;
+  transform:none;
+  translate:none;
+  scale:none;
+}
+.control-trigger[aria-expanded="true"], .select-trigger[aria-expanded="true"] { background:var(--surface); color:var(--color-gray-700); border-color:var(--analytics-accent); }

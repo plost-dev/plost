@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/plost-dev/plost/internal/reportquery"
 )
 
 func strconvID(id int64) string { return strconv.FormatInt(id, 10) }
@@ -18,7 +20,18 @@ type Range struct {
 	From   time.Time `json:"from"`
 	To     time.Time `json:"to"`
 	Period string    `json:"period"`
+	// A dashboard snapshot can end before the last calendar bucket in a custom range.
+	eventCutoff int64
+	maxEventID  *int64 // Last committed event when this minute was counted, including delayed arrivals.
 }
+
+func (r Range) asOf(t time.Time) Range {
+	if end := t.Unix() + 1; end < r.To.Unix() {
+		r.eventCutoff = end
+	}
+	return r
+}
+
 type Overview struct {
 	Visitors   int64   `json:"visitors"`
 	Visits     int64   `json:"visits"`
@@ -84,11 +97,15 @@ type Report struct {
 }
 
 func parseRange(q url.Values, zone string) (Range, error) {
+	return parseRangeAt(q, zone, time.Now())
+}
+
+func parseRangeAt(q url.Values, zone string, now time.Time) (Range, error) {
 	loc, err := time.LoadLocation(zone)
 	if err != nil {
 		loc = time.UTC
 	}
-	now := time.Now().In(loc)
+	now = now.In(loc)
 	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
 	r := Range{From: midnight, To: now.Add(time.Second), Period: q.Get("period")}
 	if r.Period == "" {
@@ -145,7 +162,15 @@ var filterColumns = map[string]string{"source": "referrer_source", "page": "path
 
 func where(site int64, r Range, q url.Values) (string, []any) {
 	w := "site_id=? AND timestamp>=? AND timestamp<?"
-	args := []any{site, r.From.Unix(), r.To.Unix()}
+	end := r.To.Unix()
+	if r.eventCutoff != 0 {
+		end = min(end, r.eventCutoff)
+	}
+	args := []any{site, r.From.Unix(), end}
+	if r.maxEventID != nil {
+		w += " AND events_v2.id<=?"
+		args = append(args, *r.maxEventID)
+	}
 	for _, k := range []string{"source", "page", "country", "region", "browser", "os", "device", "language", "screen", "hostname"} {
 		if values, ok := q[k]; ok && len(values) > 0 {
 			w += " AND " + filterColumns[k] + "=?"
@@ -156,20 +181,34 @@ func where(site int64, r Range, q url.Values) (string, []any) {
 }
 
 func (a *App) overview(ctx context.Context, site int64, r Range, q url.Values) (Overview, error) {
+	o, err := a.rangeOverview(ctx, site, r, q)
+	if err == nil {
+		o.Online, err = a.onlineNow(ctx, site, q)
+	}
+	return o, err
+}
+
+func (a *App) rangeOverview(ctx context.Context, site int64, r Range, q url.Values) (Overview, error) {
+	if a.cfg.DatabaseEngine == "opendb" {
+		return a.nativeRangeOverview(ctx, site, r, q)
+	}
 	w, args := where(site, r, q)
 	var o Overview
+	if a.cfg.DatabaseEngine != "postgres" {
+		err := a.rdb.QueryRowContext(ctx, reportquery.SQLiteOverview(w, visitorSQL, visitSQL), args...).Scan(&o.Visitors, &o.Visits, &o.Pageviews, &o.BounceRate, &o.Duration)
+		return o, err
+	}
 	err := a.rdb.QueryRowContext(ctx, "SELECT count(DISTINCT "+visitorSQL+"),count(DISTINCT "+visitSQL+"),count(*) FROM events_v2 WHERE "+w+" AND name='pageview'", args...).Scan(&o.Visitors, &o.Visits, &o.Pageviews)
 	if err != nil {
 		return o, err
 	}
 	if o.Visits > 0 {
-		err = a.rdb.QueryRowContext(ctx, `SELECT COALESCE(100.0*sum(pv=1)/count(*),0),COALESCE(avg(dur),0) FROM (SELECT count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM events_v2 WHERE `+w+` AND name='pageview' GROUP BY `+visitSQL+`)`, args...).Scan(&o.BounceRate, &o.Duration)
+		err = a.rdb.QueryRowContext(ctx, `SELECT COALESCE(100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*),0),COALESCE(avg(dur),0) FROM (SELECT count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM events_v2 WHERE `+w+` AND name='pageview' GROUP BY `+visitSQL+`) AS visits`, args...).Scan(&o.BounceRate, &o.Duration)
 		if err != nil {
 			return o, err
 		}
 	}
-	o.Online, err = a.onlineNow(ctx, site, q)
-	return o, err
+	return o, nil
 }
 
 // onlineNow counts the visitors of the last five minutes, with the report's filters.
@@ -184,6 +223,11 @@ func (a *App) rows(ctx context.Context, site int64, r Range, q url.Values, colum
 	allowed := map[string]bool{"referrer_source": true, "pathname": true, "country_code": true, "browser": true, "os": true, "device": true, "language": true, "screen": true, "name": true}
 	if !allowed[column] {
 		return nil, fmt.Errorf("invalid dimension")
+	}
+	if a.cfg.DatabaseEngine == "opendb" && ((column == "pathname" && pageviews && !events) || (column == "name" && events) || (column != "pathname" && column != "name" && !pageviews && !events)) {
+		if rows, used, err := a.nativeDimensionRows(ctx, site, r, q, column); used {
+			return rows, err
+		}
 	}
 	w, args := where(site, r, q)
 	metric := "count(DISTINCT " + visitorSQL + ")"
@@ -216,23 +260,10 @@ func (a *App) rows(ctx context.Context, site int64, r Range, q url.Values, colum
 	return result, rows.Err()
 }
 
-func (a *App) series(ctx context.Context, site int64, r Range, q url.Values) ([]Point, error) {
-	start := r.From
-	if r.Period == "all" {
-		var earliest sql.NullInt64
-		if err := a.rdb.QueryRowContext(ctx, "SELECT min(timestamp) FROM events_v2 WHERE site_id=?", site).Scan(&earliest); err != nil {
-			return nil, err
-		}
-		if !earliest.Valid {
-			return []Point{}, nil
-		}
-		t := time.Unix(earliest.Int64, 0).In(start.Location())
-		start = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
-	}
-	span := r.To.Sub(start)
+func seriesBounds(start, end time.Time, interval string) ([]time.Time, bool, error) {
+	span := end.Sub(start)
 	hourly := span <= 26*time.Hour
 	monthly := span > 93*24*time.Hour
-	interval := q.Get("interval")
 	if interval != "" {
 		hourly = interval == "hour" || interval == "minute"
 		monthly = interval == "month"
@@ -248,7 +279,7 @@ func (a *App) series(ctx context.Context, site int64, r Range, q url.Values) ([]
 		start = time.Date(start.Year(), start.Month(), 1, 0, 0, 0, 0, start.Location())
 	}
 	bounds := []time.Time{start}
-	for bounds[len(bounds)-1].Before(r.To) && len(bounds) < 3000 {
+	for bounds[len(bounds)-1].Before(end) && len(bounds) < 3000 {
 		last := bounds[len(bounds)-1]
 		next := last.AddDate(0, 0, 1)
 		if hourly {
@@ -263,8 +294,28 @@ func (a *App) series(ctx context.Context, site int64, r Range, q url.Values) ([]
 		}
 		bounds = append(bounds, next)
 	}
-	if bounds[len(bounds)-1].Before(r.To) {
-		return nil, failure(400, "图表间隔过小，请扩大间隔")
+	if bounds[len(bounds)-1].Before(end) {
+		return nil, false, failure(400, "图表间隔过小，请扩大间隔")
+	}
+	return bounds, hourly, nil
+}
+
+func (a *App) series(ctx context.Context, site int64, r Range, q url.Values) ([]Point, error) {
+	start := r.From
+	if r.Period == "all" {
+		var earliest sql.NullInt64
+		if err := a.rdb.QueryRowContext(ctx, "SELECT min(timestamp) FROM events_v2 WHERE site_id=?", site).Scan(&earliest); err != nil {
+			return nil, err
+		}
+		if !earliest.Valid {
+			return []Point{}, nil
+		}
+		t := time.Unix(earliest.Int64, 0).In(start.Location())
+		start = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+	}
+	bounds, hourly, err := seriesBounds(start, r.To, q.Get("interval"))
+	if err != nil {
+		return nil, err
 	}
 	points := []Point{}
 	for _, b := range bounds[:len(bounds)-1] {
@@ -272,6 +323,9 @@ func (a *App) series(ctx context.Context, site int64, r Range, q url.Values) ([]
 	}
 	if len(points) == 0 {
 		return points, nil
+	}
+	if a.cfg.DatabaseEngine == "opendb" {
+		return a.nativeSeries(ctx, site, r, q, bounds, hourly)
 	}
 	// Explicit calendar boundaries keep daily grouping correct across DST and non-hour timezones.
 	caseSQL := "CASE"
@@ -285,19 +339,18 @@ func (a *App) series(ctx context.Context, site int64, r Range, q url.Values) ([]
 	args = append(args, wa...)
 	// Pageviews fall in the bucket they happened in. A visit belongs to the bucket it started in, so a visit that runs
 	// past a bucket boundary is counted once and the buckets add up to the overview's visit total; its bounce and
-	// duration are measured over the whole visit. Within a day (hour and minute buckets) a visitor is counted in the
-	// bucket of their first pageview in the range, so the buckets also add up to the visitor total and the gap to
-	// visits shows the return visits. Longer buckets keep the usual distinct visitors per day, week or month.
+	// duration are measured over the whole visit. Visitors are distinct within each bucket (hour, day, week or month),
+	// as in Umami, so a visitor who returns in a later hour is counted in that hour too.
 	visitorBucket := "SELECT bucket,count(DISTINCT visitor) AS n FROM ev GROUP BY bucket"
-	if hourly {
-		visitorBucket = "SELECT bucket,count(*) AS n FROM (SELECT min(bucket) AS bucket FROM ev GROUP BY visitor) GROUP BY bucket"
-	}
 	query := "WITH ev AS (SELECT " + caseSQL + " AS bucket," + visitorSQL + " AS visitor," + visitSQL + " AS visit,timestamp FROM events_v2 WHERE " + w + " AND name='pageview'), " +
 		"vi AS (SELECT min(bucket) AS bucket,count(*) AS pv,max(timestamp)-min(timestamp) AS dur FROM ev GROUP BY visit), " +
 		"b AS (SELECT bucket,count(*) AS pv FROM ev GROUP BY bucket), " +
-		"va AS (SELECT bucket,count(*) AS n,100.0*sum(pv=1)/count(*) AS bounce,avg(dur) AS dur FROM vi GROUP BY bucket), " +
+		"va AS (SELECT bucket,count(*) AS n,100.0*sum(CASE WHEN pv=1 THEN 1 ELSE 0 END)/count(*) AS bounce,avg(dur) AS dur FROM vi GROUP BY bucket), " +
 		"vu AS (" + visitorBucket + ") " +
 		"SELECT b.bucket,COALESCE(vu.n,0),b.pv,COALESCE(va.n,0),COALESCE(va.bounce,0),COALESCE(va.dur,0) FROM b LEFT JOIN vu ON vu.bucket=b.bucket LEFT JOIN va ON va.bucket=b.bucket"
+	if a.cfg.DatabaseEngine != "postgres" {
+		query = reportquery.MaterializeEvents(query)
+	}
 	rows, err := a.rdb.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -352,8 +405,38 @@ func (a *App) report(r *http.Request, site Site, readonly bool) (Report, error) 
 	return result, nil
 }
 
+func previousReportRange(rng Range) Range {
+	prev := Range{From: rng.From.Add(-rng.To.Sub(rng.From)), To: rng.From, Period: rng.Period, maxEventID: rng.maxEventID}
+	if rng.Period == "yesterday" {
+		prev.From = rng.From.AddDate(0, 0, -1)
+	}
+	return prev
+}
+
 // computeReport runs the statistics of a range, everything in a report except who is online now.
 func (a *App) computeReport(ctx context.Context, site Site, rng Range, q url.Values) (Report, error) {
+	if ctx.Value(reportObserverKey{}) != nil {
+		ctx = context.WithValue(ctx, reportEngineKey{}, a.cfg.DatabaseEngine)
+	}
+	if a.cfg.DatabaseEngine == "opendb" {
+		var err error
+		rng, err = a.nativeFrozenRange(ctx, rng)
+		if err != nil {
+			return Report{}, err
+		}
+		ctx = withNativeVisitCache(ctx)
+		cleanup, err := a.primeNativeVisitCache(ctx, site.ID, rng, q)
+		if err != nil {
+			return Report{}, err
+		}
+		defer cleanup()
+		ctx = a.withNativeDimensions(ctx, site.ID, rng, q, 768<<20)
+		dimensionsCleanup, err := a.primeNativeDimensions(ctx, site.ID, rng, q)
+		if err != nil {
+			return Report{}, err
+		}
+		defer dimensionsCleanup()
+	}
 	result := Report{Site: site, Range: rng}
 	tasks := []func(context.Context) error{
 		func(ctx context.Context) (err error) { result.Overview, err = a.overview(ctx, site.ID, rng, q); return },
@@ -362,11 +445,7 @@ func (a *App) computeReport(ctx context.Context, site Site, rng Range, q url.Val
 		func(ctx context.Context) (err error) { result.Cities, err = a.cities(ctx, site.ID, rng, q); return },
 	}
 	if rng.Period != "all" {
-		prev := Range{From: rng.From.Add(-rng.To.Sub(rng.From)), To: rng.From, Period: rng.Period}
-		// Full calendar periods compare with full preceding calendar periods.
-		if rng.Period == "yesterday" {
-			prev.From = rng.From.AddDate(0, 0, -1)
-		}
+		prev := previousReportRange(rng)
 		tasks = append(tasks, func(ctx context.Context) (err error) {
 			result.Previous, err = a.overview(ctx, site.ID, prev, q)
 			return
@@ -394,33 +473,37 @@ func (a *App) computeReport(ctx context.Context, site Site, rng Range, q url.Val
 	return result, err
 }
 
-func (a *App) siteReport(w http.ResponseWriter, r *http.Request) error {
+// reportViewer resolves the site and the current permission on every request, including cache hits.
+func (a *App) reportViewer(r *http.Request) (Site, bool, error) {
+	if token := r.PathValue("token"); token != "" {
+		s, err := a.sharedSite(r, token)
+		if err != nil {
+			return Site{}, true, failure(404, "分享不存在或已撤销")
+		}
+		return s, true, nil
+	}
 	s, err := readSite(r.Context(), a.db, r.PathValue("domain"))
 	if err != nil {
-		return failure(404, "网站不存在")
+		return Site{}, true, failure(404, "网站不存在")
 	}
 	u, _ := a.user(r)
 	if u == nil && !s.Public {
-		return failure(401, "请先登录，或使用分享链接")
+		return Site{}, true, failure(401, "请先登录，或使用分享链接")
 	}
-	report, err := a.report(r, s, u == nil)
-	if err != nil {
-		return err
-	}
-	return jsonResponse(w, report)
-}
-func (a *App) shareReport(w http.ResponseWriter, r *http.Request) error {
-	s, err := a.sharedSite(r, r.PathValue("token"))
-	if err != nil {
-		return failure(404, "分享不存在或已撤销")
-	}
-	report, err := a.report(r, s, true)
-	if err != nil {
-		return err
-	}
-	return jsonResponse(w, report)
+	return s, u == nil, nil
 }
 
+func (a *App) siteReport(w http.ResponseWriter, r *http.Request) error {
+	s, readonly, err := a.reportViewer(r)
+	if err != nil {
+		return err
+	}
+	report, err := a.report(r, s, readonly)
+	if err != nil {
+		return err
+	}
+	return jsonResponse(w, report)
+}
 func (a *App) activity(w http.ResponseWriter, r *http.Request) error {
 	s, err := readSite(r.Context(), a.db, r.PathValue("domain"))
 	if err != nil {
@@ -431,7 +514,7 @@ func (a *App) activity(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	where, args := where(s.ID, rng, r.URL.Query())
-	rows, err := a.db.QueryContext(r.Context(), "SELECT timestamp,name,pathname,referrer_source,country_code,browser,os,device,screen FROM events_v2 WHERE "+where+" ORDER BY timestamp DESC,id DESC LIMIT 201", args...)
+	rows, err := a.rdb.QueryContext(r.Context(), "SELECT timestamp,name,pathname,referrer_source,country_code,browser,os,device,screen FROM events_v2 WHERE "+where+" ORDER BY timestamp DESC,id DESC LIMIT 201", args...)
 	if err != nil {
 		return err
 	}

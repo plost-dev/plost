@@ -1,0 +1,183 @@
+package plost
+
+import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+)
+
+// pgx handles PostgreSQL's wire protocol, value conversions and cancellation.
+// Only SQL parameter markers differ in the application's shared statements.
+type postgresConnector struct{ driver.Connector }
+type postgresConn struct{ *stdlib.Conn }
+
+func (p postgresConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	c, err := p.Connector.Connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return postgresConn{c.(*stdlib.Conn)}, nil
+}
+func (c postgresConn) Prepare(q string) (driver.Stmt, error) {
+	return c.Conn.Prepare(postgresParams(q))
+}
+func (c postgresConn) PrepareContext(ctx context.Context, q string) (driver.Stmt, error) {
+	return c.Conn.PrepareContext(ctx, postgresParams(q))
+}
+func (c postgresConn) QueryContext(ctx context.Context, q string, args []driver.NamedValue) (driver.Rows, error) {
+	return c.Conn.QueryContext(ctx, postgresParams(q), args)
+}
+func (c postgresConn) ExecContext(ctx context.Context, q string, args []driver.NamedValue) (driver.Result, error) {
+	return c.Conn.ExecContext(ctx, postgresParams(q), args)
+}
+func (c postgresConn) CheckNamedValue(v *driver.NamedValue) error {
+	// All persisted flags in Plost's storage format use integers on both engines.
+	if b, ok := v.Value.(bool); ok {
+		if b {
+			v.Value = int64(1)
+		} else {
+			v.Value = int64(0)
+		}
+	}
+	return c.Conn.CheckNamedValue(v)
+}
+
+func postgresParams(q string) string {
+	if !strings.Contains(q, "?") {
+		return q
+	}
+	var out strings.Builder
+	out.Grow(len(q))
+	var quote byte
+	n := 0
+	for i := 0; i < len(q); i++ {
+		ch := q[i]
+		if quote != 0 {
+			out.WriteByte(ch)
+			if ch == quote {
+				if i+1 < len(q) && q[i+1] == quote {
+					out.WriteByte(quote)
+					i++
+				} else {
+					quote = 0
+				}
+			}
+			continue
+		}
+		switch ch {
+		case '\'', '"':
+			quote = ch
+			out.WriteByte(ch)
+		case '?':
+			n++
+			out.WriteByte('$')
+			out.WriteString(strconv.Itoa(n))
+		default:
+			out.WriteByte(ch)
+		}
+	}
+	return out.String()
+}
+
+var errPostgresBusy = errors.New("this PostgreSQL database is already in use by another Plost process")
+
+func openPostgres(dsn string, readOnly bool) (*sql.DB, error) {
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return nil, errors.New("invalid PostgreSQL connection configuration")
+	}
+	cfg.RuntimeParams["search_path"] = "public"
+	cfg.RuntimeParams["application_name"] = "plost"
+	cfg.ConnectTimeout = 10 * time.Second
+	var opts []stdlib.OptionOpenDB
+	if readOnly {
+		cfg.RuntimeParams["default_transaction_read_only"] = "on"
+	} else {
+		// The sole writer owns the instance lock. A reconnect after a database
+		// restart must reacquire it before this process can write again.
+		opts = append(opts, stdlib.OptionAfterConnect(func(ctx context.Context, c *pgx.Conn) error {
+			var ok bool
+			if err := c.QueryRow(ctx, "SELECT pg_try_advisory_lock(1886154611, 1)").Scan(&ok); err != nil {
+				c.Close(context.Background())
+				return err
+			}
+			if !ok {
+				c.Close(context.Background())
+				return errPostgresBusy
+			}
+			return nil
+		}))
+	}
+	db := sql.OpenDB(postgresConnector{stdlib.GetConnector(*cfg, opts...)})
+	n := 1
+	if readOnly {
+		n = readerConns()
+	}
+	db.SetMaxOpenConns(n)
+	db.SetMaxIdleConns(n)
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	if err = db.PingContext(ctx); err != nil {
+		db.Close()
+		if errors.Is(err, errPostgresBusy) {
+			return nil, errPostgresBusy
+		}
+		return nil, errors.New("cannot connect to PostgreSQL; check the host, database, credentials, and TLS settings")
+	}
+	return db, nil
+}
+
+func migratePostgres(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var installed bool
+	if err = tx.QueryRow("SELECT to_regclass('public.plost_schema_version') IS NOT NULL").Scan(&installed); err != nil {
+		return err
+	}
+	if installed {
+		var v int
+		if err = tx.QueryRow("SELECT version FROM plost_schema_version WHERE id=1").Scan(&v); err != nil {
+			return err
+		}
+		if v != 1 {
+			return errors.New("unsupported PostgreSQL Plost schema version")
+		}
+	} else {
+		var occupied bool
+		if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f','S'))").Scan(&occupied); err != nil {
+			return err
+		}
+		if occupied {
+			return errors.New("PostgreSQL installation requires an empty dedicated database")
+		}
+		if _, err = tx.Exec("CREATE TABLE plost_schema_version(id integer PRIMARY KEY CHECK(id=1), version integer NOT NULL); INSERT INTO plost_schema_version VALUES(1,1)"); err != nil {
+			return err
+		}
+	}
+	ddl := strings.NewReplacer("INTEGER PRIMARY KEY AUTOINCREMENT", "BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY", "INTEGER", "BIGINT", "BLOB", "BYTEA")
+	if _, err = tx.Exec(ddl.Replace(schema)); err != nil {
+		return err
+	}
+	for _, c := range additionalColumns {
+		if _, err = tx.Exec("ALTER TABLE " + c.table + " ADD COLUMN IF NOT EXISTS " + c.name + " " + ddl.Replace(c.kind)); err != nil {
+			return err
+		}
+	}
+	if _, err = tx.Exec("CREATE INDEX IF NOT EXISTS events_hash_time ON events_v2(site_id,session_visitor_id,timestamp DESC) WHERE session_visitor_id<>''; CREATE UNIQUE INDEX IF NOT EXISTS events_source ON events_v2(site_id,source_id) WHERE source_id<>''"); err != nil {
+		return err
+	}
+	if _, err = tx.Exec("INSERT INTO settings(key,value) VALUES('visitor_secret',?) ON CONFLICT(key) DO NOTHING", randomHex(32)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

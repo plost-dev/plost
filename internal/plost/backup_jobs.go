@@ -13,9 +13,6 @@ import (
 	"time"
 )
 
-// maxRestoreBytes mirrors the plaintext limit enforced when a backup is decrypted for restore.
-const maxRestoreBytes = 1 << 30
-
 // safeError carries a message that is already fit to show and store.
 type safeError string
 
@@ -65,7 +62,29 @@ func (a *App) runBackup(ctx context.Context, reason string) (string, error) {
 	return name, err
 }
 
-func encryptFile(src, dst, password string) error {
+// backupJobReader checks cancellation between streamed reads without buffering the file.
+// In particular, stopping the service must not wait for a large local encryption to finish.
+type backupJobReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r backupJobReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.r.Read(p)
+}
+
+type backupJobReadCloser struct {
+	backupJobReader
+	io.Closer
+}
+
+func encryptFile(ctx context.Context, src, dst, password string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -75,7 +94,11 @@ func encryptFile(src, dst, password string) error {
 	if err != nil {
 		return err
 	}
-	if err = encryptBackup(out, in, password); err == nil {
+	writer := &backupSpaceWriter{file: out, dir: filepath.Dir(dst)}
+	if err = encryptBackup(writer, backupJobReader{ctx: ctx, r: in}, password); err == nil {
+		err = ctx.Err()
+	}
+	if err == nil {
 		err = out.Sync()
 	}
 	if closeErr := out.Close(); err == nil {
@@ -117,20 +140,39 @@ func (a *App) writeBackup(ctx context.Context, reason string) (string, error) {
 	}
 	defer os.Remove(snapshot)
 	a.mu.RLock()
-	err = a.snapshot(ctx, snapshot)
+	bytes, err := a.backupDatabaseBytes(ctx)
+	if err == nil {
+		err = requireBackupSpace(a.cfg.DataDir, bytes)
+	}
+	if err == nil {
+		err = a.snapshot(ctx, snapshot)
+	}
 	a.mu.RUnlock()
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(snapshot)
 	if err != nil {
 		return "", local
 	}
-	if info, err := os.Stat(snapshot); err != nil {
-		return "", local
-	} else if info.Size() > maxRestoreBytes {
-		return "", safeError("数据库已超过 1 GiB，当前版本无法恢复这样的备份，已取消备份")
+	if err = requireBackupSpace(dir, backupEncryptedSize(info.Size())); err != nil {
+		return "", err
 	}
 	name := "plost-go-" + time.Now().UTC().Format("20060102T150405Z") + "-" + randomHex(4) + ".plostbk"
 	final := filepath.Join(dir, name)
-	if err = encryptFile(snapshot, final+".part", s.BackupPassword); err != nil {
+	if err = encryptFile(ctx, snapshot, final+".part", s.BackupPassword); err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		var safe safeError
+		if errors.As(err, &safe) {
+			return "", err
+		}
 		return "", local
+	}
+	if err = ctx.Err(); err != nil {
+		_ = os.Remove(final + ".part")
+		return "", err
 	}
 	if err = os.Rename(final+".part", final); err != nil {
 		_ = os.Remove(final + ".part")
@@ -146,9 +188,7 @@ func (a *App) writeBackup(ctx context.Context, reason string) (string, error) {
 		if err != nil {
 			return "", local
 		}
-		upload, cancel := context.WithTimeout(ctx, 2*time.Hour)
-		defer cancel()
-		if err = a.cloudClient(s.cloudSettings).put(upload, s.objectPrefix()+name, f, info.Size()); err != nil {
+		if err = a.cloudClient(s.cloudSettings).put(ctx, s.objectPrefix()+name, f, info.Size()); err != nil {
 			return "", safeError("上传到云存储失败：" + cloudFailureMessage(err))
 		}
 	}
@@ -225,7 +265,9 @@ func (a *App) scheduleLoop() {
 		case <-a.stop:
 			return
 		case <-timer.C:
-			a.scheduleTick(time.Now())
+			now := time.Now()
+			a.expireBackupTickets(now)
+			a.scheduleTick(now)
 			timer.Reset(30 * time.Second)
 		}
 	}
@@ -287,7 +329,7 @@ func (a *App) localDownload(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
 	// Headers are sent, so a broken connection can only truncate the body.
-	_, _ = io.Copy(w, f)
+	_, _ = io.Copy(w, backupJobReader{ctx: r.Context(), r: f})
 	return nil
 }
 
@@ -362,6 +404,9 @@ func (a *App) cloudScan(w http.ResponseWriter, r *http.Request) error {
 
 // openBackupSource opens a listed local or cloud backup so it goes through the same decrypt and validation as an upload.
 func (a *App) openBackupSource(ctx context.Context, source string) (io.ReadCloser, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	kind, name, _ := strings.Cut(source, ":")
 	if !backupNameExpr.MatchString(name) {
 		return nil, failure(400, "备份文件名无效")
@@ -372,7 +417,7 @@ func (a *App) openBackupSource(ctx context.Context, source string) (io.ReadClose
 		if err != nil {
 			return nil, failure(404, "本地备份不存在")
 		}
-		return f, nil
+		return &backupJobReadCloser{backupJobReader: backupJobReader{ctx: ctx, r: f}, Closer: f}, nil
 	case "cloud":
 		c, err := a.savedCloud(ctx)
 		if err != nil {

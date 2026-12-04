@@ -22,7 +22,7 @@ export function meFn(){
 }
 export async function instanceSetupFn(){const result=await rpc<{needsSetup:boolean;passkey?:boolean;loginEffect?:string}>("/api/auth");return {needsSetup:result.needsSetup,passkey:!!result.passkey,loginEffect:result.loginEffect||""}}
 export async function loginFn({data}:Input<{email:string;password:string}>){const r=await rpc<{requiresTOTP:boolean}>("/api/login","POST",data);return r.requiresTOTP?{needs2fa:true,email:data.email}:{needs2fa:false}}
-export const setupAdminFn=({data}:Input<{email:string;password:string;name:string}>)=>rpc("/api/setup","POST",data)
+export const setupAdminFn=({data}:Input<{email:string;password:string;name:string;locale?:string}>)=>rpc("/api/setup","POST",data)
 export const logoutFn=()=>rpc("/api/logout","POST")
 export async function updateProfileFn({data}:Input<Omit<Partial<User>,"avatar"|"theme">&{avatar?:string|null;theme?:string;currentPassword?:string;oldPassword?:string;password?:string}>){
   const u=await meFn();if(!u)throw Error("请先登录")
@@ -31,7 +31,7 @@ export async function updateProfileFn({data}:Input<Omit<Partial<User>,"avatar"|"
   return result
 }
 export async function accountSettingsFn(){const user=await meFn();if(!user)throw Error("请先登录");return {user,passkeys:[]}}
-export async function siteDomainsFn(){return (await rpc<Array<{site:Site;iconVersion?:number}>>("/api/sites")).map(r=>({...r.site,iconVersion:r.iconVersion||0}))}
+export async function siteDomainsFn(){return (await rpc<Array<{site:Site;iconVersion?:number}>>("/api/sites?fields=identity")).map(r=>({...r.site,iconVersion:r.iconVersion||0}))}
 export async function sitesFn(){
   const items=await rpc<Array<{site:Site;overview:GoOverview;series:GoPoint[];previous:GoOverview;iconVersion?:number}>>("/api/sites?period=24h&ui=1")
   return items.map(({site:s,overview:o,series,previous,iconVersion})=>({...s,iconVersion:iconVersion||0,visitors:o.visitors,visits:o.visits,pageviews:o.pageviews,live:o.online,change:previous.visitors?Math.round((o.visitors-previous.visitors)/previous.visitors*100):0,sparkline:series.map(p=>p.visitors)}))
@@ -41,12 +41,14 @@ export const overviewLiveFn=()=>rpc<OverviewPlace[]>("/api/overview/live")
 export type OverviewCharts={totals:GoOverview;previous:GoOverview}
 export const overviewChartsFn=()=>rpc<OverviewCharts>("/api/overview/charts")
 export async function createSiteFn({data}:Input<{domain:string;timezone:string;name?:string|null}>){return rpc<{domain:string}>("/api/sites","POST",data)}
-export async function siteReadyFn({data}:Input<{domain:string}>){const r=await rpc<GoReport>(sitePath(data.domain)+"/report?period=all");return {ready:r.overview.pageviews>0}}
+export const prepareSiteDraftFn=({data}:Input<{domain:string;timezone:string;name?:string;replace?:string}>)=>rpc<{draft:string;domain:string;name:string;timezone:string}>("/api/site-drafts","POST",data)
+export const siteDraftReadyFn=(draft:string)=>rpc<{ready:boolean}>("/api/site-drafts/"+encodeURIComponent(draft))
+export const commitSiteDraftFn=(draft:string)=>rpc<{domain:string}>("/api/site-drafts/"+encodeURIComponent(draft)+"/commit","POST")
+export const cancelSiteDraftFn=(draft:string)=>fetch("/api/site-drafts/"+encodeURIComponent(draft),{method:"DELETE",credentials:"same-origin",keepalive:true,headers:{"X-Plost-Request":"1"}})
 export type Share={id:number;name:string;slug:string;createdAt:number;enabled:boolean}
 const siteSettingsOnly=({data}:Input<{domain:string}>)=>rpc<{site:Site;shares:Share[];iconVersion?:number}>(sitePath(data.domain)+"/settings")
 export const siteCheckFn=({data}:Input<{domain:string}>)=>rpc<{report:SiteCheckReport;canManage:boolean}>(sitePath(data.domain)+"/checks")
-export const runSiteCheckFn=({data}:Input<{domain:string}>)=>rpc<{ok:boolean}>(sitePath(data.domain)+"/checks/run","POST",{})
-export const saveSiteCheckFn=({data}:Input<{domain:string;enabled:boolean;path:string}>)=>rpc<{ok:boolean}>(sitePath(data.domain)+"/checks","PUT",{enabled:data.enabled,path:data.path})
+export const saveSiteCheckFn=({data}:Input<{domain:string;enabled:boolean;path:string;content?:string}>)=>rpc<{ok:boolean}>(sitePath(data.domain)+"/checks","PUT",{enabled:data.enabled,path:data.path,content:data.content})
 export async function siteSettingsFn({data}:Input<{domain:string}>){
   const [settings,health]=await Promise.all([siteSettingsOnly({data}),siteCheckFn({data}).then(r=>r.report,()=>null)])
   return {...settings,health}
@@ -58,21 +60,39 @@ export const setShareFn=({data}:Input<{domain:string;enabled:boolean}>)=>rpc<{ok
 export const removeShareFn=({data}:Input<{domain:string;id:number}>)=>rpc(sitePath(data.domain)+"/shares/"+data.id,"DELETE")
 
 export function overview(o:GoOverview):Overview{return {visitors:o.visitors,session_visitors:o.visitors,visits:o.visits,pageviews:o.pageviews,views_per_visit:o.visits?o.pageviews/o.visits:0,bounce_rate:o.bounceRate,visit_duration:o.duration,live:o.online}}
-export function adaptReport(r:GoReport){
+export type GoSummary = Pick<GoReport,"site"|"range"|"overview"|"previous"|"series"|"readonly"> & {computedAt:string;asOf:number}
+export type GoParts = Partial<Omit<GoReport,keyof GoSummary>>
+function adaptCore(r:Pick<GoSummary,"site"|"range"|"overview"|"previous"|"series"|"readonly">){
+  const formatter=new Intl.DateTimeFormat("sv-SE",{timeZone:r.site.timezone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"})
+  const dates=r.series.map(p=>formatter.format(p.at*1000))
+  const point=(key:keyof GoPoint)=>r.series.map((p,i)=>({date:dates[i],value:Number(p[key])}))
+  const visitors=point("visitors")
+  const seriesBy:SeriesBy={visitors,session_visitors:visitors,pageviews:point("pageviews"),visits:point("visits"),views_per_visit:r.series.map((p,i)=>({date:dates[i],value:p.visits?p.pageviews/p.visits:0})),bounce_rate:point("bounceRate"),visit_duration:point("duration")}
+  return {site:r.site,overview:overview(r.overview),compare:r.range.period==="all"?{}:overview(r.previous),series:visitors,seriesBy,access:{member:!r.readonly,canManage:!r.readonly}}
+}
+export function adaptParts(r:GoParts){
   const detail=r.details||{}
-  const time=(at:number)=>new Date(at*1000).toLocaleString("sv-SE",{timeZone:r.site.timezone})
-  const point=(key:keyof GoPoint)=>r.series.map(p=>({date:time(p.at),value:Number(p[key])}))
-  const seriesBy:SeriesBy={visitors:point("visitors"),session_visitors:point("visitors"),pageviews:point("pageviews"),visits:point("visits"),views_per_visit:r.series.map(p=>({date:time(p.at),value:p.visits?p.pageviews/p.visits:0})),bounce_rate:point("bounceRate"),visit_duration:point("duration")}
   const total=(rows:Row[])=>rows.reduce((sum,row)=>sum+row.value,0)
-  return {site:r.site,overview:overview(r.overview),compare:r.range.period==="all"?{}:overview(r.previous),series:seriesBy.visitors,seriesBy,sources:r.sources,pages:(detail.pageVisitors||r.pages)as Row[],countries:r.countries.filter(r=>r.name),regions:(r.regions||[]).map(x=>({name:x.name,value:x.value,code:x.country})) as Row[],cities:(r.cities||[]).map(x=>({name:x.name,label:x.label||undefined,value:x.value,code:x.country})) as Row[],browsers:r.browsers,os:r.os,devices:r.devices,languages:r.languages,screens:r.screens,channels:(detail.channels||[]) as Row[],aiSources:(detail.aiSources||[]) as Row[],entryPages:(detail.entryPages||[]) as Row[],exitPages:(detail.exitPages||[]) as Row[],hostnames:(detail.hostnames||[]) as Row[],titles:(detail.titles||[]) as Row[],notFoundPages:(detail.notFoundPages||[]) as Row[],utm:(detail.utm||[]) as Row[],utmMediums:(detail.utmMediums||[]) as Row[],campaigns:(detail.campaigns||[]) as Row[],heatmap:(detail.heatmap||[]) as Array<{date:string;dow:number;hour:number;value:number}>,heatmapDays:(detail.heatmapDays||[]) as Array<{date:string;dow:number}>,mapboxToken:detail.mapboxToken||"",googleMapsKey:String(detail.googleMapsKey||""),mapOutline:(detail.mapOutline==="countries"?"countries":"regions") as "regions"|"countries",livePoints:r.livePoints||[],liveRegions:r.liveRegions||[],liveGeo:(r.live||[]).flatMap(row=>Array.from({length:row.value},()=>({country:row.name}))) as Array<{country:string}>,health:null as SiteCheckReport|null,eventSummary:{events:(detail.eventCounts||[]) as Row[],total:total(detail.eventCounts||[]),downloads:(detail.downloads||[]) as Row[],downloadsTotal:total(detail.downloads||[]),outbound:(detail.outbound||[]) as Row[],outboundTotal:total(detail.outbound||[]),properties:(detail.properties||[]) as Row[]},access:{member:!r.readonly,canManage:!r.readonly}}
+  return {sources:r.sources||[],pages:(detail.pageVisitors||r.pages||[])as Row[],countries:(r.countries||[]).filter(r=>r.name),regions:(r.regions||[]).map(x=>({name:x.name,value:x.value,code:x.country})) as Row[],cities:(r.cities||[]).map(x=>({name:x.name,label:x.label||undefined,value:x.value,code:x.country})) as Row[],browsers:r.browsers||[],os:r.os||[],devices:r.devices||[],languages:r.languages||[],screens:r.screens||[],channels:(detail.channels||[]) as Row[],aiSources:(detail.aiSources||[]) as Row[],entryPages:(detail.entryPages||[]) as Row[],exitPages:(detail.exitPages||[]) as Row[],hostnames:(detail.hostnames||[]) as Row[],titles:(detail.titles||[]) as Row[],notFoundPages:(detail.notFoundPages||[]) as Row[],utm:(detail.utm||[]) as Row[],utmMediums:(detail.utmMediums||[]) as Row[],campaigns:(detail.campaigns||[]) as Row[],heatmap:(detail.heatmap||[]) as Array<{date:string;dow:number;hour:number;value:number}>,heatmapDays:(detail.heatmapDays||[]) as Array<{date:string;dow:number}>,mapboxToken:detail.mapboxToken||"",googleMapsKey:String(detail.googleMapsKey||""),mapOutline:(detail.mapOutline==="countries"?"countries":"regions") as "regions"|"countries",eventSummary:{events:(detail.eventCounts||[]) as Row[],total:total(detail.eventCounts||[]),downloads:(detail.downloads||[]) as Row[],downloadsTotal:total(detail.downloads||[]),outbound:(detail.outbound||[]) as Row[],outboundTotal:total(detail.outbound||[]),properties:(detail.properties||[]) as Row[]}}
 }
-function query(data:Partial<DashSearch>){const q=new URLSearchParams({period:data.period||"24h",ui:"1"});for(const key of ["from","to","interval","source","page","country","browser","os","device","hostname"]as const){if(data[key])q.set(key,String(data[key]))}return q.toString()}
-export async function dashboardFn({data}:Input<Partial<DashSearch>&{domain:string}>){
-  // What the server learns about the site is only for the signed-in manager; a visitor of a public site gets 401 here and sees nothing.
-  const [report,health]=await Promise.all([rpc<GoReport>(sitePath(data.domain)+"/report?"+query(data)),siteCheckFn({data}).then(r=>r.report,()=>null)])
-  return {...adaptReport(report),health:report.readonly?null:health}
+export function dashboardQuery(data:Partial<DashSearch>){
+  const q=new URLSearchParams({period:data.period||"24h"})
+  if(data.period==="custom" && data.from && data.to){q.set("from",data.from);q.set("to",data.to)}
+  for(const key of ["interval","source","page","country","browser","os","device","hostname"] as const){
+    if(data[key])q.set(key,String(data[key]))
+  }
+  return q.toString()
 }
-export async function shareDashboardFn({data}:Input<Partial<DashSearch>&{slug:string}>){return adaptReport(await rpc<GoReport>("/api/share/"+encodeURIComponent(data.slug)+"?"+query(data)))}
+export const reportBase=(value:string,shared=false)=>shared?"/api/share/"+encodeURIComponent(value):sitePath(value)
+export async function dashboardSummary(base:string,search:Partial<DashSearch>){
+  const raw=await rpc<GoSummary>(base+"/summary?"+dashboardQuery(search))
+  return {...adaptCore(raw),asOf:raw.asOf,computedAt:raw.computedAt}
+}
+export async function fullDashboard(base:string,search:Partial<DashSearch>,signal?:AbortSignal){
+  const shared=base.startsWith("/api/share/")
+  const raw=await rpc<GoReport>(base+(shared?"":"/report")+"?"+dashboardQuery(search)+"&ui=1","GET",undefined,signal)
+  return {...adaptCore(raw),...adaptParts(raw)}
+}
 export const recentVisitorsFn=({data}:Input<{domain:string}>)=>rpc<{rows:RecentVisitor[];total:number;online:number;timezone:string;fetchedAt:string}>(sitePath(data.domain)+"/visitors")
 export async function activityFn({data}:Input<{domain:string;window?:string}>){const rows=await rpc<Array<{at:number;name:string;page:string;source:string;country:string;browser:string;os:string;device:string}>>(sitePath(data.domain)+"/activity?period="+(data.window==="30m"?"realtime":data.window==="7d"?"7d":"24h"));const {site}=await siteSettingsFn({data});return {rows:rows.slice(0,200).map(r=>({name:r.name,pathname:r.page,source:r.source,country:r.country,browser:r.browser,os:r.os,device:r.device,time:new Date(r.at*1000).toISOString()})) as RecentEvent[],timezone:site.timezone,hasMore:rows.length>200,fetchedAt:new Date().toISOString()}}
 /** Uploads a site's own icon (PNG, JPG, GIF, WebP or ICO, up to 256 KB) and returns its new version. */
@@ -83,3 +103,4 @@ export async function uploadSiteIconFn(domain:string,file:File){
   return result as {iconVersion:number}
 }
 export const removeSiteIconFn=(domain:string)=>rpc<{iconVersion:number}>(sitePath(domain)+"/icon","DELETE")
+export const refreshSiteIconFn=(domain:string)=>rpc<{cached:boolean;verifiedAt:string}>(sitePath(domain)+"/icon/refresh","POST")

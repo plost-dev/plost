@@ -4,7 +4,6 @@
 .plost-logo {
   --plost-brand: #5b2ae0;
   --plost-brand-ink: #fff;
-  --plost-ink: #181818;
   --plost-pill: transparent;
   --plost-tile-size: 56px;
   --plost-duration: 700ms;
@@ -93,7 +92,7 @@
   transform: translate(-50%, -50%) scale(var(--plost-letters-scale));
   transition: opacity var(--plost-duration) var(--plost-ease), filter var(--plost-duration) var(--plost-ease), transform var(--plost-duration) var(--plost-ease);
 }
-:is(.plost-logo:hover, .plost-logo:focus-visible, .plost-logo:focus-within, .plost-logo.is-expanded, a:focus-visible > .plost-logo) {
+:is(.plost-logo:hover, .plost-logo:focus-visible, .plost-logo:focus-within, a:focus-visible > .plost-logo) {
   --plost-plate-opacity: 1;
   --plost-plate-scale: 1;
   --plost-plate-blur: 0px;
@@ -111,25 +110,10 @@
   outline-offset: 4px;
   border-radius: 16px;
 }
-/* A separate static lockup remains available for print-style usage. */
-.plost-logo--lockup {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  width: auto;
-  height: auto;
-  --plost-plate-opacity: 1;
-  --plost-plate-scale: 1;
-  --plost-plate-blur: 0px;
-  --plost-pill-opacity: 0;
-}
-.plost-logo__lockup-wordmark { display: block; height: calc(var(--plost-tile-size) * .46); width: auto; fill: var(--plost-ink); }
-.plost-logo--lockup .plost-logo__wordmark { display: none; }
-.plost-logo--lockup .plost-logo__mark { color: var(--plost-brand-ink); transform: translate(-50%, -50%); transition: none; }
 /* Touch users see the full name without depending on a hover gesture,
    except where the page asks for the O until hover or focus (--animated). */
 @media (hover: none) {
-  .plost-logo:not(.plost-logo--lockup, .plost-logo--animated) {
+  .plost-logo:not(.plost-logo--animated) {
     --plost-plate-opacity: 1;
     --plost-plate-scale: 1;
     --plost-plate-blur: 0px;

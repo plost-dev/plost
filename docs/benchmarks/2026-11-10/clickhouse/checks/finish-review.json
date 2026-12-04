@@ -1,0 +1,14 @@
+{
+  "disposition": "ship",
+  "material_findings": [],
+  "scope": "Independent read-only artifact/source/data review, all 13 PNGs; no live rerun; report prose generated separately",
+  "checks": [
+    "87 raw metrics map correctly to 93 chart records",
+    "all 15 report hash groups match",
+    "CH1 has read-only measurements",
+    "36 stored write validations pass",
+    "13 required PNGs viewed; no visible overflow",
+    "offline embedded data/Chart.js/license verified"
+  ],
+  "report_followup_review": "passed: README measurements, caveats and explicitly labelled performance inferences match recorded evidence; no factual fixes required"
+}

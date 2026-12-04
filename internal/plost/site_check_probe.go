@@ -185,14 +185,29 @@ func probeHTTP(ctx context.Context, client *http.Client, u *url.URL, now func() 
 		result.Error = checkErrorMessage(err)
 		return result
 	}
-	resp.Body.Close() // only the status matters
+	defer resp.Body.Close()
 	status, ms := resp.StatusCode, int(time.Since(start).Milliseconds())
 	result.Status, result.DurationMs, result.OK = &status, &ms, status == http.StatusOK
 	if !result.OK {
 		result.Error = fmt.Sprintf("HTTP %d", status)
 	}
+	if result.OK {
+		if keyword, _ := ctx.Value(contentCheckKey{}).(string); keyword != "" {
+			body, err := io.ReadAll(io.LimitReader(resp.Body, (2<<20)+1))
+			switch {
+			case err != nil:
+				result.OK, result.Error = false, checkErrorMessage(err)
+			case len(body) > 2<<20:
+				result.OK, result.Error = false, "页面内容超过检查上限"
+			case !strings.Contains(string(body), keyword):
+				result.OK, result.Error = false, "页面缺少指定内容"
+			}
+		}
+	}
 	return result
 }
+
+type contentCheckKey struct{}
 
 // certificateValidation reads the CA/Browser Forum policy identifier; EV outranks OV, which outranks DV.
 func certificateValidation(cert *x509.Certificate) string {

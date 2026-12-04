@@ -21,8 +21,12 @@ import (
 )
 
 type Config struct {
-	DataDir string
-	Origin  string
+	DatabaseEngine    string
+	OpenDBLibrary     string
+	MigrationProgress func(string, int64)
+	DatabaseURL       string
+	DataDir           string
+	Origin            string
 	// TrustProxy trusts a reverse proxy on this machine (the loopback address), as -trust-proxy always has.
 	TrustProxy bool
 	// TrustedProxies are further proxies and CDNs whose forwarding headers count (-trusted-proxies), and
@@ -49,25 +53,30 @@ type Config struct {
 	BackupAccessKey, BackupSecretKey, BackupPassword string
 	// EnvFile is the env file the service starts with (-env-file); when set, the settings page may save the
 	// map keys into it.
-	EnvFile string
+	EnvFile            string
+	NotificationConfig string
 }
 
 type App struct {
-	cfg      Config
-	db       *sql.DB
-	rdb      *sql.DB      // Read-only pool for reports, see reader.go.
-	reports  reportCache  // Long-range reports, see report_cache.go.
-	mu       sync.RWMutex // Quiesce all database access for an in-process restore.
-	secret   []byte
-	epoch    uint64
-	queue    chan *ingest
-	stop     chan struct{}
-	workers  sync.WaitGroup
-	limits   *limiter
-	closed   sync.Once
-	lockFile *os.File
-	geo      *geoIP
-	recent   *recentEvents
+	cfg            Config
+	db             *sql.DB
+	rdb            *sql.DB     // Read-only pool for reports, see reader.go.
+	reports        reportCache // Long-range reports, see report_cache.go.
+	summaries      summaryCache
+	monthIndex     monthIndex
+	minuteRankings minuteRankingsCache
+	mu             sync.RWMutex // Quiesce all database access for an in-process restore.
+	collectMu      sync.RWMutex // Restore also waits for collection's GeoIP lookups and in-memory updates.
+	secret         []byte
+	epoch          uint64
+	queue          chan *ingest
+	stop           chan struct{}
+	workers        sync.WaitGroup
+	limits         *limiter
+	closed         sync.Once
+	lockFile       *os.File
+	geo            *geoIP
+	recent         *recentEvents
 
 	googleMaps atomic.Bool  // Google Maps is the visitor map; the page policy then allows its hosts.
 	keysMu     sync.RWMutex // Guards the map keys in cfg, which the settings page may replace.
@@ -77,20 +86,29 @@ type App struct {
 	trendMu sync.Mutex // Guards trends, the 30-day site card trends, which the site list asks for on every refresh.
 	trends  map[int64]cachedTrend
 
-	backupRunning atomic.Bool
-	jobsMu        sync.Mutex // Orders job starts against Close.
-	closing       bool
-	jobCtx        context.Context
-	cancelJobs    context.CancelFunc
-	ceremonyMu    sync.Mutex // Guards pending passkey registrations and sign-ins.
-	ceremonies    map[string]ceremony
+	backupFilesMu  sync.Mutex
+	backupFiles    map[string]backupTicket
+	restoreRunning atomic.Bool
+	umamiMu        sync.Mutex // Guards umamiJob, the one Umami import or removal (umami_online.go).
+	umamiJob       *umamiJob
+	openUmami      func(context.Context, string) (umamiConnection, error) // Test seam for the Umami connection.
+	backupRunning  atomic.Bool
+	jobsMu         sync.Mutex // Orders job starts against Close.
+	closing        bool
+	jobCtx         context.Context
+	cancelJobs     context.CancelFunc
+	ceremonyMu     sync.Mutex // Guards pending passkey registrations and sign-ins.
+	ceremonies     map[string]ceremony
 
 	// Test seams: tests point cloud requests at a local fake and allow its loopback address.
 	newCloud          func(cloudSettings) *s3Client
 	allowPrivateCloud bool
 
-	siteProbe     siteChecker // Network probes behind the site check; tests replace them.
-	outboundAllow []netip.Prefix
+	notificationMu   sync.Mutex
+	notificationSend func(context.Context, notificationSettings, string, string, string) error
+	notificationHTTP *http.Client
+	siteProbe        siteChecker // Network probes behind the site check; tests replace them.
+	outboundAllow    []netip.Prefix
 
 	geoUpdating  atomic.Bool // A GeoLite2 download is running (geoip_update.go).
 	geoAgain     atomic.Bool // Settings changed while it ran; run once more.
@@ -101,6 +119,9 @@ type App struct {
 	cnipStats    *cnipStats   // how much the cnip.io lookups have been used, shown on the same page
 	geoHTTP      *http.Client // Test seams: a local fake for the download servers.
 	geoMirrorURL string
+	favicons     *faviconCache
+	draftsMu     sync.Mutex
+	siteDrafts   map[string]*siteDraft
 }
 
 func Open(cfg Config) (*App, error) {
@@ -148,48 +169,39 @@ func Open(cfg Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	cleanupBackupTemporaryFiles(dir)
 	opened := false
 	defer func() {
 		if !opened {
 			unlockDirectory(lock)
 		}
 	}()
-	path := filepath.Join(dir, "plost.db")
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+	engine, err := databaseEngine(cfg.DatabaseEngine, cfg.DatabaseURL)
 	if err != nil {
 		return nil, err
 	}
-	_ = f.Close()
-	if err := os.Chmod(path, 0600); err != nil {
-		return nil, err
-	}
-	db, err := openDB(path)
+	cfg.DatabaseEngine = engine
+	db, rdb, err := openStorage(cfg)
 	if err != nil {
-		return nil, err
-	}
-	if err = migrate(db); err != nil {
-		db.Close()
 		return nil, err
 	}
 	var secret string
 	if err = db.QueryRow("SELECT value FROM settings WHERE key='visitor_secret'").Scan(&secret); err != nil {
 		db.Close()
+		rdb.Close()
 		return nil, err
 	}
 	key, err := hex.DecodeString(secret)
 	if err != nil || len(key) != 32 {
 		db.Close()
+		rdb.Close()
 		return nil, errors.New("invalid visitor secret")
-	}
-	rdb, err := openReader(path)
-	if err != nil {
-		db.Close()
-		return nil, err
 	}
 	a := &App{cfg: cfg, db: db, rdb: rdb, secret: key, queue: make(chan *ingest, 1024), stop: make(chan struct{}), limits: newLimiter(), lockFile: lock, geo: geo, recent: newRecentEvents(), live: newLivePlaces(), changes: newChangeHub()}
 	a.jobCtx, a.cancelJobs = context.WithCancel(context.Background())
 	a.outboundAllow = cfg.OutboundAllow
 	a.siteProbe = newSiteChecker(cfg.OutboundAllow)
+	a.favicons = newFaviconCache(cfg.DataDir, newSiteHTTPClient(cfg.OutboundAllow), a.startJob)
 	a.online = newOnlineGeo(geoOnlineBase, newOnlineClient(cfg.OutboundAllow))
 	a.cnip = newOnlineGeo(cnipBase, a.online.client)
 	a.cnipVersion = newCNIPVersion(cnipVersionURL, a.online.client)
@@ -198,11 +210,13 @@ func Open(cfg Config) (*App, error) {
 	a.geoOnline.Store(cfg.GeoIPPath == "" && a.setting(context.Background(), "geoip_source", "plost") == "online")
 	// Google Maps counts as on only with a key, so the page policy never allows its hosts for nothing.
 	a.googleMaps.Store(cfg.GoogleMapsKey != "" && a.setting(context.Background(), "google_maps_enabled", "false") == "true")
-	a.workers.Add(5)
+	a.workers.Add(7)
+	go a.warmActiveSummaries()
 	go a.cnipStatsLoop()
 	go a.ingestLoop()
 	go a.scheduleLoop()
 	go a.siteCheckLoop()
+	go a.notificationLoop()
 	go a.geoipLoop()
 	opened = true
 	return a, nil
@@ -275,11 +289,13 @@ CREATE TABLE IF NOT EXISTS backup_settings(
  hour INTEGER NOT NULL DEFAULT 3,minute INTEGER NOT NULL DEFAULT 0,weekday INTEGER NOT NULL DEFAULT 0,keep INTEGER NOT NULL DEFAULT 7,
  last_run_at INTEGER NOT NULL DEFAULT 0,last_attempt_at INTEGER NOT NULL DEFAULT 0,
  last_status TEXT NOT NULL DEFAULT '',last_error TEXT NOT NULL DEFAULT '',last_backup TEXT NOT NULL DEFAULT '');
-INSERT OR IGNORE INTO backup_settings(id) VALUES(1);
+INSERT INTO backup_settings(id) VALUES(1) ON CONFLICT(id) DO NOTHING;
 CREATE TABLE IF NOT EXISTS site_check_settings(
  site_id INTEGER PRIMARY KEY REFERENCES sites(id) ON DELETE CASCADE,enabled INTEGER NOT NULL DEFAULT 0,
  path TEXT NOT NULL DEFAULT '/',version INTEGER NOT NULL DEFAULT 1,next_check_at INTEGER NOT NULL DEFAULT 0,
  last_started_at INTEGER NOT NULL DEFAULT 0,expiry TEXT NOT NULL DEFAULT '',expiry_host TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS notification_delivery(
+ key TEXT PRIMARY KEY, sent TEXT NOT NULL DEFAULT '', attempt INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS site_check_results(
  id INTEGER PRIMARY KEY AUTOINCREMENT,site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
  target_url TEXT NOT NULL,checked_at INTEGER NOT NULL,ok INTEGER NOT NULL,status INTEGER NOT NULL DEFAULT 0,
@@ -292,8 +308,9 @@ CREATE TABLE IF NOT EXISTS passkeys(
  id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  credential_id TEXT NOT NULL UNIQUE,name TEXT NOT NULL,credential TEXT NOT NULL,
  created_at INTEGER NOT NULL,last_used_at INTEGER NOT NULL DEFAULT 0);
-PRAGMA user_version=1;
 `
+
+var additionalColumns = []struct{ table, name, kind string }{{"site_check_results", "check_version", "INTEGER NOT NULL DEFAULT 0"}, {"site_check_settings", "content", "TEXT NOT NULL DEFAULT ''"}, {"users", "avatar", "TEXT NOT NULL DEFAULT ''"}, {"users", "login_effect", "TEXT NOT NULL DEFAULT ''"}, {"shared_links", "slug", "TEXT NOT NULL DEFAULT ''"}, {"shared_links", "enabled", "INTEGER NOT NULL DEFAULT 1"}, {"events_v2", "source_id", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "session_visitor_id", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "via", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "region", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "city", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "city_zh", "TEXT NOT NULL DEFAULT ''"}}
 
 func migrate(db *sql.DB) error {
 	var v int
@@ -303,10 +320,10 @@ func migrate(db *sql.DB) error {
 	if v > 1 {
 		return errors.New("database was created by a newer Plost version")
 	}
-	if _, err := db.Exec(schema); err != nil {
+	if _, err := db.Exec(schema + "PRAGMA user_version=1;"); err != nil {
 		return err
 	}
-	for _, column := range []struct{ table, name, kind string }{{"users", "avatar", "TEXT NOT NULL DEFAULT ''"}, {"users", "login_effect", "TEXT NOT NULL DEFAULT ''"}, {"shared_links", "slug", "TEXT NOT NULL DEFAULT ''"}, {"shared_links", "enabled", "INTEGER NOT NULL DEFAULT 1"}, {"events_v2", "source_id", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "session_visitor_id", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "via", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "region", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "city", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "city_zh", "TEXT NOT NULL DEFAULT ''"}} {
+	for _, column := range additionalColumns {
 		var n int
 		if err := db.QueryRow("SELECT count(*) FROM pragma_table_info(?) WHERE name=?", column.table, column.name).Scan(&n); err != nil {
 			return err
@@ -341,6 +358,7 @@ func (a *App) Close() error {
 		a.workers.Wait()
 		a.mu.Lock()
 		defer a.mu.Unlock()
+		a.clearBackupTickets()
 		err = a.db.Close()
 		if a.rdb != nil {
 			_ = a.rdb.Close()
@@ -367,7 +385,7 @@ type Site struct {
 	CreatedAt int64  `json:"createdAt"`
 }
 
-func readSite(ctx context.Context, db *sql.DB, domain string) (Site, error) {
+func readSite(ctx context.Context, db queryer, domain string) (Site, error) {
 	var s Site
 	err := db.QueryRowContext(ctx, "SELECT id,domain,name,timezone,public,created_at FROM sites WHERE domain=?", domain).Scan(&s.ID, &s.Domain, &s.Name, &s.Timezone, &s.Public, &s.CreatedAt)
 	return s, err

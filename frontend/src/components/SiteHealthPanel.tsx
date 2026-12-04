@@ -50,7 +50,7 @@ export function SiteUptimeStrip({report}: {report: SiteCheckReport}) {
   const percent = (value: number) => `${value >= 99.995 ? "100" : value.toFixed(2)}%`
   return <Surface className="health-uptime col-span-full">
     <div className="analytics-heading health-uptime-heading">
-      <h3>{t("近 90 天在线")}</h3>
+      <h3><UIIcon name="calendar" className="analytics-title-icon"/>{t("近 90 天在线")}</h3>
       <strong>{overall === null ? "—" : percent(overall)}</strong>
     </div>
     <div className="health-uptime-days" role="list" aria-label={t("近 90 天在线")}>

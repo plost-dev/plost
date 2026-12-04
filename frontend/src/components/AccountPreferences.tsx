@@ -1,3 +1,4 @@
+import { Select } from "~/components/Select"
 import { UserAvatar } from "./UserAvatar"
 import { ActionButton } from "~/components/ActionButton"
 import { UIIcon } from "~/components/UIIcon"
@@ -60,7 +61,7 @@ export function AccountPreferences({ user, onSaved }: {
     finally { setProcessing(false) }
   }
   const avatarPicker = <div className="settings-avatar-picker">
-    <label className="settings-avatar-button" title={t("点击更换头像")} aria-busy={processing || undefined}>
+    <label className="squircle settings-avatar-button" title={t("点击更换头像")} aria-busy={processing || undefined}>
       <UserAvatar avatar={avatar} gravatarUrl={user.gravatarUrl} name={name} className="squircle settings-avatar-preview" alt={t("profile.avatar")} />
       <span className="squircle settings-avatar-overlay" aria-hidden="true"><UIIcon name="upload" /></span>
       <span className="sr-only">{t("profile.change_avatar")}</span>
@@ -72,14 +73,14 @@ export function AccountPreferences({ user, onSaved }: {
         await saveAvatar(next)
       }} />
     </label>
-    {avatar ? <button type="button" className="settings-avatar-remove" disabled={processing} title={t("profile.remove_avatar")} aria-label={t("profile.remove_avatar")} onClick={()=>void saveAvatar("")}><UIIcon name="xmark" /></button> : null}
+    {avatar ? <ActionButton type="button" className="settings-avatar-remove" icon="close" disabled={processing} title={t("profile.remove_avatar")} aria-label={t("profile.remove_avatar")} onClick={()=>void saveAvatar("")} /> : null}
   </div>
   return <Tile icon="user" title={t("个人资料")} actions={avatarPicker}>
     <SettingsForm className="preferences-form" onSubmit={async event=>{event.preventDefault();await updateProfileFn({data:{name,locale:language}});await setLocale(language);onSaved();showToast("设置已保存")}}>
       {avatarError ? <p role="alert" className="mb-3 text-sm text-red-600">{t(avatarError)}</p> : null}
       <Field label={t("profile.nickname_label")}><input className="squircle input" required value={name} onChange={event=>setName(event.target.value)} /></Field>
       <Field label={t("邮箱")}><input className="squircle input bg-gray-50" value={user.email} disabled /></Field>
-      <Field label={t("界面语言")}><select className="squircle input" value={language} onChange={event=>{if(isLocale(event.target.value))setLanguage(event.target.value)}}>{LOCALES.map(item=><option key={item.code} value={item.code}>{item.name}</option>)}</select></Field>
+      <Field label={t("界面语言")}><Select aria-label={t("界面语言")}  className="squircle input" value={language} onValueChange={value =>{if(isLocale(value))setLanguage(value)}}>{LOCALES.map(item=><option key={item.code} value={item.code}>{item.name}</option>)}</Select></Field>
       <FormActions><ActionButton className="btn btn-primary" type="submit" disabled={processing}>{t("保存设置")}</ActionButton></FormActions>
     </SettingsForm>
   </Tile>

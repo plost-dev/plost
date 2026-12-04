@@ -9,6 +9,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -26,6 +27,8 @@ const geoCheckEvery = time.Minute
 // while it is mapped is not safe.
 type geoIP struct {
 	path      string
+	mu        sync.Mutex // Orders an asynchronous refresh against an explicit load or unload.
+	revision  uint64
 	db        atomic.Pointer[geoDB]
 	failed    atomic.Pointer[fileSig] // the file that last could not be loaded, so it is not retried until it changes
 	checked   atomic.Int64            // unix time of the last look at the file
@@ -80,6 +83,9 @@ func (g *geoIP) load() error {
 	if err != nil {
 		return err
 	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.revision++
 	g.failed.Store(nil)
 	g.db.Store(db)
 	return nil
@@ -87,6 +93,9 @@ func (g *geoIP) load() error {
 
 // unload stops using the database, whose mapping is released once no lookup holds it.
 func (g *geoIP) unload() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.revision++
 	g.failed.Store(nil)
 	g.db.Store(nil)
 }
@@ -113,17 +122,27 @@ func (g *geoIP) refresh(now time.Time) {
 	if now.Unix()-last < int64(geoCheckEvery/time.Second) || !g.checked.CompareAndSwap(last, now.Unix()) {
 		return
 	}
+	g.mu.Lock()
+	revision := g.revision
 	info, err := os.Stat(g.path)
 	if err != nil {
+		g.mu.Unlock()
 		return
 	}
 	sig := sigOf(info)
 	if cur, failed := g.db.Load(), g.failed.Load(); (cur != nil && sig == cur.sig) || (failed != nil && sig == *failed) || !g.reloading.CompareAndSwap(false, true) {
+		g.mu.Unlock()
 		return
 	}
+	g.mu.Unlock()
 	go func() {
 		defer g.reloading.Store(false)
 		db, err := g.read()
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		if revision != g.revision {
+			return // A restore, a source change or a newer download already replaced this mapping.
+		}
 		if err != nil {
 			log.Printf("GeoIP database not reloaded: %v", err)
 			g.failed.Store(&sig)
@@ -198,7 +217,7 @@ func (g *geoIP) country(ip netip.Addr, now time.Time) string {
 
 // geoPlace is where an address is, below its country: the province or state and the city, each "" when unknown.
 type geoPlace struct {
-	region         string // an ISO 3166-2 code ("CN-GD"), or the name an online service gives
+	region       string // an ISO 3166-2 code ("CN-GD"), or the name an online service gives
 	city, cityZh string // the city's English name, and its Chinese name when one is known
 }
 

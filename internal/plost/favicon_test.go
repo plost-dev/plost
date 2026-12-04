@@ -10,14 +10,19 @@ import (
 
 // get calls the handler the way the router does: with the path parameter already decoded.
 func faviconGet(name string) *httptest.ResponseRecorder {
+	return faviconGetFor(&App{}, name)
+}
+
+func faviconGetFor(a *App, name string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest("GET", "/favicon/sources/x", nil)
 	req.SetPathValue("name", name)
 	rec := httptest.NewRecorder()
-	(&App{}).faviconSource(rec, req)
+	a.faviconSource(rec, req)
 	return rec
 }
 
-func TestFaviconRoutesPublicNamesToFaviconLa(t *testing.T) {
+func TestFaviconRoutesPublicNamesThroughVerifiedLocalCache(t *testing.T) {
+	cache := newFaviconFixture(t)
 	for _, c := range [][2]string{
 		{"github.com", "github.com"}, {"cnnic.cn", "cnnic.cn"}, {"php.net", "php.net"},
 		{"Google", "google.com"}, {"Bing", "bing.com"}, {"X (Twitter)", "x.com"},
@@ -27,9 +32,9 @@ func TestFaviconRoutesPublicNamesToFaviconLa(t *testing.T) {
 		{"www.github.com/path", "github.com"}, {"https://例子.中国/", "xn--fsqu00a.xn--fiqs8s"},
 		{"news.ycombinator.com", "news.ycombinator.com"},
 	} {
-		rec := faviconGet(c[0])
-		if rec.Code != 302 || rec.Header().Get("Location") != "https://favicon.la/"+c[1] {
-			t.Errorf("%q: got %d %q, want 302 to %s", c[0], rec.Code, rec.Header().Get("Location"), c[1])
+		rec := faviconGetFor(&App{favicons: cache}, c[0])
+		if rec.Code != 200 || rec.Header().Get("Location") != "" || cache.load(c[1]) == nil {
+			t.Errorf("%q: expected verified local icon for %s", c[0], c[1])
 		}
 		if rec.Header().Get("Referrer-Policy") != "no-referrer" {
 			t.Errorf("%q: referrer is not suppressed", c[0])
@@ -74,6 +79,7 @@ func TestFaviconTableCoversTheBundledSources(t *testing.T) {
 
 func TestFaviconRouteIsPublicAndDecodesNames(t *testing.T) {
 	x := newTestApp(t)
+	x.app.favicons = newFaviconFixture(t)
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for path, want := range map[string]string{
 		"/favicon/sources/github.com":                            "https://favicon.la/github.com",
@@ -89,14 +95,14 @@ func TestFaviconRouteIsPublicAndDecodesNames(t *testing.T) {
 		}
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		if want != "" && (resp.StatusCode != 302 || resp.Header.Get("Location") != want) {
-			t.Errorf("%s: got %d %q, want 302 to %s", path, resp.StatusCode, resp.Header.Get("Location"), want)
+		if want != "" && (resp.StatusCode != 200 || resp.Header.Get("Location") != "" || x.app.favicons.load(strings.TrimPrefix(want, "https://favicon.la/")) == nil) {
+			t.Errorf("%s: expected verified local icon", path)
 		}
 		if want == "" && (resp.StatusCode != 200 || !strings.HasPrefix(string(body), "<svg")) {
 			t.Errorf("%s: got %d, want a local placeholder", path, resp.StatusCode)
 		}
-		if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "https://favicon.la") {
-			t.Errorf("%s: the page policy must allow the icon service", path)
+		if want!="" && !strings.Contains(resp.Header.Get("Content-Security-Policy"),"default-src 'none'") {
+			t.Errorf("%s: cached images must have an isolated policy", path)
 		}
 	}
 }

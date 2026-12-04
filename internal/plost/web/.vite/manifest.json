@@ -1,0 +1,93 @@
+{
+  "_rolldown-runtime-WkwZ5CU-.min.js": {
+    "file": "assets/rolldown-runtime-WkwZ5CU-.min.js",
+    "name": "rolldown-runtime"
+  },
+  "_theme-19d3a5ae.min.js": {
+    "file": "assets/theme-19d3a5ae.min.js",
+    "src": "_theme-19d3a5ae.min.js"
+  },
+  "_vendor-DVEL-0M8.min.js": {
+    "file": "assets/vendor-DVEL-0M8.min.js",
+    "name": "vendor",
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.min.js"
+    ]
+  },
+  "index.html": {
+    "file": "assets/index-CTov26fc.min.js",
+    "name": "index",
+    "src": "index.html",
+    "isEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.min.js",
+      "_vendor-DVEL-0M8.min.js"
+    ],
+    "dynamicImports": [
+      "src/locales/ja.json",
+      "src/locales/ko.json",
+      "src/locales/ru.json",
+      "src/locales/zh-TW.json",
+      "node_modules/opencc-js/dist/esm/cn2t.js",
+      "node_modules/mapbox-gl/dist/mapbox-gl.js"
+    ],
+    "css": [
+      "assets/index-C2VA1Biz.min.css"
+    ],
+    "assets": [
+      "assets/world-50m-B4F1VHuq.bin",
+      "assets/world-regions-l8sq3DzW.bin"
+    ]
+  },
+  "node_modules/mapbox-gl/dist/mapbox-gl.css": {
+    "file": "assets/mapbox-gl-Bdh_bark.min.css",
+    "src": "node_modules/mapbox-gl/dist/mapbox-gl.css"
+  },
+  "node_modules/mapbox-gl/dist/mapbox-gl.js": {
+    "file": "assets/mapbox-gl-DRLg53_k.min.js",
+    "name": "mapbox-gl",
+    "src": "node_modules/mapbox-gl/dist/mapbox-gl.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.min.js"
+    ]
+  },
+  "node_modules/opencc-js/dist/esm/cn2t.js": {
+    "file": "assets/cn2t-Dd0tZOxD.min.js",
+    "name": "cn2t",
+    "src": "node_modules/opencc-js/dist/esm/cn2t.js",
+    "isDynamicEntry": true
+  },
+  "src/assets/world-50m.bin": {
+    "file": "assets/world-50m-B4F1VHuq.bin",
+    "src": "src/assets/world-50m.bin"
+  },
+  "src/assets/world-regions.bin": {
+    "file": "assets/world-regions-l8sq3DzW.bin",
+    "src": "src/assets/world-regions.bin"
+  },
+  "src/locales/ja.json": {
+    "file": "assets/ja-oWD37gJ8.min.js",
+    "name": "ja",
+    "src": "src/locales/ja.json",
+    "isDynamicEntry": true
+  },
+  "src/locales/ko.json": {
+    "file": "assets/ko-Bo-SMNpW.min.js",
+    "name": "ko",
+    "src": "src/locales/ko.json",
+    "isDynamicEntry": true
+  },
+  "src/locales/ru.json": {
+    "file": "assets/ru-DjMHiv6Q.min.js",
+    "name": "ru",
+    "src": "src/locales/ru.json",
+    "isDynamicEntry": true
+  },
+  "src/locales/zh-TW.json": {
+    "file": "assets/zh-TW-CVUufiBY.min.js",
+    "name": "zh-TW",
+    "src": "src/locales/zh-TW.json",
+    "isDynamicEntry": true
+  }
+}

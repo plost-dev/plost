@@ -43,7 +43,9 @@ func TestLongRangeReportsAreKeptButOnlineNowIsFresh(t *testing.T) {
 		t.Errorf("24h report is never kept: %+v", got)
 	}
 	// A restored backup is another database: nothing counted before it is shown.
+	x.app.mu.Lock()
 	x.app.epoch++
+	x.app.mu.Unlock()
 	if got := report("28d").Overview; got.Pageviews != 2 {
 		t.Errorf("report after a new epoch: %+v", got)
 	}

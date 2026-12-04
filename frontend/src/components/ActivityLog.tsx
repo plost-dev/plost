@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import { useT, intlLocale } from "~/lib/i18n"
 import { CountryFlag } from "./icons"
 import { UIIcon } from "./UIIcon"
@@ -9,18 +9,16 @@ import { countryName } from "~/lib/countries"
 import { isDirectSource } from "~/lib/source-icons"
 import { isBuiltInEvent, reportValueLabel } from "~/lib/report-values"
 import type { RecentEvent } from "~/lib/ch"
+import { activityTimestamp, orderActivityRows, type ActivityOrder } from "~/lib/activity-order"
 
 const EVENT_ICONS: Record<string, string> = { pageview: "eye", session: "user", "Outbound Link: Click": "external", "File Download": "download", "404": "warn" }
 
-function timestamp(value: string) {
-  return new Date(value.includes("T") ? value : value.replace(" ", "T") + "Z")
-}
-
-export function ActivityLog({rows, timezone, hasMore}: {rows: RecentEvent[]; timezone: string; hasMore: boolean}) {
+export function ActivityLog({rows, timezone, footerStatus}: {rows: RecentEvent[]; timezone: string; footerStatus?: ReactNode}) {
   const {t, locale} = useT()
   const [query, setQuery] = useState("")
   const [kind, setKind] = useState("all")
   const [page, setPage] = useState(0)
+  const [order, setOrder] = useState<ActivityOrder>("desc")
   const types = [{id:"all",label:"全部记录"}, {id:"pageview",label:"页面浏览"}, {id:"session",label:"新会话"}, {id:"custom",label:"自定义事件"}]
   const matchesKind = (row: RecentEvent, value: string) => value === "all" || (value === "custom" ? !["session","pageview"].includes(row.name) : row.name === value)
   const eventLabel = (name: string) => reportValueLabel("event", name, locale)
@@ -28,7 +26,8 @@ export function ActivityLog({rows, timezone, hasMore}: {rows: RecentEvent[]; tim
   const filtered = useMemo(()=>rows.filter(row=>matchesKind(row,kind) && [row.name,eventLabel(row.name),isBuiltInEvent(row.name) ? "" : t("自定义事件"),row.pathname,row.source,isDirectSource(row.source) ? t("直接访问") : "",countryName(row.country,locale),row.browser,row.os,row.device,deviceLabel(row.device)].join(" ").toLowerCase().includes(query.trim().toLowerCase())),[rows,kind,query,locale,t])
   const lastPage = Math.max(0, Math.ceil(filtered.length/20)-1)
   const currentPage = Math.min(page,lastPage)
-  const visible = filtered.slice(currentPage*20,(currentPage+1)*20)
+  const ordered = useMemo(()=>orderActivityRows(filtered,order),[filtered,order])
+  const visible = ordered.slice(currentPage*20,(currentPage+1)*20)
   const dateFormat = new Intl.DateTimeFormat(intlLocale(locale), {timeZone:timezone,month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"})
   return <Surface className="activity-log-panel">
     <div className="activity-log-tools">
@@ -37,10 +36,10 @@ export function ActivityLog({rows, timezone, hasMore}: {rows: RecentEvent[]; tim
       </div>
       <label className="activity-search"><UIIcon name="search" /><span className="sr-only">{t("搜索活动记录")}</span><input type="search" className="squircle input" placeholder={t("搜索页面、来源、国家或设备")} value={query} onChange={event=>{setQuery(event.target.value);setPage(0)}} /></label>
     </div>
-    <div className="activity-log-caption"><span>{t("匹配 {0} 条记录",{0:filtered.length})}</span><span>{t("时间由新到旧")} · {timezone}</span></div>
+    <div className="activity-log-caption"><span>{t("匹配 {0} 条记录",{0:filtered.length})}</span><ActionButton className="btn-sm activity-order" onClick={()=>{setOrder(order === "desc" ? "asc" : "desc");setPage(0)}}>{t(order === "desc" ? "从新到旧" : "从旧到新")}</ActionButton></div>
     <div className="activity-columns" aria-hidden="true"><span>{t("时间")}</span><span>{t("事件与页面")}</span><span>{t("国家/地区")}</span><span>{t("来源与设备")}</span></div>
     {visible.length ? <ol className="activity-records">{visible.map((row,index)=>{
-      const date=timestamp(row.time)
+      const date=activityTimestamp(row.time)
       const time=Number.isNaN(date.getTime()) ? row.time : dateFormat.format(date)
       const label=eventLabel(row.name)
       const custom=!isBuiltInEvent(row.name)
@@ -54,7 +53,7 @@ export function ActivityLog({rows, timezone, hasMore}: {rows: RecentEvent[]; tim
         <dl className="activity-detail-facts">
           <div className="squircle is-wide"><dt>{t("页面路径")}</dt><dd><code>{row.pathname || "/"}</code></dd></div>
           <div className="squircle"><dt>{t("来源")}</dt><dd><ReportValue kind="source" name={row.source} wrap interactive={false}/></dd></div>
-          <div className="squircle"><dt>{t("时间")}</dt><dd>{time}<span className="activity-detail-zone">{timezone}</span></dd></div>
+          <div className="squircle"><dt>{t("时间")}</dt><dd>{time}</dd></div>
           {([["国家/地区","country",row.country],["浏览器","browser",row.browser],["操作系统","os",row.os],["设备","device",row.device]] as const).map(([name,kind,value])=><div key={kind} className="squircle">
             <dt>{t(name)}</dt>
             <dd>{value ? <ReportValue kind={kind} name={value} wrap interactive={false}/> : <span className="activity-detail-unknown">{t("未知")}</span>}</dd>
@@ -63,6 +62,6 @@ export function ActivityLog({rows, timezone, hasMore}: {rows: RecentEvent[]; tim
         </dl>
       </details></li>
     })}</ol> : <div className="activity-empty"><UIIcon name="activity"/><strong>{t(rows.length ? "没有匹配的活动记录" : "所选时间范围内没有活动")}</strong><p>{t(rows.length ? "尝试调整关键词或事件类型。" : "网站收到访问或自定义事件后，将在这里显示。")}</p>{query || kind !== "all" ? <ActionButton onClick={()=>{setQuery("");setKind("all");setPage(0)}}>{t("清除筛选")}</ActionButton> : null}</div>}
-    <footer className="activity-pagination"><p>{t(hasMore ? "仅展示所选范围内最新 200 条，搜索与类型筛选作用于这些记录。" : "搜索与类型筛选作用于当前已加载记录。")}</p><div><ActionButton className="btn-sm" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>{t("上一页")}</ActionButton><span>{currentPage+1} / {lastPage+1}</span><ActionButton className="btn-sm" disabled={currentPage>=lastPage} onClick={()=>setPage(currentPage+1)}>{t("下一页")}</ActionButton></div></footer>
+    <footer className="activity-pagination"><div className="activity-pagination-meta">{footerStatus}</div><div><ActionButton className="btn-sm" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>{t("上一页")}</ActionButton><span>{currentPage+1} / {lastPage+1}</span><ActionButton className="btn-sm" disabled={currentPage>=lastPage} onClick={()=>setPage(currentPage+1)}>{t("下一页")}</ActionButton></div></footer>
   </Surface>
 }
