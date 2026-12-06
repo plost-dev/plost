@@ -12,6 +12,8 @@ export function TooltipGroup({ children, className = "", anchorSelector, ...prop
     if (!root || !tip || !copy) return
     let active: HTMLElement | null = null
     let dismissed: HTMLElement | null = null
+    // The trigger under the pointer while a menu silenced tooltips; it gets its tooltip once the menu closes.
+    let waiting: HTMLElement | null = null
     const triggerFor = (target: EventTarget | null) => {
       const trigger = target instanceof Element ? target.closest<HTMLElement>("[data-tooltip]") : null
       return trigger && root.contains(trigger) ? trigger : null
@@ -22,15 +24,23 @@ export function TooltipGroup({ children, className = "", anchorSelector, ...prop
       if (remaining.length) trigger.setAttribute("aria-describedby", remaining.join(" "))
       else trigger.removeAttribute("aria-describedby")
     }
-    const hide = () => {
-      tip.dataset.show = "false"
+    /** immediate skips the fade-out: moving onto a neighbouring control must not leave the old label behind. */
+    const hide = (immediate = false) => {
+      if (immediate && tip.dataset.show === "true") {
+        tip.style.transition = "none"
+        tip.dataset.show = "false"
+        void tip.offsetWidth
+        tip.style.transition = ""
+      } else tip.dataset.show = "false"
       tip.setAttribute("aria-hidden", "true")
       removeDescription(active)
       active = null
     }
-    const blocked = () => !!root.querySelector('[data-tooltip][aria-expanded="true"]')
+    // Any open menu in the group (with or without its own tooltip, e.g. the footer language menu) silences tooltips.
+    const blocked = () => !!root.querySelector('[aria-expanded="true"]:is([data-tooltip], [aria-haspopup])')
     const place = (trigger: HTMLElement) => {
-      if (trigger === dismissed || blocked() || trigger.matches(":disabled, [aria-disabled='true']")) { hide(); return }
+      waiting = blocked() && trigger !== dismissed ? trigger : null
+      if (trigger === dismissed || waiting || trigger.matches(":disabled, [aria-disabled='true']")) { hide(); return }
       const label = trigger.dataset.tooltip
       if (!label) { hide(); return }
       const showing = tip.dataset.show === "true"
@@ -59,11 +69,15 @@ export function TooltipGroup({ children, className = "", anchorSelector, ...prop
     const over = (event: PointerEvent) => {
       if (event.pointerType !== "mouse" && event.pointerType !== "pen") return
       const next = triggerFor(event.target)
-      if (!next) return
+      if (!next) {
+        // A control in the group that has no tooltip of its own takes over at once.
+        if (event.target instanceof Element && event.target.closest("button, a, [role='menu']")) { waiting = null; if (active) hide(true) }
+        return
+      }
       if (next !== dismissed) dismissed = null
       if (next !== active) place(next)
     }
-    const leave = () => { dismissed = null; hide() }
+    const leave = () => { dismissed = null; waiting = null; hide() }
     const focus = (event: FocusEvent) => {
       const next = triggerFor(event.target)
       if (next) { if (next !== dismissed) dismissed = null; place(next) }
@@ -79,7 +93,11 @@ export function TooltipGroup({ children, className = "", anchorSelector, ...prop
       hide()
     }
     const reposition = () => { if (active) place(active) }
-    const observer = new MutationObserver(() => { if (blocked()) hide(); else reposition() })
+    const observer = new MutationObserver(() => {
+      if (blocked()) hide(true)
+      else if (waiting) place(waiting)
+      else reposition()
+    })
     observer.observe(root, { subtree: true, attributes: true, attributeFilter: ["aria-expanded", "data-tooltip", "disabled"] })
     root.addEventListener("pointerover", over)
     root.addEventListener("pointerleave", leave)

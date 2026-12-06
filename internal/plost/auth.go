@@ -123,7 +123,7 @@ func (a *App) setup(w http.ResponseWriter, r *http.Request) error {
 	in.Email = strings.ToLower(strings.TrimSpace(in.Email))
 	in.Name = strings.TrimSpace(in.Name)
 	if !validEmail(in.Email) || in.Name == "" || len(in.Name) > 100 || !validPassword(in.Password) {
-		return failure(400, "请填写姓名、有效邮箱，以及至少 8 个字符的密码（最长 72 字节）")
+		return failure(400, "请填写昵称、有效邮箱，以及至少 8 个字符的密码（最长 72 字节）")
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
 	if err != nil {
@@ -500,5 +500,6 @@ func (l *limiter) allow(scope, key string, max int, period time.Duration) bool {
 
 // uiLocales are the interface languages the frontend ships (frontend/src/lib/i18n.tsx LOCALES).
 var uiLocales = map[string]bool{
-	"zh-CN": true, "zh-TW": true, "en": true, "ru": true, "ja": true, "ko": true,
+	"zh-CN": true, "zh-TW": true, "en": true, "ja": true, "ko": true, "ru": true,
+	"de": true, "fr": true, "es": true, "id": true, "th": true, "vi": true,
 }

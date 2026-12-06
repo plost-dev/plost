@@ -5,7 +5,7 @@
 ## 自动检查
 
 - `tools/verify.sh`：go vet、go test、`-race`、`CGO_ENABLED=0` 构建、导入器 `go mod tidy -diff`、前端 typecheck / check:unused / check:locales / check:zh-tw / check:icons。报告完成前运行。
-- `internal/plost/agent_rules_test.go`：密码框只用 `PasswordInput`、禁止 `.blob()`、设置页静态路径、界面不出现 allow-outbound、六种语言前后端同步、设置页服务端白名单、禁止 `count(DISTINCT user_id)`。
+- `internal/plost/agent_rules_test.go`：密码框只用 `PasswordInput`、禁止 `.blob()`、设置页静态路径、界面不出现 allow-outbound、界面语言前后端同步、设置页服务端白名单、禁止 `count(DISTINCT user_id)`。
 - `keys_storage_test.go`、`backup_cloud_test.go`：页面保存的 Key 只进 env 文件、不进数据库；新增可在页面保存的 Key 时加进这两个测试。
 - `bot_test.go`：新增爬虫规则前先加真实浏览器样本（如 Pinterest、Instagram 内置浏览器），避免误伤。
 - `.claude/hooks/guard-bash.py`：拦截启动 Safari、打印 env 与备份文件、`git add -A` / `commit -a`。
@@ -40,7 +40,7 @@
 - 尺寸统一用 `design-tokens.css`：后台控件 40px，卡片内边距 16px。卡片用 1px gray-200 边框、无阴影、20px 圆角；卡片标题不加图标，设置页不加使用说明卡片。
 - 带纵轴的图表用 `lib/axis.ts` 的 `axisScale`/`formatAxisTick`（整千取整），精确值只在悬浮时显示。
 - 账号密码最少 8 个字符，不加复杂度规则（上限是 bcrypt 能处理的 72 字节）；备份密码至少 12 个字符。
-- 文案以简体中文原文为键。改文案后运行 `bun run check:locales`；繁体只改 `scripts/build-zh-tw.ts` 后重新生成；日文、韩文、俄文为人工翻译，译文要和英文差不多短。样式用逻辑方向（`ms-`/`pe-`/`inset-inline`），所有语言的数字都用 0–9。
+- 文案以简体中文原文为键。改文案后运行 `bun run check:locales`；繁体只改 `scripts/build-zh-tw.ts` 后重新生成；日文、韩文、俄文为人工翻译，译文要和英文差不多短。德、法、西、印尼、泰、越语还在翻译中（`PARTIAL_LOCALES`），缺的文字显示英文，翻完一种就从这个集合移除，检查随之变严。样式用逻辑方向（`ms-`/`pe-`/`inset-inline`），所有语言的数字都用 0–9。
 - 本机核对：多个实例同在 localhost 时 Cookie 会互相覆盖，要用 `127.0.0.1:端口`（Passkey 例外，必须用 localhost）。无界面 Chrome 要用 `--user-agent` 换成普通标识，否则会被机器人过滤。
 
 ## 架构

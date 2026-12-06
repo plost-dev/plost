@@ -15,8 +15,10 @@ export function useOutsidePress(open: boolean, onClose: () => void) {
 }
 
 /** Keep the panel mounted so the supplied accordion recipe can animate both directions. */
-export function DropdownPanel({ open, children, className = "", surfaceClassName = "", style, initialFocusRef, onClose }: {
-  open: boolean; children: ReactNode; className?: string; surfaceClassName?: string; style?: CSSProperties; initialFocusRef?: RefObject<HTMLElement | null>; onClose?: () => void
+/** motion "panel" (Transitions.dev Panel reveal: the card rises out of its bottom edge) suits a card that opens
+ *  upwards from a bar, such as the footer language menu; every other menu keeps the accordion. */
+export function DropdownPanel({ open, children, className = "", surfaceClassName = "", style, initialFocusRef, onClose, motion = "accordion" }: {
+  open: boolean; children: ReactNode; className?: string; surfaceClassName?: string; style?: CSSProperties; initialFocusRef?: RefObject<HTMLElement | null>; onClose?: () => void; motion?: "accordion" | "panel"
 }) {
   const close = useRef(onClose); close.current = onClose
   useEffect(() => {
@@ -30,6 +32,11 @@ export function DropdownPanel({ open, children, className = "", surfaceClassName
     document.addEventListener("keydown", escape)
     return () => document.removeEventListener("keydown", escape)
   }, [open, initialFocusRef])
+  if (motion === "panel") return <div className={`motion-dropdown ${className}`} data-open={String(open)} style={style} aria-hidden={!open} inert={!open}>
+    <div className="t-panel-clip"><div className="t-panel-slide" data-open={String(open)}>
+      <div className={`app-dropdown-surface ${surfaceClassName}`}>{children}</div>
+    </div></div>
+  </div>
   return <div className={`t-acc motion-dropdown ${className}`} data-open={String(open)} style={style} aria-hidden={!open} inert={!open}>
     <div className="t-acc-panel"><div className="t-acc-panel-inner">
       <div className={`app-dropdown-surface ${surfaceClassName}`}>{children}</div>

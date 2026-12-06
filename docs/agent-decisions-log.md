@@ -208,3 +208,21 @@
 - 2026-11-10 用户选定个人部署版页脚标语为「轻快统计，清爽呈现」，替换原「看清每一次访问」并同步六语言。仅更新共享页脚 footer.own，不同步其他产品或擅自改动产品主标题。
 
 - 2026-12-05 用户要求单机版能在网页里一键导入 Umami：「设置 → 数据导入」（`/settings/import`，`UmamiImportPanel.tsx`；服务端 `umami_online.go`，读取端 `umami_source.go` 由命令行与网页共用，pgx 已在主模块）。接口 `GET /api/import/umami`、`GET /api/import/umami/sites`、`POST /api/import/umami/{connect,start,cancel}`、`DELETE /api/import/umami/sites/{domain}`。导入不停服务：每批 1000 条短事务并持 `a.mu` 读锁，结束后像恢复那样递增 epoch、清报表缓存；每个网站只导入到第一条实时事件之前；按天对账失败或取消时只删除本次写入（id 大于开始时的最大 id）的 Umami 行和本次新建的网站。同一时间只有一个导入/删除任务，导入期间拒绝恢复备份。Umami 地址不存库、不写日志。测试：`umami_online_test.go`（三种存储都要过），真实 PostgreSQL 用一次性容器。
+
+- 2026-12-06 用户选定新标语「轻 · 快 · 省 · 美」/「Light · Fast · Lean · Beautiful」，取代「轻快统计，清爽呈现」。共享页脚 `footer.own` 与初始化页（`/setup`）副标题都用这条，初始化页原说明「创建此实例的管理员账号。完成后将关闭公开注册。」已删除。日、韩、俄分别为「軽く · 速く · 無駄なく · 美しく」「가볍게 · 빠르게 · 알뜰하게 · 아름답게」「Легко · Быстро · Экономно · Красиво」，繁中由脚本生成。
+- 2026-12-06 用户要求初始化页（`/setup`）的 Logo、标题和背景做成 hero 图，与下面的表单合成一张卡片：直接复用登录页的 `login-card` / `login-band` / `LoginBandEffect` / `login-body`，名字、邮箱、密码字段加上与登录页相同的输入框图标。动效跟随本机登录页的选择（`resolveLoginEffect()`，默认极光）；初始化页不放动效切换菜单。
+- 2026-12-06 用户把界面语言扩到 12 种：简中、繁中、英、日、韩、俄，新增德（de）、法（fr）、西（es）、印尼（id）、泰（th）、越（vi）。新语言立即进语言菜单，先只翻译创建管理员页面及其页脚（16 条），其余显示英文；它们登记在 `i18n.tsx` 的 `PARTIAL_LOCALES`，`check-locales.ts` 对它们只报进度、不判失败。泰语日期固定公历（`th-u-ca-gregory-nu-latn`）。`check-build-assets.ts` 把语言包单独计数，不占 10 个 JS 的预算。
+- 2026-12-06 用户要求页脚放语言菜单：页脚右侧图标组最前面，鼠标悬停弹出、点按也可打开，两列、每项带 1:1 正方形国旗（`/images/flags/1x1/`）；手机上铺满屏幕宽度。登录后保存到账号，未登录保存在本机 `plost:locale`。
+- 2026-12-06 德、法、西、印尼、泰、越语补上登录页（含两步验证、Passkey 报错、6 种登录动效名、登录相关服务端报错），每种 47 条。登录动效菜单改为按内容加宽（`w-max min-w-40 max-w-64`），长译文不再截断。
+- 2026-12-06 用户要求页脚语言菜单用 Transitions.dev「Modal open/close」动效：打开 250ms、关闭 150ms、从 0.96 缩放并淡入，缓动 `cubic-bezier(0.22, 1, 0.36, 1)`，减少动效时关闭；配方写在 `motion.css` 的 `.t-modal`，`DropdownPanel` 加 `motion="modal"`，其余下拉仍用手风琴。未运行 transitions.dev 的 npx 安装命令，参数从其页面读取。菜单卡片相对整行页脚定位，浮在页脚上方 8px，不压页脚，右缘与页脚图标组对齐；手机上左右与页脚边距对齐。
+- 2026-12-06 用户定 setup 页第一个字段叫「昵称」（与账号设置的 `profile.nickname` 一致，原「名字」已删除），服务端报错同步为「请填写昵称、有效邮箱……」，12 种语言同步。setup 页三个输入框保持 45px，「创建管理员」按钮 50px（`.setup-submit`，只作用于 setup，登录页按钮仍 45px）。
+- 2026-12-06 用户要求页脚控件切换时前一个立刻消失：`TooltipGroup` 遇到组内不带提示的控件（如语言按钮）立即隐藏提示、不淡出；组内弹出菜单（`aria-haspopup`）展开时不显示提示，菜单关闭后补显示指针所在按钮的提示。语言菜单移到相邻页脚按钮时立即关闭（`.t-modal.is-instant` 不播淡出）；卡片下方悬停过渡区只到页脚行上沿，不得盖住 GitHub、官网按钮。
+- 2026-12-06 用户把页脚语言菜单动效换成 Transitions.dev「Panel reveal」，取代当天的 Modal open/close（`.t-modal` 已删除）：打开 400ms、关闭 350ms，沿 Y 轴移动面板自身高度的一半（`--panel-translate-y: 50%`），透明度 0↔1、模糊 2px↔0，缓动 `cubic-bezier(0.22, 1, 0.36, 1)`，减少动效时关闭。配方在 `motion.css` 的 `.t-panel-slide`，`.t-panel-clip` 裁掉面板底边以下部分，所以卡片从底边升起、不叠到页脚上；`DropdownPanel` 用 `motion="panel"`。未运行 transitions.dev 的 npx 命令，参数从其页面读取。
+- 2026-12-06 修复：Panel reveal 收起时面板下移半个高度，只用 clip-path 会把页面撑长，页脚下出现空白；`.t-panel-clip` 另加 `overflow: clip; overflow-clip-margin: 48px`。setup、登录页在 1024×768、1600×1000、手机宽度下页面高度都等于窗口高度。登录页与 setup 共用 `SiteFooter`，语言菜单效果相同。
+- 2026-12-06 用户选定语言菜单选中样式：浅紫底块（accent 10%，悬停 14%）、紫色文字、600 字重，对勾换成实心 accent 圆底白色对勾（18px）。比较过的另一款「描边 + 圆形对勾」只取了圆形对勾。
+- 2026-12-06 用户不喜欢语言菜单原来的圆形对勾，改用共用的 `SuccessCheck`（accent，与添加网站向导完成步骤相同），每次打开菜单播一次画勾动画。印尼语菜单名只写「Indonesia」（去掉 Bahasa）。菜单宽度改为按内容（`max-content`），原固定 22rem 偏宽；手机上仍铺满页脚宽度。
+
+## 2026-12-06 刷新时页面主题闪烁
+
+- 原因：页面加载前的 `public/theme.js` 只读浏览器缓存的 `plost:theme`，而这个值只在本浏览器里切换主题时才写入；账户主题和缓存不一致时，刷新先按缓存画一帧，再被 React 改成账户主题，页脚等区域一白一黑。
+- 处理：页脚主题组件在首帧绘制前（useLayoutEffect）应用账户主题，并把它写回 `plost:theme`，之后刷新直接用对的主题；`theme.js` 的语言列表同步为 12 种。

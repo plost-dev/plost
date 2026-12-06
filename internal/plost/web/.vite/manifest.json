@@ -3,9 +3,9 @@
     "file": "assets/rolldown-runtime-WkwZ5CU-.min.js",
     "name": "rolldown-runtime"
   },
-  "_theme-19d3a5ae.min.js": {
-    "file": "assets/theme-19d3a5ae.min.js",
-    "src": "_theme-19d3a5ae.min.js"
+  "_theme-bcff0c1f.min.js": {
+    "file": "assets/theme-bcff0c1f.min.js",
+    "src": "_theme-bcff0c1f.min.js"
   },
   "_vendor-DVEL-0M8.min.js": {
     "file": "assets/vendor-DVEL-0M8.min.js",
@@ -15,7 +15,7 @@
     ]
   },
   "index.html": {
-    "file": "assets/index-CTov26fc.min.js",
+    "file": "assets/index-RZ2wggF3.min.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -24,15 +24,21 @@
       "_vendor-DVEL-0M8.min.js"
     ],
     "dynamicImports": [
+      "src/locales/de.json",
+      "src/locales/es.json",
+      "src/locales/fr.json",
+      "src/locales/id.json",
       "src/locales/ja.json",
       "src/locales/ko.json",
       "src/locales/ru.json",
+      "src/locales/th.json",
+      "src/locales/vi.json",
       "src/locales/zh-TW.json",
       "node_modules/opencc-js/dist/esm/cn2t.js",
       "node_modules/mapbox-gl/dist/mapbox-gl.js"
     ],
     "css": [
-      "assets/index-C2VA1Biz.min.css"
+      "assets/index-qFP_jUEm.min.css"
     ],
     "assets": [
       "assets/world-50m-B4F1VHuq.bin",
@@ -66,26 +72,62 @@
     "file": "assets/world-regions-l8sq3DzW.bin",
     "src": "src/assets/world-regions.bin"
   },
+  "src/locales/de.json": {
+    "file": "assets/de-HR9sf84-.min.js",
+    "name": "de",
+    "src": "src/locales/de.json",
+    "isDynamicEntry": true
+  },
+  "src/locales/es.json": {
+    "file": "assets/es-CgXF3JRU.min.js",
+    "name": "es",
+    "src": "src/locales/es.json",
+    "isDynamicEntry": true
+  },
+  "src/locales/fr.json": {
+    "file": "assets/fr-BRIbTypN.min.js",
+    "name": "fr",
+    "src": "src/locales/fr.json",
+    "isDynamicEntry": true
+  },
+  "src/locales/id.json": {
+    "file": "assets/id-eVfPM20h.min.js",
+    "name": "id",
+    "src": "src/locales/id.json",
+    "isDynamicEntry": true
+  },
   "src/locales/ja.json": {
-    "file": "assets/ja-oWD37gJ8.min.js",
+    "file": "assets/ja-DM7QEM5c.min.js",
     "name": "ja",
     "src": "src/locales/ja.json",
     "isDynamicEntry": true
   },
   "src/locales/ko.json": {
-    "file": "assets/ko-Bo-SMNpW.min.js",
+    "file": "assets/ko-B7fyJBPw.min.js",
     "name": "ko",
     "src": "src/locales/ko.json",
     "isDynamicEntry": true
   },
   "src/locales/ru.json": {
-    "file": "assets/ru-DjMHiv6Q.min.js",
+    "file": "assets/ru-CMfMrKEK.min.js",
     "name": "ru",
     "src": "src/locales/ru.json",
     "isDynamicEntry": true
   },
+  "src/locales/th.json": {
+    "file": "assets/th-BrFJOU79.min.js",
+    "name": "th",
+    "src": "src/locales/th.json",
+    "isDynamicEntry": true
+  },
+  "src/locales/vi.json": {
+    "file": "assets/vi-DWcWYTQL.min.js",
+    "name": "vi",
+    "src": "src/locales/vi.json",
+    "isDynamicEntry": true
+  },
   "src/locales/zh-TW.json": {
-    "file": "assets/zh-TW-CVUufiBY.min.js",
+    "file": "assets/zh-TW-DWyllBR9.min.js",
     "name": "zh-TW",
     "src": "src/locales/zh-TW.json",
     "isDynamicEntry": true

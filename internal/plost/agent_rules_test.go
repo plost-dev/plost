@@ -67,7 +67,7 @@ func TestRuleFrontendSourceBans(t *testing.T) {
 	})
 }
 
-// The six UI languages are listed twice: LOCALES in i18n.tsx and uiLocales on the server.
+// The UI languages are listed twice: LOCALES in i18n.tsx and uiLocales on the server.
 func TestRuleUILocalesMatchFrontend(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(frontendSrc, "lib/i18n.tsx"))
 	if err != nil {

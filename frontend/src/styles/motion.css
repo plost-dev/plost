@@ -317,3 +317,44 @@ html[data-theme="dark"] .t-tt {
 
 /* Keep inline metrics aligned with their accompanying labels. */
 .number-pop { font-variant-numeric:tabular-nums; line-height:1.15; white-space:nowrap; }
+
+/* transitions-panel-reveal.css (Panel reveal). The panel slides on the Y axis, fades 0 ↔ 1 and cross-blurs
+   --panel-blur ↔ 0 on one duration / ease; --panel-translate-y is the travel (e.g. half the panel's height).
+   .t-panel-clip is the optional clipping wrapper: it hides the panel below its own bottom edge, so the panel
+   rises out of that edge, while leaving room for the shadow on the other sides. */
+:root {
+  --panel-open-dur: 400ms;
+  --panel-close-dur: 350ms;
+  --panel-translate-y: calc(187px * 0.5);
+  --panel-blur: 2px;
+  --panel-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+.t-panel-slide {
+  transform: translateY(var(--panel-translate-y));
+  opacity: 0;
+  filter: blur(var(--panel-blur));
+  pointer-events: none;
+  transition:
+    transform var(--panel-close-dur) var(--panel-ease),
+    opacity   var(--panel-close-dur) var(--panel-ease),
+    filter    var(--panel-close-dur) var(--panel-ease);
+  will-change: transform, opacity, filter;
+}
+.t-panel-slide[data-open="true"] {
+  transform: translateY(0);
+  opacity: 1;
+  filter: blur(0);
+  pointer-events: auto;
+  transition:
+    transform var(--panel-open-dur) var(--panel-ease),
+    opacity   var(--panel-open-dur) var(--panel-ease),
+    filter    var(--panel-open-dur) var(--panel-ease);
+}
+/* clip-path only hides the travel; overflow: clip also keeps it out of the page's scrollable area, or the panel
+   waiting below its edge would lengthen the page. The clip margin leaves room for the shadow. */
+.t-panel-clip { clip-path: inset(-48px -48px 0 -48px); overflow: clip; overflow-clip-margin: 48px; }
+/* Handing over to a neighbouring control: vanish at once instead of sliding away. */
+.is-instant .t-panel-slide:not([data-open="true"]) { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .t-panel-slide { transition: none !important; }
+}

@@ -171,7 +171,7 @@ function LoginEffectMenu({ effect, onChange }: { effect: LoginEffect, onChange: 
       aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>
       <UIIcon name="shirt" />
     </button>
-    <DropdownPanel open={open} initialFocusRef={checked} onClose={close} className="absolute end-0 top-full z-60 mt-1.5 min-w-40" surfaceClassName="squircle choice-menu login-effect-menu"><div role="menu" aria-label={label}>
+    <DropdownPanel open={open} initialFocusRef={checked} onClose={close} className="absolute end-0 top-full z-60 mt-1.5 w-max min-w-40 max-w-64" surfaceClassName="squircle choice-menu login-effect-menu"><div role="menu" aria-label={label}>
       {LOGIN_EFFECTS.map(item => <button key={item.value} ref={item.value === effect ? checked : undefined} type="button" role="menuitemradio" aria-checked={item.value === effect}
         className={`squircle choice-menu-item login-effect-item${item.value === effect ? " is-active" : ""}`}
         onClick={() => { onChange(item.value); setOpen(false) }}>

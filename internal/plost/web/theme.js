@@ -6,7 +6,7 @@
     document.documentElement.dataset.siteLayout = localStorage.getItem('litestats:site-layout') === 'grid' ? 'grid' : 'compact';
     // Same order and detection as frontend/src/lib/i18n.tsx (LOCALES / browserLocale), so the document language is
     // right before React loads. A saved choice wins; otherwise the first browser language Plost speaks.
-    const locales = ["zh-CN", "zh-TW", "en", "ru", "ja", "ko"];
+    const locales = ["zh-CN", "zh-TW", "en", "ja", "ko", "ru", "de", "fr", "es", "id", "th", "vi"];
     const stored = localStorage.getItem("plost:locale");
     let locale = locales.indexOf(stored) >= 0 ? stored : "";
     if (!locale) {

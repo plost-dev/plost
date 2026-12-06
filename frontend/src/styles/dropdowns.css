@@ -1,4 +1,5 @@
-/* All detached menus use DropdownPanel. Only the supplied accordion recipe owns motion. */
+/* All detached menus use DropdownPanel. Only the supplied Transitions.dev recipe (accordion, or panel reveal
+   inside the panel host) owns motion. */
 .motion-dropdown {
   animation:none;
   transform:none;

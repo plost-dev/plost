@@ -34,7 +34,10 @@ function inspect(base:string){
     return [page,{js:size(js),css:size(css)}]
   }))
   const assets=readdirSync(resolve(base,"assets"))
-  return {hashedJS:assets.filter(file=>file.endsWith(".js")).length,hashedCSS:assets.filter(file=>file.endsWith(".css")).length,pages:pageResults}
+  // Each language catalog is its own lazily loaded chunk; it is counted apart so adding a language does not eat the budget.
+  const catalogs=new Set(readdirSync(resolve("src/locales")).filter(file=>file.endsWith(".json")).map(file=>file.slice(0,-5)))
+  const isCatalog=(file:string)=>catalogs.has(file.replace(/-[\w-]{8}\.min\.js$/,""))
+  return {hashedJS:assets.filter(file=>file.endsWith(".js")&&!isCatalog(file)).length,catalogJS:assets.filter(isCatalog).length,hashedCSS:assets.filter(file=>file.endsWith(".css")).length,pages:pageResults}
 }
 const after=inspect(directory)
 for(const [page,value] of Object.entries(after.pages)){

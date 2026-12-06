@@ -1,13 +1,15 @@
 import { DropdownPanel, useOutsidePress } from "~/components/DropdownPanel"
 import { UserAvatar } from "./UserAvatar"
 import { Link, useRouter, useRouterState, type AnyRouter } from "@tanstack/react-router"
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import { BrandMark } from "./BrandMark"
-import { GithubGlyph, MoonGlyph, SunGlyph } from "./FooterGlyphs"
+import { GithubGlyph, LanguageGlyph, MoonGlyph, SunGlyph } from "./FooterGlyphs"
 import { logoutFn, trafficPulseFn, updateProfileFn } from "~/lib/actions"
 import { clearSettingsCache } from "~/lib/settings-cache"
 import { numberShort } from "~/lib/format"
-import { useT } from "~/lib/i18n"
+import { LOCALES, useT, type Locale } from "~/lib/i18n"
+import { CountryFlag } from "./icons"
+import { SuccessCheck } from "./SuccessCheck"
 import { createThemeUpdate } from "~/lib/theme-update"
 import { showToast } from "~/lib/toast"
 import { TooltipGroup } from "./TooltipGroup"
@@ -90,6 +92,7 @@ export function SiteFooter({ user }: { user?: ShellUser }) {
         </p>
         <FooterPulse user={user} visible={visible} />
         <TooltipGroup className="site-footer-links" anchorSelector=".site-footer">
+          <FooterLanguage user={user} />
           {user ? <FooterTheme user={user} /> : null}
           <a href="https://github.com/plost-dev/plost" target="_blank" rel="noopener noreferrer" className="squircle site-footer-tool site-footer-github" aria-label={t("GitHub 仓库")} data-tooltip={t("GitHub 仓库")}>
             <GithubGlyph />
@@ -101,6 +104,71 @@ export function SiteFooter({ user }: { user?: ShellUser }) {
       </div>
     </footer>
   )
+}
+
+/** Opens on hover with a mouse and on click or tap otherwise; signed in, the choice is saved to the account,
+ *  signed out it is kept on this device (plost:locale, read by rootPreferencesFn). */
+function FooterLanguage({ user }: { user?: ShellUser }) {
+  const { locale, setLocale, t } = useT()
+  const router = useRouter()
+  const [open, setOpen] = useState(false)
+  // Set synchronously: a click can arrive before React re-renders after the pointerenter that opened the menu.
+  const openedByHover = useRef(false)
+  const [focusChecked, setFocusChecked] = useState(false)
+  // Closing because the pointer went to a neighbouring control skips the slide-away.
+  const [instant, setInstant] = useState(false)
+  const [pending, setPending] = useState(false)
+  const close = () => setOpen(false)
+  const boxRef = useOutsidePress(open, close)
+  const checked = useRef<HTMLButtonElement>(null)
+  const leaveTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), [])
+  const choose = async (next: Locale) => {
+    setOpen(false)
+    if (next === locale) return
+    setPending(true)
+    try {
+      if (user) await updateProfileFn({ data: { locale: next } })
+      else localStorage.setItem("plost:locale", next)
+      await setLocale(next)
+      if (user) await router.invalidate()
+    } catch {
+      showToast("保存失败", "error")
+    } finally {
+      setPending(false)
+    }
+  }
+  const label = t("语言")
+  return <div className="site-footer-language" ref={boxRef}
+    onPointerEnter={event => { if (event.pointerType !== "mouse") return; window.clearTimeout(leaveTimer.current); if (!open) { openedByHover.current = true; setFocusChecked(false) } setInstant(false); setOpen(true) }}
+    onPointerLeave={event => {
+      if (event.pointerType !== "mouse") return
+      // Straight onto a neighbouring footer control: close at once. Otherwise wait, so the pointer can cross the
+      // gap up to the card.
+      const to = event.relatedTarget instanceof Element ? event.relatedTarget.closest(".site-footer-tool") : null
+      if (to) { window.clearTimeout(leaveTimer.current); setInstant(true); close(); return }
+      leaveTimer.current = window.setTimeout(close, 180)
+    }}>
+    <button type="button" className="squircle site-footer-tool" disabled={pending} aria-label={label}
+      aria-haspopup="menu" aria-expanded={open} onClick={event => {
+        // The first mouse click after hovering keeps the menu the hover opened; later clicks and keys toggle it.
+        const keep = openedByHover.current && event.detail > 0
+        openedByHover.current = false
+        setFocusChecked(true)
+        setInstant(false)
+        if (!keep) setOpen(value => !value)
+      }}>
+      <LanguageGlyph />
+    </button>
+    <DropdownPanel open={open} initialFocusRef={focusChecked ? checked : undefined} onClose={close} motion="panel" className={`language-menu-panel${instant ? " is-instant" : ""}`} surfaceClassName="squircle choice-menu language-menu"><div role="menu" aria-label={label} className="language-menu-grid">
+      {LOCALES.map(item => <button key={item.code} ref={item.code === locale ? checked : undefined} type="button" role="menuitemradio" aria-checked={item.code === locale}
+        className={`squircle choice-menu-item language-menu-item${item.code === locale ? " is-active" : ""}`} onClick={() => void choose(item.code)}>
+        <CountryFlag code={item.flag} shape="square" className="language-menu-flag" />
+        <span className="choice-menu-name" lang={item.code}>{item.name}</span>
+        {item.code === locale ? <SuccessCheck key={String(open)} tone="accent" animate={open} className="language-menu-check" /> : null}
+      </button>)}
+    </div></DropdownPanel>
+  </div>
 }
 
 export function Shell({
@@ -216,9 +284,12 @@ function FooterTheme({ user }: { user: NonNullable<ShellUser> }) {
   const theme = change?.theme || user.theme || "system"
   const systemDark = useSyncExternalStore(subscribeSystemTheme, systemIsDark, () => false)
   const dark = theme === "dark" || (theme === "system" && systemDark)
-  useEffect(() => {
+  // Applied before the first paint, and remembered for public/theme.js, so a reload opens in the account's theme
+  // instead of flashing the browser's last one first.
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light"
-  }, [dark])
+    if (!change?.pending) try { localStorage.setItem("plost:theme", theme) } catch {}
+  }, [dark, theme, change?.pending])
   useEffect(() => {
     if (change?.failed && !reportedFailures.has(change)) {
       reportedFailures.add(change)

@@ -6,10 +6,20 @@ export const LOCALES = [
   { code: "zh-CN", name: "简体中文", flag: "cn" },
   { code: "zh-TW", name: "繁體中文", flag: "tw" },
   { code: "en", name: "English", flag: "gb" },
-  { code: "ru", name: "Русский", flag: "ru" },
   { code: "ja", name: "日本語", flag: "jp" },
   { code: "ko", name: "한국어", flag: "kr" },
+  { code: "ru", name: "Русский", flag: "ru" },
+  { code: "de", name: "Deutsch", flag: "de" },
+  { code: "fr", name: "Français", flag: "fr" },
+  { code: "es", name: "Español", flag: "es" },
+  { code: "id", name: "Indonesia", flag: "id" },
+  { code: "th", name: "ไทย", flag: "th" },
+  { code: "vi", name: "Tiếng Việt", flag: "vn" },
 ] as const
+
+/** Languages still being translated: only some pages have their own text, the rest falls back to English.
+ *  scripts/check-locales.ts reports what they miss without failing. */
+export const PARTIAL_LOCALES: ReadonlySet<string> = new Set(["de", "fr", "es", "id", "th", "vi"])
 
 export type Locale = typeof LOCALES[number]["code"]
 const LOCALE_CODES: ReadonlySet<string> = new Set(LOCALES.map(item => item.code))
@@ -25,6 +35,8 @@ export function isChinese(locale: string) {
 /** The BCP 47 tag handed to Intl formatters; English keeps day-month order. Digits stay Western (0–9) in every
  *  language, so dates match the counters and charts next to them. */
 export function intlLocale(locale: string) {
+  // Thai defaults to the Buddhist calendar (year 2569); keep the Gregorian year the charts use.
+  if (locale === "th") return "th-u-ca-gregory-nu-latn"
   return locale === "en" ? "en-GB" : `${locale}-u-nu-latn`
 }
 
@@ -131,7 +143,7 @@ const ZH: Record<string, string> = {
   "login.2fa_submit": "验证",
   "login.back": "返回登录",
   "login.create": "创建账号",
-  "footer.own": "轻快统计，清爽呈现",
+  "footer.own": "轻 · 快 · 省 · 美",
   "footer.sites": "{n} 个站点",
   "footer.today_visitors": "今日 {n} 访客",
   "footer.today_visits": "{n} 访问",
@@ -241,7 +253,7 @@ const EN: Record<string, string> = {
   "login.2fa_submit": "Verify",
   "login.back": "Back to sign in",
   "login.create": "Create an account",
-  "footer.own": "Light, fast analytics. Clean visuals.",
+  "footer.own": "Light · Fast · Lean · Beautiful",
   "footer.sites": "{n} sites",
   "footer.today_visitors": "{n} visitors today",
   "footer.today_visits": "{n} visits",

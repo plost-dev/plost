@@ -332,6 +332,31 @@ html[data-theme="dark"] .logo.plost-logo { --plost-pill: transparent; }
   .group\/report:hover .report-slide { translate: 0 0; }
 }
 
+/* Footer language menu: two columns of square flags in a card that floats just above the footer (anchored to
+   the footer row, not the button, so it never covers the footer), aligned with the footer's end edge. */
+.site-footer-inner { position: relative; }
+/* Footer tooltips are placed with position: fixed from .site-footer, so the group need not be the menu's anchor. */
+.site-footer-links.t-tt-group { position: static; }
+.site-footer-language { display: inline-flex; }
+.language-menu-panel { position: absolute; z-index: 60; bottom: calc(100% + 8px); inset-inline-end: var(--ui-page-gutter); width: max-content; max-width: calc(100% - 2 * var(--ui-page-gutter)); pointer-events: none; --panel-translate-y: 50%; }
+/* Keeps the hover alive while the pointer crosses the gap from the button up to the card; it reaches down to the
+   footer row's top padding, short of the neighbouring buttons. */
+.language-menu-panel::after { content: ""; position: absolute; inset-inline: 0; top: 100%; height: calc(8px + 0.65rem); }
+.language-menu-panel[data-open="true"]::after { pointer-events: auto; }
+.motion-dropdown .app-dropdown-surface.language-menu { padding: 6px; box-shadow: 0 16px 40px -20px rgb(0 0 0 / .35); }
+.language-menu-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 4px; }
+.motion-dropdown .app-dropdown-surface .language-menu-item { gap: 10px; padding-inline: 10px; }
+/* Selected language (2026-12-06): light accent block with accent text, and the shared Success check (accent). */
+.motion-dropdown .app-dropdown-surface .language-menu-item.is-active { background: color-mix(in srgb, var(--accent-color) 10%, transparent); color: var(--accent-text); font-weight: 600; }
+.motion-dropdown .app-dropdown-surface .language-menu-item.is-active:hover { background: color-mix(in srgb, var(--accent-color) 14%, transparent); }
+.language-menu-check { display: inline-flex; flex: none; margin-inline-start: auto; }
+.language-menu-check svg { width: 18px; height: 18px; }
+.language-menu-flag.country-flag { flex: none; width: 18px; height: 18px; border-radius: 0; object-fit: cover; box-shadow: 0 0 0 1px rgb(127 127 127 / 0.18); }
+@media (max-width: 640px) {
+  /* On a phone the card spans the footer's width, still sitting above it. */
+  .language-menu-panel { inset-inline: var(--ui-page-gutter); width: auto; }
+  .motion-dropdown .app-dropdown-surface .language-menu-item { gap: 8px; padding-inline: 8px; font-size: 0.8125rem; }
+}
 .choice-menu-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .choice-menu-check { flex: none; font-size: 0.8rem; }
 .site-footer-pulse {
@@ -1162,6 +1187,8 @@ html[data-theme="dark"] .settings-brand-logo-color.is-dark { display:block; }
 .login-label { font-size:var(--ui-text-body); line-height:20px; font-weight:500; color: var(--color-gray-800); }
 .login-actions { display:flex; flex-direction:column; gap:12px; }
 .login-body :is(.input,.ui-action) { line-height:24px; padding-block:0; }
+/* Setup: inputs keep the 45px sign-in size; the create-administrator button is 50px (2026-12-06). */
+.login-body .ui-action.setup-submit { --control-size: 50px; }
 .login-input { position: relative; display: block; color: var(--color-gray-400); }
 .login-input:focus-within { color: var(--analytics-accent); }
 .login-input .input { padding-inline-start: 44px; }
