@@ -854,11 +854,13 @@ html[data-theme="dark"] .logo.plost-logo { --plost-pill: transparent; }
 /* Shared surfaces keep navigation, dialogs, reports and forms in the same theme. */
 html[data-theme="dark"] {
   color-scheme: dark;
-  --surface: #0c0c0c;
-  --header-surface: #000000;
-  --color-gray-50: #000000;
-  --color-gray-100: #171717;
-  --color-gray-150: #202020;
+  /* Page #0a0a0a, cards #141414 (2026-12-07). The header matches the page; the two fills that sit on cards
+     (hover rows, chips) moved up with the card so they still show against it. */
+  --surface: #141414;
+  --header-surface: #0a0a0a;
+  --color-gray-50: #0a0a0a;
+  --color-gray-100: #1f1f1f;
+  --color-gray-150: #282828;
   --color-gray-200: #2c2c2c;
   --color-gray-300: #414141;
   --color-gray-400: #929292;

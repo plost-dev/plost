@@ -313,7 +313,8 @@ html[data-theme="dark"] .management-shell .settings-content :is(.ui-action[data-
 
 /* Site overview hero: totals and controls beside a dotted visitor globe. */
 .overview-hero { --sq-r:20px; position:relative; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,46%); grid-template-rows:auto minmax(0,1fr); height:216px; margin:32px 0 24px; overflow:hidden; border:1px solid var(--color-gray-200); background:var(--surface); --overview-globe-dot:var(--color-gray-500); --overview-globe-sphere:var(--color-gray-100); }
-html[data-theme="dark"] .overview-hero { --overview-globe-dot:#d4d4d8; --overview-globe-sphere:#050506; }
+/* The sphere stays a shade under the card (#141414), as it was under the old one. */
+html[data-theme="dark"] .overview-hero { --overview-globe-dot:#d4d4d8; --overview-globe-sphere:#0d0d0e; }
 /* The heading runs across the whole card, so all the buttons sit in one row in the top-right corner over the globe;
    the figures sit below it on the left. On wide screens the card is as tall as a site card in the card layout. */
 .overview-hero-head { position:relative; z-index:2; grid-column:1 / -1; grid-row:1; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 16px; padding:calc(var(--ui-card-padding) - 4px) var(--ui-card-padding) 0; pointer-events:none; }
@@ -443,8 +444,8 @@ html[data-theme="dark"] .overview-hero { --overview-globe-dot:#d4d4d8; --overvie
   --sparkline-point-duration:260ms;
   --sparkline-replay-ease:cubic-bezier(.4,0,.2,1);
 }
-/* Both layouts use the theme's readable ink; low-value marks remain distinct in the dark. */
-html[data-theme="dark"] .site-sparkline { color:var(--accent-text); }
+/* The trend keeps the accent fill of light mode in the dark too (2026-12-07, like the logo and other charts);
+   only its faint marks are lifted so low values stay visible. */
 html[data-theme="dark"] .site-sparkline-bar.is-muted { opacity:.6; }
 html[data-theme="dark"] .site-sparkline-heat { opacity:calc(.5 + .5 * var(--sparkline-level,0)); }
 html[data-theme="dark"] .site-sparkline-point[opacity] { opacity:.28; }

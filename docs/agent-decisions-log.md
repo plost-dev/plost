@@ -261,3 +261,5 @@
 - 文案不点名存储引擎（原文写死「提交到 SQLite」，而程序支持 SQLite / PostgreSQL / OpenDB），统一写「写入数据库」。
 - 深色主题的灰阶变量本身会反转，这一页的样式不再写 `html.dark` 覆盖。
 - 2026-12-07 用户要求页面不能因滚动条左右抖动：`html` 固定 `overflow-y: scroll` 加 `scrollbar-gutter: stable`，长短页面等宽；弹窗锁滚动改设在 `<html>` 上（`ReportDialog`、`SettingsForm`），不要再设 `body.style.overflow`，否则锁不住。
+- 2026-12-07 用户要求深色模式下站点卡片走势图保持原来的紫色，不要变成淡紫：删掉 `html[data-theme="dark"] .site-sparkline { color:var(--accent-text) }`，走势图在深色下和浅色用同一个强调色（与 2026-11-03「紫色填充在深色下保持不变」一致）。这取代 2026-11-10 记录里「仅深色 sparkline 使用 --accent-text 绘图色」那一句；同一条里的透明度调整（涨跌柱 0.6、热力格 0.5–1、峰值外圈 0.28）保留。
+- 2026-12-07 用户指定深色模式底色：页面背景 `#0a0a0a`（`--color-gray-50`，页头 `--header-surface` 跟随），卡片 `#141414`（`--surface`）。卡片上的两级填充随卡片一起上移，否则悬停行和小标签在新卡片上看不出来：`--color-gray-100` `#171717 → #1f1f1f`，`--color-gray-150` `#202020 → #282828`；首页地球球体 `#050506 → #0d0d0e`，仍比卡片略深。边框（`--color-gray-200`）和页脚（深色下 `#000`）未改。

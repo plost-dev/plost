@@ -34,7 +34,7 @@
     ]
   },
   "index.html": {
-    "file": "assets/index-C5d3pu5G.min.js",
+    "file": "assets/index-CAk1jn3b.min.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -57,7 +57,7 @@
       "../../../../../../../../Users/peter/projects/Plost/self-hosted-go/frontend/node_modules/mapbox-gl/dist/mapbox-gl.js"
     ],
     "css": [
-      "assets/index-CmanzZZ3.min.css"
+      "assets/index-DuYJ5dWO.min.css"
     ],
     "assets": [
       "assets/world-50m-B4F1VHuq.bin",
