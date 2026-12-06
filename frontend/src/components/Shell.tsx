@@ -1,5 +1,6 @@
 import { DropdownPanel, useOutsidePress } from "~/components/DropdownPanel"
 import { UserAvatar } from "./UserAvatar"
+import { UIIcon } from "./UIIcon"
 import { Link, useRouter, useRouterState, type AnyRouter } from "@tanstack/react-router"
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import { BrandMark } from "./BrandMark"
@@ -329,6 +330,9 @@ function SiteHeader({ user, search }: { user?: ShellUser, search?: React.ReactNo
   )
 }
 
+// Icons for the pages the account menu carries on narrow screens.
+const NAV_ICONS: Record<string, string> = { sites: "globe", api: "code" }
+
 function UserMenu({
   user,
   items,
@@ -342,12 +346,13 @@ function UserMenu({
   const { t } = useT()
   const [open, setOpen] = useState(false)
   const menuRef = useOutsidePress(open, () => setOpen(false))
+  const item = "squircle site-header-menu-item menu-material-item"
 
   return (
     <div className="relative" ref={menuRef}>
       <button
         type="button"
-        className="squircle site-header-account"
+        className="squircle site-header-account t-press"
         aria-label={t("账户菜单")}
         aria-expanded={open}
         aria-haspopup="menu"
@@ -355,18 +360,20 @@ function UserMenu({
       >
         <UserAvatar avatar={user.avatar} gravatarUrl={user.gravatarUrl} name={user.name || user.email} className="squircle site-header-avatar" />
       </button>
-      <DropdownPanel open={open} onClose={() => setOpen(false)} className="absolute top-full end-0 z-50 mt-2 w-48" surfaceClassName="squircle site-header-menu"><div role="menu">
+      <DropdownPanel open={open} onClose={() => setOpen(false)} motion="menu" origin="top-right" className="absolute top-full end-0 z-50 mt-2 w-48"
+        surfaceClassName="squircle site-header-menu menu-material"
+      ><div role="menu">
           {/* The menu bar is hidden on narrow screens, so its pages move in here; settings is the profile link below. */}
           <div className="site-header-menu-mobile">
-            {items.filter(item => item.key !== "account").map((item) => (
+            {items.filter(item => item.key !== "account").map((entry) => (
               <Link
-                key={item.key}
-                to={item.to}
-                aria-current={navActive(item.key, pathname) ? "page" : undefined}
-                className={`squircle site-header-menu-item${navActive(item.key, pathname) ? " is-active" : ""}`}
+                key={entry.key}
+                to={entry.to}
+                aria-current={navActive(entry.key, pathname) ? "page" : undefined}
+                className={`${item}${navActive(entry.key, pathname) ? " is-active" : ""}`}
                 onClick={() => setOpen(false)}
               >
-                {t(item.label)}
+                <UIIcon name={NAV_ICONS[entry.key] || "circle"} /><span className="menu-material-label">{t(entry.label)}</span>
               </Link>
             ))}
             <div className="site-header-menu-line" />
@@ -374,22 +381,22 @@ function UserMenu({
           <Link
             to="/settings"
             aria-current={pathname === "/settings" ? "page" : undefined}
-            className={`squircle site-header-menu-item${pathname === "/settings" ? " is-active" : ""}`}
+            className={`${item}${pathname === "/settings" ? " is-active" : ""}`}
             onClick={() => setOpen(false)}
           >
-            {t("个人资料设置")}
+            <UIIcon name="user" /><span className="menu-material-label">{t("个人资料设置")}</span>
           </Link>
           <div className="site-header-menu-line" />
           <button
             type="button"
-            className="squircle site-header-menu-item w-full text-start"
+            className={`${item} w-full text-start`}
             onClick={async () => {
               await logoutFn()
               clearSettingsCache()
               await router.navigate({ to: "/login" })
             }}
           >
-            {t("nav.logout")}
+            <UIIcon name="logout" /><span className="menu-material-label">{t("nav.logout")}</span>
           </button>
         </div></DropdownPanel>
     </div>

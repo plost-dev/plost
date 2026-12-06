@@ -15,7 +15,7 @@
     ]
   },
   "index.html": {
-    "file": "assets/index-DvdRNPdZ.min.js",
+    "file": "assets/index-D6Ge86wt.min.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -38,7 +38,7 @@
       "node_modules/mapbox-gl/dist/mapbox-gl.js"
     ],
     "css": [
-      "assets/index-UCdGW5LY.min.css"
+      "assets/index-CvIEuNTf.min.css"
     ],
     "assets": [
       "assets/world-50m-B4F1VHuq.bin",

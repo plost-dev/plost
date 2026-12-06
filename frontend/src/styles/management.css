@@ -215,13 +215,30 @@ html[data-theme="dark"] .management-shell .settings-content :is(.ui-action[data-
 .settings-danger-notice { padding:18px 20px; margin-bottom:28px; border:1px solid color-mix(in srgb,var(--color-red-500) 20%,var(--surface)); background:color-mix(in srgb,var(--color-red-500) 5%,var(--surface)); }
 .settings-danger-notice h3 { font-size:var(--ui-text-body); font-weight:600; color:var(--color-gray-900); }
 .settings-danger-notice p { margin-top:8px; font-size:var(--ui-text-body); line-height:1.7; color:var(--color-gray-600); }
-.tracking-snippet { border:1px solid var(--color-gray-200); min-width:0; }
-.tracking-snippet-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid var(--color-gray-200); background:var(--color-gray-50); }
-.tracking-snippet-toolbar > span { font:12px var(--ui-font-mono); color:var(--color-gray-500); }
-.tracking-snippet pre { margin:0; padding:var(--ui-card-padding); color:var(--color-gray-800); background:var(--surface); font:13px/1.8 var(--ui-font-mono); white-space:pre-wrap; overflow-wrap:anywhere; }
-.tracking-snippet > p { padding:12px; font-size:12px; color:var(--color-red-600); }
-.management-shell .settings-content .snippet-copy, .tracking-snippet .snippet-copy { --control-size:var(--ui-control-compact); width:var(--control-size); min-width:var(--control-size); height:var(--control-size); min-height:var(--control-size); padding:8px; border:0; background:transparent; box-shadow:none; }
+/* Code snippets are dark in both themes, with coloured syntax (2026-12-07). */
+.tracking-snippet { border:1px solid rgb(255 255 255 / .08); min-width:0; background:#111113; }
+.tracking-snippet-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid rgb(255 255 255 / .08); background:#18181b; }
+.tracking-snippet-toolbar > span { font:12px var(--ui-font-mono); color:#a1a1aa; }
+.tracking-snippet pre { margin:0; padding:var(--ui-card-padding); color:#d4d4d8; background:#111113; font:13px/1.8 var(--ui-font-mono); white-space:pre-wrap; overflow-wrap:anywhere; }
+.tracking-snippet .tok-tag { color:#ff7b9c; }
+.tracking-snippet .tok-attr { color:#c4b5fd; }
+.tracking-snippet .tok-str { color:#86efac; }
+.tracking-snippet .tok-kw { color:#ff7b9c; }
+.tracking-snippet .tok-fn { color:#7dd3fc; }
+.tracking-snippet .tok-num { color:#fbbf24; }
+.tracking-snippet .tok-com { color:#71717a; }
+.tracking-snippet > p { padding:12px; font-size:12px; color:#fca5a5; }
+/* Copy is the copy icon alone; after copying, the icon leaves upward and the green success check rises from below. */
+.management-shell .settings-content .snippet-copy, .tracking-snippet .snippet-copy { --control-size:32px; position:relative; overflow:hidden; width:var(--control-size); min-width:var(--control-size); height:var(--control-size); min-height:var(--control-size); padding:0; border:0; background:transparent; box-shadow:none; color:#a1a1aa; }
+.tracking-snippet .snippet-copy:hover { background:rgb(255 255 255 / .08); color:#fff; }
+.snippet-copy-icon { display:grid; place-items:center; transition:transform 260ms cubic-bezier(.22,1,.36,1), opacity 180ms; }
 .tracking-snippet .snippet-copy .ui-icon { width:16px; height:16px; }
+.snippet-copy[data-copied] .snippet-copy-icon { transform:translateY(-120%); opacity:0; }
+/* The wrapper centres the check and lifts it in; the check inside keeps its own draw animation. */
+.snippet-copy-done { position:absolute; inset:0; display:grid; place-items:center; animation:snippet-check-rise 320ms cubic-bezier(.22,1,.36,1) both; }
+.snippet-copy-check svg { display:block; width:20px; height:20px; }
+@keyframes snippet-check-rise { from { transform:translateY(120%); opacity:0; } }
+@media(prefers-reduced-motion:reduce) { .snippet-copy-icon { transition:none; } .snippet-copy-done { animation:none; } }
 .tracking-snippet-toolbar { padding:8px 12px; }
 .management-shell .management-heading .settings-back { --control-size:var(--ui-control-height); width:auto; min-width:0; padding-inline:14px; font-size:var(--ui-text-control); }
 .site-settings-workspace { margin:28px 0; border:1px solid var(--color-gray-200); background:var(--surface); }

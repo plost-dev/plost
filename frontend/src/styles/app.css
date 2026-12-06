@@ -697,21 +697,28 @@ html[data-theme="dark"] .logo.plost-logo { --plost-pill: transparent; }
   --sq-tl:0px; --sq-tr:0px; --sq-br:20px; --sq-bl:20px;
 }
 
-/* Add a website (2026-12-06): one centred 600px column (title, steps, card) in the middle of the page, over
+/* Add a website (2026-12-06): one centred 680px column (title, steps, card), over
    blueprint lines drawn a shade darker than the page: dashed guides, accent corner marks, crosshairs and edge ticks. */
 .management-shell:has(.new-site-page) { overflow-x:clip; }
 .management-shell > main:has(> .new-site-page) { display:grid; padding-bottom:0; }
-.new-site-page { position:relative; isolation:isolate; display:grid; place-items:center; padding:64px 0; }
-.new-site-wizard { max-width:600px; }
+/* The title and the steps stay put while the card below grows or shrinks per step: the column starts where the first
+   step (about 450px tall, with about 160px of header and footer) sits centred, whatever the current step's height. */
+.new-site-page { position:relative; isolation:isolate; display:grid; place-items:start center; /* 621px = header 69 + footer 62 + step-one wizard 490: equal air above and below inside the content area. */ padding:max(56px, calc((100dvh - 621px) / 2)) 0 72px; }
+.new-site-wizard { max-width:680px; }
+/* Inputs 42px, step buttons 46px (2026-12-07). */
+.new-site-wizard .setup-card { --ui-input-height:42px; }
+.new-site-wizard .wizard-actions .ui-action { --control-size:46px; }
+/* The way back (返回站点 / 上一步) sits at the left edge; the way forward stays on the right. */
+.new-site-wizard .wizard-actions:not(.is-complete) > :first-child:not(:only-child) { margin-inline-end:auto; }
 .new-site-title { margin-bottom:22px; text-align:center; font-size:24px; line-height:32px; font-weight:700; color:var(--color-gray-900); }
-.new-site-blueprint { --bp-line:var(--color-gray-200); --bp-half:390px; --bp-edge:36px; position:absolute; z-index:-1; inset-block:0; inset-inline:calc(50% - 50vw); pointer-events:none; }
+.new-site-blueprint { --bp-line:var(--color-gray-200); --bp-half:430px; --bp-edge:36px; position:absolute; z-index:-1; inset-block:0; inset-inline:calc(50% - 50vw); pointer-events:none; }
 /* Ruler ticks along the bottom and the left edge: a short one every 20px, a longer one every 100px. */
 .new-site-blueprint::before, .new-site-blueprint::after { content:""; position:absolute; }
 .new-site-blueprint::before { inset-inline:0; bottom:0; height:14px;
   background:repeating-linear-gradient(90deg, var(--bp-line) 0 1px, transparent 1px 100px), repeating-linear-gradient(90deg, var(--bp-line) 0 1px, transparent 1px 20px) bottom / 100% 7px no-repeat; }
 .new-site-blueprint::after { inset-block:0; left:0; width:14px;
   background:repeating-linear-gradient(var(--bp-line) 0 1px, transparent 1px 100px), repeating-linear-gradient(var(--bp-line) 0 1px, transparent 1px 20px) left / 7px 100% no-repeat; }
-.new-site-blueprint > :is(i, b, span) { position:absolute; display:block; }
+.new-site-blueprint > :is(i, b) { position:absolute; display:block; }
 /* Dashed guides: two vertical beside the column, two horizontal above and below it. */
 .new-site-blueprint > i { background:repeating-linear-gradient(var(--bp-dir, 180deg), var(--bp-line) 0 4px, transparent 4px 12px); }
 .new-site-blueprint > i:nth-of-type(1), .new-site-blueprint > i:nth-of-type(2) { inset-block:0; width:1px; }
@@ -727,17 +734,23 @@ html[data-theme="dark"] .logo.plost-logo { --plost-pill: transparent; }
 .new-site-blueprint > b:nth-of-type(3) { left:calc(50% - var(--bp-half)); bottom:var(--bp-edge); border-width:0 0 1.5px 1.5px; }
 .new-site-blueprint > b:nth-of-type(4) { left:calc(50% + var(--bp-half) - 25px); bottom:var(--bp-edge); border-width:0 1.5px 1.5px 0; }
 /* Crosshairs outside the guides. */
-.new-site-blueprint > span { top:calc(50% - 46px); width:92px; height:92px; border:1px dashed var(--color-gray-300); border-radius:50%;
+/* Crosshairs sit on the card's own middle, whatever its height. */
+.new-site-card { position:relative; }
+.new-site-cross { position:absolute; z-index:-1; top:calc(50% - 46px); width:92px; height:92px; border:1px dashed var(--color-gray-300); border-radius:50%; pointer-events:none;
   background:linear-gradient(var(--color-gray-300), var(--color-gray-300)) center / 32px 1px no-repeat, linear-gradient(var(--color-gray-300), var(--color-gray-300)) center / 1px 32px no-repeat; }
-.new-site-blueprint > span:nth-of-type(1) { left:calc(50% - var(--bp-half) - 156px); }
-.new-site-blueprint > span:nth-of-type(2) { left:calc(50% + var(--bp-half) + 64px); }
-@media(max-width:1180px) { .new-site-blueprint > span { display:none; } }
-@media(max-width:860px) { .new-site-blueprint { display:none; } .new-site-page { padding:24px 0 40px; place-items:start center; } .new-site-title { text-align:start; } }
-.wizard-review { display:grid; gap:var(--ui-gap-lg); font-size:var(--ui-text-body); line-height:var(--ui-line-body); }
-.wizard-review > div { display:grid; grid-template-columns:120px minmax(0,1fr); gap:var(--ui-gap-lg); }
+.new-site-cross:nth-of-type(1) { left:calc(50% - 430px - 156px); }
+.new-site-cross:nth-of-type(2) { left:calc(50% + 430px + 64px); }
+.new-site-title { display:flex; align-items:center; justify-content:center; gap:10px; }
+.new-site-title-mark { --sq-r:8px; display:grid; place-items:center; width:28px; height:28px; background:color-mix(in srgb, var(--accent-color) 12%, transparent); color:var(--accent-text); font-size:13px; }
+.wizard-step-icon { margin-inline-end:6px; font-size:.85em; opacity:.7; }
+@media(max-width:1260px) { .new-site-cross { display:none; } }
+@media(max-width:940px) { .new-site-blueprint { display:none; } .new-site-page { padding:24px 0 40px; place-items:start center; } .new-site-title { justify-content:flex-start; } }
+.wizard-review { display:grid; border:1px solid var(--color-gray-200); border-radius:14px; font-size:var(--ui-text-body); line-height:var(--ui-line-body); }
+.wizard-review > div { display:grid; grid-template-columns:120px minmax(0,1fr); align-items:center; gap:var(--ui-gap-lg); min-height:52px; padding:12px 18px; }
+.wizard-review > div + div { border-top:1px solid var(--color-gray-200); }
 .wizard-review dt { color:var(--color-gray-500); }
-.wizard-review dd { margin:0; color:var(--color-gray-900); overflow-wrap:anywhere; }
-@media(max-width:639px) { .wizard-review > div { grid-template-columns:minmax(0,1fr); gap:var(--ui-gap-xs); } }
+.wizard-review dd { margin:0; color:var(--color-gray-900); font-weight:500; text-align:end; overflow-wrap:anywhere; }
+@media(max-width:639px) { .wizard-review > div { grid-template-columns:minmax(0,1fr); gap:var(--ui-gap-xs); } .wizard-review dd { text-align:start; } }
 .wizard-steps {
   display: flex;
   align-items: center;

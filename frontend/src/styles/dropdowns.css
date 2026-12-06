@@ -65,3 +65,34 @@
   scale:none;
 }
 .control-trigger[aria-expanded="true"], .select-trigger[aria-expanded="true"] { background:var(--surface); color:var(--color-gray-700); border-color:var(--analytics-accent); }
+
+/* Account menu, nested-items style: borderless raised surface, chip rows, press feedback. */
+.motion-dropdown .app-dropdown-surface.squircle.menu-material {
+  --sq-r:12px;
+  padding:6px;
+  border:0;
+  box-shadow:0 0 0 1px rgb(0 0 0 / .06), 0 2px 6px rgb(0 0 0 / .06), 0 12px 32px rgb(0 0 0 / .12);
+}
+[data-theme="dark"] .motion-dropdown .app-dropdown-surface.squircle.menu-material {
+  box-shadow:0 0 0 1px rgb(255 255 255 / .1), 0 12px 32px rgb(0 0 0 / .5);
+}
+.motion-dropdown .menu-material.app-dropdown-surface .menu-material-item {
+  --sq-r:8px;
+  gap:8px;
+  min-height:34px;
+  padding:6px 8px;
+  cursor:pointer;
+  transition:background-color var(--hover-dur) ease, transform var(--press-dur) ease;
+}
+.motion-dropdown .menu-material.app-dropdown-surface .menu-material-item:not(:disabled):hover { background:rgb(0 0 0 / .05); }
+[data-theme="dark"] .motion-dropdown .menu-material.app-dropdown-surface .menu-material-item:not(:disabled):hover { background:rgb(255 255 255 / .08); }
+.motion-dropdown .menu-material.app-dropdown-surface .menu-material-item:not(:disabled):active { transform:scale(var(--press-scale)); }
+.menu-material-item > i { flex:none; width:16px; color:var(--color-gray-500); font-size:14px; text-align:center; }
+.menu-material-label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.menu-material .site-header-menu-line { margin:6px 2px; }
+.t-press { transition:transform var(--press-dur) ease, box-shadow 140ms; }
+.t-press:active { transform:scale(var(--press-scale)); }
+@media (prefers-reduced-motion:reduce) {
+  .motion-dropdown .menu-material.app-dropdown-surface .menu-material-item, .t-press { transition:none; }
+  .motion-dropdown .menu-material.app-dropdown-surface .menu-material-item:not(:disabled):active, .t-press:active { transform:none; }
+}

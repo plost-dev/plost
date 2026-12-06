@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, type CSSProperties, type ReactNode, type RefObject } from "react"
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react"
 
 export function useOutsidePress(open: boolean, onClose: () => void) {
   const boundary = useRef<HTMLDivElement>(null)
@@ -14,13 +14,32 @@ export function useOutsidePress(open: boolean, onClose: () => void) {
   return boundary
 }
 
+/** True for `ms` after `open` turns false, so a recipe can style its closing phase apart from its resting one. */
+function useClosing(open: boolean, ms: number) {
+  const [closing, setClosing] = useState(false)
+  const was = useRef(open)
+  useEffect(() => {
+    const before = was.current
+    was.current = open
+    if (!before || open) { setClosing(false); return }
+    setClosing(true)
+    const id = setTimeout(() => setClosing(false), ms)
+    return () => clearTimeout(id)
+  }, [open, ms])
+  return closing
+}
+
 /** Keep the panel mounted so the supplied accordion recipe can animate both directions. */
 /** motion "panel" (Transitions.dev Panel reveal: the card rises out of its bottom edge) suits a card that opens
  *  upwards from a bar, such as the footer language menu; every other menu keeps the accordion. */
-export function DropdownPanel({ open, children, className = "", surfaceClassName = "", style, initialFocusRef, onClose, motion = "accordion" }: {
-  open: boolean; children: ReactNode; className?: string; surfaceClassName?: string; style?: CSSProperties; initialFocusRef?: RefObject<HTMLElement | null>; onClose?: () => void; motion?: "accordion" | "panel"
+/** motion "menu" (Transitions.dev Menu dropdown: the menu scales up from the corner nearest its trigger and fades;
+ *  closing is shorter and barely shrinks). */
+export type DropdownOrigin = "top-left" | "top-right" | "top-center" | "bottom-left" | "bottom-center" | "bottom-right"
+export function DropdownPanel({ open, children, className = "", surfaceClassName = "", style, initialFocusRef, onClose, motion = "accordion", origin = "top-left" }: {
+  open: boolean; children: ReactNode; className?: string; surfaceClassName?: string; style?: CSSProperties; initialFocusRef?: RefObject<HTMLElement | null>; onClose?: () => void; motion?: "accordion" | "panel" | "menu"; origin?: DropdownOrigin
 }) {
   const close = useRef(onClose); close.current = onClose
+  const closing = useClosing(open, 150)
   useEffect(() => {
     if (!open || !close.current) return
     const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -32,6 +51,11 @@ export function DropdownPanel({ open, children, className = "", surfaceClassName
     document.addEventListener("keydown", escape)
     return () => document.removeEventListener("keydown", escape)
   }, [open, initialFocusRef])
+  if (motion === "menu") return <div className={`motion-dropdown ${className}`} data-open={String(open)} style={style} aria-hidden={!open} inert={!open}>
+    <div className={`t-dropdown${open ? " is-open" : closing ? " is-closing" : ""}`} data-origin={origin}>
+      <div className={`app-dropdown-surface ${surfaceClassName}`}>{children}</div>
+    </div>
+  </div>
   if (motion === "panel") return <div className={`motion-dropdown ${className}`} data-open={String(open)} style={style} aria-hidden={!open} inert={!open}>
     <div className="t-panel-clip"><div className="t-panel-slide" data-open={String(open)}>
       <div className={`app-dropdown-surface ${surfaceClassName}`}>{children}</div>

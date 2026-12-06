@@ -3,6 +3,7 @@ import { TrackingSnippet } from "~/components/TrackingSnippet"
 import { ActionButton, ActionLink } from "~/components/ActionButton"
 import { Surface } from "~/components/Surface"
 import { WizardSteps } from "~/components/WizardSteps"
+import { UIIcon } from "~/components/UIIcon"
 import { Navigate } from "@tanstack/react-router"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -47,10 +48,11 @@ function NewSitePage() {
   return (
     <Shell user={me}>
       <div className="new-site-page">
-      <div className="new-site-blueprint" aria-hidden="true"><i /><i /><i /><i /><b /><b /><b /><b /><span /><span /></div>
+      <div className="new-site-blueprint" aria-hidden="true"><i /><i /><i /><i /><b /><b /><b /><b /></div>
       <div className="new-site-wizard min-w-0 w-full">
-        <h1 className="new-site-title">{t("site.new_title")}</h1>
+        <h1 className="new-site-title"><span className="squircle new-site-title-mark" aria-hidden="true"><UIIcon name="plus" /></span>{t("site.new_title")}</h1>
         <WizardSteps step={created ? 4 : step} />
+        <div className="new-site-card"><span className="new-site-cross" aria-hidden="true" /><span className="new-site-cross" aria-hidden="true" />
         <Surface className={`setup-card bg-white shadow-sm${created ? " site-success-card" : ""}`}>
         {step === 1 ? (
           <form
@@ -164,6 +166,7 @@ function NewSitePage() {
           </div>
         ) : null}
         </Surface>
+        </div>
       </div>
       </div>
     </Shell>
