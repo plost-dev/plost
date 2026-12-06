@@ -3,13 +3,15 @@
 
 ## 开始使用
 
-从源码构建需要 Go 1.27 或更新版本。仓库包含已构建的网页资源，可直接编译：
+从源码构建需要 Go 1.27 或更新版本。仓库包含已构建的网页资源，可直接编译。新安装默认使用 OpenDB，需要先从 <https://github.com/gentpan/OpenDB> 构建原生库（`cargo build --release -p opendb-ffi`），把 `libopendb_ffi.so`（macOS 为 `.dylib`）放在 `plost` 程序旁边：
 
 ```sh
 go build -trimpath -ldflags='-s -w' -o plost ./cmd/plost
-./plost -configure -env-file ./plost.env -data ./data
-./plost -env-file ./plost.env -listen 127.0.0.1:3101 -data ./data
+cp /path/to/OpenDB/target/release/libopendb_ffi.* .
+./plost -listen 127.0.0.1:3101 -data ./data
 ```
+
+不准备原生库时加 `-database sqlite`，使用内置的 SQLite。
 
 打开 `http://127.0.0.1:3101`，创建唯一的实例管理员，然后添加网站。密码由你自己决定：至少 8 个字符，不限制字符类型，纯数字也可以（长度按字符计算，最长 72 字节）；每个密码框末尾的眼睛可以临时显示输入的内容。首次初始化完成后，公开注册永久关闭。一个管理员可以管理多个网站，也可以为不同服务器分别部署独立实例。
 
@@ -23,14 +25,15 @@ go build -trimpath -ldflags='-s -w' -o plost ./cmd/plost
 
 ### 选择数据库
 
-SQLite 和 PostgreSQL 使用相同的 Go 程序和统计界面。已有 SQLite 安装沿用原命令即可。新安装通过 `-configure` 选择数据库，该命令写入配置后退出。正常启动时使用相同的 `-env-file` 和 `-data`。
+OpenDB、SQLite 和 PostgreSQL 使用相同的 Go 程序和统计界面。没有指定引擎时按数据目录决定：已有安装沿用原引擎（已有 SQLite 安装沿用原命令即可，不会自动切换或迁移），空目录建成 OpenDB 安装。也可以通过 `-configure` 选择数据库，该命令写入配置后退出，正常启动时使用相同的 `-env-file` 和 `-data`。
 
-- **SQLite** 使用本机的 `plost.db`，适合希望简化运维的单机网站。
+- **OpenDB** 是新安装的默认值，使用本机的 `plost.odb`，需要原生库 `libopendb_ffi`。库放在程序旁边即可，放在别处用 `-opendb-library` 或 `PLOST_OPENDB_LIBRARY` 指定；找不到库时程序停止并说明原因，不会改用别的引擎。细节见 [OpenDB 部署与迁移](opendb.md)。
+- **SQLite** 使用本机的 `plost.db`，驱动已编进程序，用 `-database sqlite` 选择，适合不想准备原生库的单机网站。
 - **PostgreSQL** 适合高峰持续写入、多人同时查询大型报表或统计库增长较快的安装。例如，预计统计库每年增加 70～80 GB 时，向导推荐 PostgreSQL。请先创建专用空数据库，给 Plost 的连接账号在该库的 `public` 模式建表、读写数据的权限，使用一个 Plost 服务进程。GeoIP、导出临时文件等仍使用 `-data` 指定的本地目录。
 
 向导接受预计的年度数据库增长量（含索引），也可通过年浏览量估算，示例密度为每 100 万条事件约 0.59 GB。浏览量、自定义事件、字段长度和索引都会影响估算。VPS 控制台显示的网站传输流量衡量网络字节数，选型请填写统计库占用或页面浏览次数。向导的 50 GB/年是运维建议线；SQLite 的实际承载能力取决于查询、写入并发和机器资源。
 
-PostgreSQL 连接地址使用包含目标数据库名的 `postgresql://` 或 `postgres://` URI，账号密码中的特殊字符请百分号编码。在交互终端中隐藏输入，自动化安装可从私密环境注入 `PLOST_DATABASE_URL`。向导将 `PLOST_DATABASE_DRIVER=sqlite` 或 `PLOST_DATABASE_DRIVER=postgres` 以及选用 PostgreSQL 时的连接地址保存到只有属主可读写的 env 文件，请用服务账号运行向导。配置文件所在目录需预先存在。环境中同名变量优先。
+PostgreSQL 连接地址使用包含目标数据库名的 `postgresql://` 或 `postgres://` URI，账号密码中的特殊字符请百分号编码。在交互终端中隐藏输入，自动化安装可从私密环境注入 `PLOST_DATABASE_URL`。向导将 `PLOST_DATABASE_DRIVER`（`opendb`、`sqlite` 或 `postgres`）、选用 OpenDB 时填写的原生库路径以及选用 PostgreSQL 时的连接地址保存到只有属主可读写的 env 文件，请用服务账号运行向导。配置文件所在目录需预先存在。环境中同名变量优先。
 
 服务使用 `deploy/plost.service` 时，首次启动前以 `plost` 账号运行 `/usr/local/bin/plost -configure -data /var/lib/plost -env-file /etc/plost/plost.env`。已有数据库选择的配置可直接使用。将一个已投入使用的实例换到另一种存储时，请准备新的数据目录和目标数据库，再显式导入备份；仅修改驱动名不会搬迁数据。
 

@@ -13,12 +13,14 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/plost-dev/plost/internal/plost"
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )
 
 const driverKey = "PLOST_DATABASE_DRIVER"
 const urlKey = "PLOST_DATABASE_URL"
+const libraryKey = "PLOST_OPENDB_LIBRARY"
 
 func runConfigure(envFile, dataDir string) error {
 	w := setupWizard{input: bufio.NewReader(os.Stdin), output: os.Stdout}
@@ -109,6 +111,14 @@ func (w setupWizard) configure(envFile, dataDir, envDriver string) error {
 	if !existingSQLite && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	existingOpenDB := false
+	for _, name := range []string{"plost.odb", ".plost-opendb"} {
+		if _, err := os.Stat(filepath.Join(dataDir, name)); err == nil {
+			existingOpenDB = true
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
 	fmt.Fprintln(w.output, "Plost 个人版数据库设置。网站传输流量与统计数据库的大小是两种不同的计量。")
 	gb, err := w.amount("预计一年新增多少 GB 统计数据库（含索引）？未知请按回车。", false)
 	if err != nil {
@@ -128,18 +138,22 @@ func (w setupWizard) configure(envFile, dataDir, envDriver string) error {
 	if err != nil {
 		return err
 	}
-	suggest := "sqlite"
+	suggest := "opendb"
 	if writers == "yes" || gb >= 50 {
 		suggest = "postgres"
 		fmt.Fprintln(w.output, "建议 PostgreSQL。向导以约 50 GB/年或较高读写并发作为运维选型参考。个人版当前仍使用一个 Plost 服务进程。")
 	} else {
-		fmt.Fprintln(w.output, "建议 SQLite。单个服务进程可直接使用本地文件，部署步骤较少。")
+		fmt.Fprintln(w.output, "建议 OpenDB。单个服务进程直接使用本地文件，需要 OpenDB 原生库（"+plost.OpenDBSource+"）；不想准备原生库可以选 sqlite。")
 	}
 	if existingSQLite {
 		fmt.Fprintln(w.output, "所选数据目录已有 SQLite 数据，请选择 sqlite 继续使用。更换数据库需要使用新的数据目录并显式迁移。")
 		suggest = "sqlite"
 	}
-	driver, err := w.choose("选择存储 sqlite 或 postgres，回车使用 "+suggest+"。", map[string]string{"": suggest, "sqlite": "sqlite", "postgres": "postgres", "postgresql": "postgres"})
+	if existingOpenDB {
+		fmt.Fprintln(w.output, "所选数据目录已有 OpenDB 数据，请选择 opendb 继续使用。更换数据库需要使用新的数据目录并显式迁移。")
+		suggest = "opendb"
+	}
+	driver, err := w.choose("选择存储 opendb、sqlite 或 postgres，回车使用 "+suggest+"。", map[string]string{"": suggest, "opendb": "opendb", "sqlite": "sqlite", "postgres": "postgres", "postgresql": "postgres"})
 	if err != nil {
 		return err
 	}
@@ -149,8 +163,11 @@ func (w setupWizard) configure(envFile, dataDir, envDriver string) error {
 	if envDriver != "" && !strings.EqualFold(envDriver, driver) {
 		return errors.New("运行环境中的 PLOST_DATABASE_DRIVER 与所选数据库不同，请先核对已有配置")
 	}
-	if existingSQLite && driver == "postgres" {
-		return errors.New("数据目录已有 SQLite 实例，请使用新的数据目录配置 PostgreSQL")
+	if existingSQLite && driver != "sqlite" {
+		return errors.New("数据目录已有 SQLite 实例，请使用新的数据目录配置其他数据库")
+	}
+	if existingOpenDB && driver != "opendb" {
+		return errors.New("数据目录已有 OpenDB 实例，请使用新的数据目录配置其他数据库")
 	}
 	settings := driverKey + "=" + driver + "\n"
 	if driver == "postgres" {
@@ -164,6 +181,26 @@ func (w setupWizard) configure(envFile, dataDir, envDriver string) error {
 		}
 		settings += urlKey + "=\"" + value + "\"\n"
 	}
+	if driver == "opendb" {
+		found := plost.FindOpenDBLibrary()
+		label := "OpenDB 原生库 " + plost.OpenDBLibraryName() + " 的绝对路径。"
+		if found != "" {
+			label += "回车使用程序旁边的 " + found + "。"
+		} else {
+			label += "还没有可以先回车跳过，启动前把它放到 plost 程序旁边，或用 -opendb-library 指定。"
+		}
+		value, err := w.ask(label)
+		if err != nil {
+			return err
+		}
+		if value != "" {
+			info, statErr := os.Stat(value)
+			if !filepath.IsAbs(value) || statErr != nil || !info.Mode().IsRegular() || strings.ContainsAny(value, "\"\\") || strings.IndexFunc(value, func(r rune) bool { return unicode.IsControl(r) }) >= 0 {
+				return errors.New("请输入已存在的 OpenDB 原生库文件的绝对路径")
+			}
+			settings += libraryKey + "=\"" + value + "\"\n"
+		}
+	}
 	if err := appendDatabaseConfig(envFile, settings); err != nil {
 		return err
 	}
@@ -174,7 +211,7 @@ func (w setupWizard) configure(envFile, dataDir, envDriver string) error {
 func hasDatabaseConfig(contents []byte) bool {
 	for _, line := range strings.Split(string(contents), "\n") {
 		name, _, assigned := strings.Cut(strings.TrimPrefix(strings.TrimSpace(line), "export "), "=")
-		if assigned && (strings.TrimSpace(name) == driverKey || strings.TrimSpace(name) == urlKey) {
+		if assigned && (strings.TrimSpace(name) == driverKey || strings.TrimSpace(name) == urlKey || strings.TrimSpace(name) == libraryKey) {
 			return true
 		}
 	}

@@ -1,24 +1,27 @@
 # OpenDB 本地部署与迁移
 
-个人 Go 版支持真实 OpenDB 存储。默认 SQLite 保持原行为，已有安装不会自动切换。OpenDB 需要与当前源码匹配的原生动态库；没有把查询转给 SQLite 或 DuckDB。验收分别记录 macOS arm64 与 Linux amd64 的真实动态库运行；Linux 可执行文件的交叉构建本身不构成运行验收。
+个人 Go 版的新安装默认使用 OpenDB 存储（2026-12-07 起）：没有指定引擎时，空数据目录建成 OpenDB 安装，已有 SQLite 或 PostgreSQL 安装沿用原引擎，不会自动切换。OpenDB 需要与当前源码匹配的原生动态库，源码在 <https://github.com/gentpan/OpenDB>；没有把查询转给 SQLite 或 DuckDB。验收分别记录 macOS arm64 与 Linux amd64 的真实动态库运行；Linux 可执行文件的交叉构建本身不构成运行验收。
 
 ## 新安装
 
-先在 OpenDB 源码目录构建：
+先在 OpenDB 源码目录（<https://github.com/gentpan/OpenDB> 的 `main` 分支）构建：
 
 ```sh
 cargo build --release -p opendb-ffi
 ```
 
-再启动 Plost，显式使用一个新目录：
+把生成的库放在 `plost` 程序旁边，用一个新目录启动即可；库在别处时显式指定：
 
 ```sh
+plost -data /absolute/path/new-data
 plost -database opendb -opendb-library /absolute/path/libopendb_ffi.so -data /absolute/path/new-data
 ```
 
+找不到库时程序停止并说明原因，不会改用其他引擎；不使用 OpenDB 的新安装加 `-database sqlite`。
+
 macOS 的库名为 `libopendb_ffi.dylib`。也可以使用 env 文件中的 `PLOST_DATABASE_DRIVER=opendb` 与 `PLOST_OPENDB_LIBRARY=/absolute/path/library`；不设置 PostgreSQL URL。数据库为 `plost.odb`，目录标记为 `.plost-opendb`。标记存在但文件缺失时拒绝创建空替代库。
 
-OpenDB 由一个写入句柄独占；报表使用最多四个并行的已提交只读视图。捕获视图时短暂占用写连接，查询期间不占用它。视图通过页级旧版本保持一致，每个视图最多保留 256 MiB；超出预算会中止该读取，写入继续提交。不要增加连接池上限，不能同时用外部程序打开同一个库。安装向导仍推荐既有 SQLite/PostgreSQL 选项，OpenDB 通过明确配置启用。
+OpenDB 由一个写入句柄独占；报表使用最多四个并行的已提交只读视图。捕获视图时短暂占用写连接，查询期间不占用它。视图通过页级旧版本保持一致，每个视图最多保留 256 MiB；超出预算会中止该读取，写入继续提交。不要增加连接池上限，不能同时用外部程序打开同一个库。安装向导对多数安装推荐 OpenDB，预计每年约 50 GB 以上或并发很高时推荐 PostgreSQL，并可保存原生库路径。
 
 ## SQLite 转 OpenDB
 
@@ -50,7 +53,7 @@ OPENDB_TEST_LIBRARY=/absolute/path/library go test -count=1 ./...
 PLOST_TEST_BACKEND=opendb OPENDB_TEST_LIBRARY=/absolute/path/library go test -race -count=1 ./internal/plost
 ```
 
-默认测试仍覆盖 SQLite；指定后端时完整业务测试运行于 OpenDB。SQLite 页布局专用迁移用例继续明确创建 SQLite 测试库；原生迁移、丢失库拒绝初始化、失败恢复和长事件另有独立验收。
+自动测试默认仍跑在 SQLite 上（不需要原生库）；指定后端时完整业务测试运行于 OpenDB。SQLite 页布局专用迁移用例继续明确创建 SQLite 测试库；原生迁移、丢失库拒绝初始化、失败恢复和长事件另有独立验收。
 
 ## 部署验收与最终同步
 

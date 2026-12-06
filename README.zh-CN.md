@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://go.dev/"><img alt="Go 1.27" src="https://img.shields.io/badge/Go-1.27-18181b?style=flat-square&logo=go&logoColor=white&labelColor=27272a"></a>
-  <a href="https://www.sqlite.org/"><img alt="SQLite" src="https://img.shields.io/badge/SQLite-Embedded-18181b?style=flat-square&logo=sqlite&logoColor=white&labelColor=27272a"></a>
+  <a href="https://github.com/gentpan/OpenDB"><img alt="OpenDB" src="https://img.shields.io/badge/OpenDB-Embedded-18181b?style=flat-square&labelColor=27272a"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-18181b?style=flat-square&labelColor=27272a"></a>
 </p>
 
@@ -18,7 +18,7 @@
   <a href="docs/guide.md">使用与部署指南</a>
 </p>
 
-谁来过、从哪来、看了什么。Plost 把界面、追踪脚本和 SQLite 放在一个程序里：默认 SQLite 部署无需安装 Node.js、Bun、Go 运行环境或单独的数据库，也支持选择 PostgreSQL。空实例第一次启动时创建唯一的管理员，之后公开注册关闭。一个管理员可以管多个网站。
+谁来过、从哪来、看了什么。Plost 是一个 Go 程序，界面和追踪脚本都在里面。新安装把数据存进 [OpenDB](https://github.com/gentpan/OpenDB)：一个嵌入式数据库，Plost 从程序旁边的一个原生库文件加载它。也可以用内置的 SQLite（不用另装任何东西）或 PostgreSQL。三种方式都不需要在服务器上装 Node.js、Bun 或 Go 运行环境。空实例第一次启动时创建唯一的管理员，之后公开注册关闭。一个管理员可以管多个网站。
 
 统计口径靠近 Umami，两边的数字可以对着看。原始 IP 不保存。
 
@@ -48,15 +48,24 @@
 
 ## 三步开始
 
-需要 Go 1.27 或更新版本。仓库里已经带上构建好的网页，只装 Go 就能编译：
+编译 Plost 需要 Go 1.27 或更新版本，编译 OpenDB 原生库需要稳定版 Rust。仓库里已经带上构建好的网页。
 
 ```sh
+# 1. OpenDB 原生库
+git clone https://github.com/gentpan/OpenDB.git
+(cd OpenDB && cargo build --release -p opendb-ffi)
+
+# 2. Plost，把库放在程序旁边（Linux 是 .so，macOS 是 .dylib）
 git clone https://github.com/plost-dev/plost.git
 cd plost
 go build -trimpath -ldflags='-s -w' -o plost ./cmd/plost
-./plost -configure -env-file ./plost.env -data ./data
-./plost -env-file ./plost.env -listen 127.0.0.1:3101 -data ./data
+cp ../OpenDB/target/release/libopendb_ffi.* .
+
+# 3. 启动
+./plost -listen 127.0.0.1:3101 -data ./data
 ```
+
+不想装 Rust 的话，`./plost -database sqlite -listen 127.0.0.1:3101 -data ./data` 用内置的 SQLite，只需要上面的 Go 编译。
 
 打开 <http://127.0.0.1:3101>，创建管理员，再添加网站。密码至少 8 个字符，不限制字符类型，最长 72 字节（bcrypt 的上限）。这个账号创建之后，`/setup` 就不再开放。
 
@@ -66,7 +75,19 @@ go build -trimpath -ldflags='-s -w' -o plost ./cmd/plost
 
 ### 选择数据库
 
-新安装通过 `-configure` 选择 SQLite 或 PostgreSQL。向导写入配置后退出，正常启动使用相同的 `-env-file` 和 `-data`。已有 SQLite 安装沿用原命令即可。PostgreSQL 需要专用数据库，通过 `PLOST_DATABASE_DRIVER=postgres` 和 `PLOST_DATABASE_URL` 配置。已有实例更换存储时，准备独立的数据目录和目标数据库，再显式导入备份；只改驱动不会迁移数据。详见[数据库指南](docs/guide.md#选择数据库)。
+| 引擎 | 怎么选 | 需要什么 | 数据在哪 |
+| --- | --- | --- | --- |
+| **OpenDB**（新安装的默认值） | 不用写，或 `-database opendb` | 原生库 `libopendb_ffi.so`（macOS 是 `.dylib`），从 [gentpan/OpenDB](https://github.com/gentpan/OpenDB) 构建 | 数据目录里的 `plost.odb` |
+| **SQLite** | `-database sqlite` | 不需要，驱动已编进程序 | 数据目录里的 `plost.db` |
+| **PostgreSQL** | `PLOST_DATABASE_DRIVER=postgres` 加 `PLOST_DATABASE_URL` | 你自己运行的专用数据库 | 那个数据库里 |
+
+没有指定引擎时，Plost 看数据目录：目录里已经有安装的，继续用原来的引擎，所以已有的 SQLite 安装照原命令启动，不会被自动切换或迁移；空目录则建成 OpenDB 安装。
+
+OpenDB 的库放在 `plost` 程序旁边或当前目录就能找到。放在别处时用 `-opendb-library /绝对路径/libopendb_ffi.so` 或 `PLOST_OPENDB_LIBRARY` 指定。找不到库时程序停止并说明原因，不会悄悄改用别的引擎。库请从 OpenDB 的 `main` 分支构建，并和 Plost 一起更新：旧库可能打不开新库写出的数据库文件。
+
+`./plost -configure -env-file ./plost.env -data ./data` 会问几个关于预计规模和负载的问题，给出建议（多数安装建议 OpenDB，每年约 50 GB 以上或并发很高时建议 PostgreSQL），并把选择写进 env 文件。之后用相同的 `-env-file` 和 `-data` 启动。
+
+更换引擎不会搬数据。请用新的数据目录再导入备份，或用 `plost-migrate-opendb` 把 SQLite 安装转成 OpenDB。详见[数据库指南](docs/guide.md#选择数据库)和 [OpenDB 部署与迁移](docs/opendb.md)。
 
 ### 反向代理
 
@@ -99,6 +120,8 @@ Plost 听在本机，TLS 放在前面。`-origin` 写成对外的地址，登录
 | 参数 | 默认 | |
 | --- | --- | --- |
 | `-configure` | `false` | 选择数据库、写入配置后退出 |
+| `-database` | 空 | `opendb`、`sqlite` 或 `postgres`。留空时，已有数据目录沿用原引擎，新目录用 `opendb` |
+| `-opendb-library` | 空 | OpenDB 原生库的路径。留空时用程序旁边的那一个 |
 | `-listen` | `127.0.0.1:3101` | HTTP 监听地址 |
 | `-data` | `./data` | 数据目录 |
 | `-origin` | 空 | 对外地址，例如 `https://stats.example.com`。Cookie 加 `Secure`，并拒绝其他 Host |
@@ -117,8 +140,9 @@ Plost 听在本机，TLS 放在前面。`-origin` 写成对外的地址，登录
 
 | 变量 | |
 | --- | --- |
-| `PLOST_DATABASE_DRIVER` | 默认 `sqlite`，也可选 `postgres` |
+| `PLOST_DATABASE_DRIVER` | `opendb`、`sqlite` 或 `postgres`。不设置时，已有数据目录沿用原引擎，新目录用 `opendb` |
 | `PLOST_DATABASE_URL` | PostgreSQL 专用数据库连接地址 |
+| `PLOST_OPENDB_LIBRARY` | OpenDB 原生库的绝对路径，库不在程序旁边时使用 |
 | `PLOST_ENV_FILE` | 没有 `-env-file` 时使用的 env 文件路径 |
 | `PLOST_MAPBOX_TOKEN` | Mapbox 公开 Token（`pk.`）。`sk.` 私密密钥会被拒绝 |
 | `PLOST_GOOGLE_MAPS_KEY` | Google Maps JavaScript API 的 Key（`AIza`） |
@@ -133,7 +157,8 @@ Plost 听在本机，TLS 放在前面。`-origin` 写成对外的地址，登录
 
 | 路径 | |
 | --- | --- |
-| `plost.db` | SQLite 数据库。旁边可能有 `plost.db-wal` 和 `plost.db-shm` |
+| `plost.odb` | OpenDB 数据库，新安装的默认值。`.plost-opendb` 标记这个目录。程序运行时不要删除它的 WAL |
+| `plost.db` | 使用 SQLite 时的数据库。旁边可能有 `plost.db-wal` 和 `plost.db-shm` |
 | `plost.lock` | 进程运行时占用 |
 | `backups/` | 手动导出、定时备份，以及恢复前留下的快照 |
 | `geoip/GeoLite2.mmdb` | Plost 自己下载的城市库 |
@@ -193,11 +218,11 @@ curl --fail-with-body 'https://stats.example.com/api/v1/stats?period=summary' \
 
 ## 备份
 
-**设置 → 备份与恢复**下载 `.plostbk`。备份密码和账号密码分开，至少 12 字节，不会写在文件旁边。恢复需要账号密码、备份密码，以及确认文字 `RESTORE`。Plost 先保留恢复前快照，再恢复数据库。两种存储引擎均在 `backups/before-restore-*.db` 保存本地可移植 SQLite 快照。会话全部失效，用备份里的账号重新登录。
+**设置 → 备份与恢复**下载 `.plostbk`。备份密码和账号密码分开，至少 12 字节，不会写在文件旁边。恢复需要账号密码、备份密码，以及确认文字 `RESTORE`。Plost 先保留恢复前快照，再恢复数据库。三种存储引擎均在 `backups/before-restore-*.db` 保存本地可移植 SQLite 快照。会话全部失效，用备份里的账号重新登录。
 
 定时备份用同一格式，放在 `backups/scheduled/`，可以上传到公网 HTTPS 上的 R2 或 S3。程序不会删除桶里的旧对象。
 
-Go 版 SQLite 与 PostgreSQL 共用 `.plostbk` 格式。网页下载、本地备份及恢复使用流式处理，不设 1 GiB 固定上限，并检查可用磁盘空间；云上传当前使用单次 S3 PUT，单独受 5 GB 边界限制。
+OpenDB、SQLite 与 PostgreSQL 共用 `.plostbk` 格式。网页下载、本地备份及恢复使用流式处理，不设 1 GiB 固定上限，并检查可用磁盘空间；云上传当前使用单次 S3 PUT，单独受 5 GB 边界限制。
 
 旧版 PostgreSQL + ClickHouse 的 `.lsb` 不能直接恢复到 Go 版。两种格式不能混用。
 
@@ -215,7 +240,7 @@ Go 版 SQLite 与 PostgreSQL 共用 `.plostbk` 格式。网页下载、本地备
 
 下面的命令行程序适合不方便在网页里填写数据库地址的情况。
 
-`plost-import-umami` 是单独的离线程序；服务本身也包含可选 PostgreSQL 存储的驱动。它只读 Umami，支持 SQLite 和 PostgreSQL 目标实例，通过 `-env-file` 读取目标数据库配置，应用导入前必须停止 Plost。`import` 在加上 `-apply` 之前只做预演。写入之后按天对账，有一项对不上就整批撤回。
+`plost-import-umami` 是单独的离线程序；服务本身也包含可选 PostgreSQL 存储的驱动。它只读 Umami，支持 OpenDB、SQLite 和 PostgreSQL 目标实例，通过 `-env-file` 读取目标数据库配置，应用导入前必须停止 Plost。`import` 在加上 `-apply` 之前只做预演。写入之后按天对账，有一项对不上就整批撤回。
 
 ```sh
 export UMAMI_DATABASE_URL='postgres://umami@db.example.com/umami?sslmode=require'
@@ -249,20 +274,20 @@ go test -race ./...
 go vet ./...
 ```
 
-测试只用新建的临时 SQLite，不会打开已有数据库。Umami 导入工具的集成测试仅在 `UMAMI_TEST_DATABASE_URL` 指向一个空的一次性 PostgreSQL 时运行。
+测试只用新建的临时数据库，不会打开已有数据库。默认跑在不需要库的 SQLite 上；`PLOST_TEST_BACKEND=opendb OPENDB_TEST_LIBRARY=/绝对路径/libopendb_ffi.so go test ./internal/plost` 在 OpenDB 上跑同一批测试。Umami 导入工具的集成测试仅在 `UMAMI_TEST_DATABASE_URL` 指向一个空的一次性 PostgreSQL 时运行。
 
 ## 技术栈
 
-- **服务。** Go 1.27，`modernc.org/sqlite`（不用 cgo），Passkey 用 `go-webauthn`，HTTP 用标准库。
+- **服务。** Go 1.27，通过 C ABI 调用 OpenDB（用 `purego` 加载，不用 cgo），`modernc.org/sqlite`，Passkey 用 `go-webauthn`，HTTP 用标准库。
 - **界面。** React 19、TanStack Router、Vite、Tailwind CSS 4。构建结果用 `go:embed` 嵌进程序。
 - **地图。** 内置世界地图。可以改用 Mapbox GL 或 Google 地图，最多开一个。
-- **存储。** 默认使用 SQLite 文件，也支持专用 PostgreSQL 数据库。统计、账号、会话、分享、API Key 的哈希、站点检查和图标都在里面。地图和备份的密钥不在里面。
+- **存储。** 新安装用 OpenDB，也可以用 SQLite 文件或专用 PostgreSQL 数据库。统计、账号、会话、分享、API Key 的哈希、站点检查和图标都在里面。地图和备份的密钥不在里面。
 
 ## 和 Plausible、Umami 的差别
 
 | | Plost | Umami | Plausible |
 | --- | --- | --- | --- |
-| 进程 | 一个 Go 程序，可选 PostgreSQL | 应用加 PostgreSQL | 应用加 PostgreSQL 和 ClickHouse |
+| 进程 | 一个 Go 程序加 OpenDB 库文件，也可改用 SQLite 或 PostgreSQL | 应用加 PostgreSQL | 应用加 PostgreSQL 和 ClickHouse |
 | 访客 | 站点、IP、浏览器标识和月份的哈希 | 同一思路 | 不用 Cookie，算法不同 |
 | 访问 | 闲置 30 分钟 | 闲置 30 分钟 | 自己的会话算法 |
 | 账号 | 一个管理员，没有公开注册 | 多个用户 | 多个用户 |

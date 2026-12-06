@@ -7,8 +7,49 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
+
+// OpenDBSource is where the native library's source is published.
+const OpenDBSource = "https://github.com/gentpan/OpenDB"
+
+// installedEngine names the engine a data directory already belongs to, or "" for a new installation.
+// An existing installation keeps its engine: nothing is switched or migrated on its own.
+func installedEngine(dir string) string {
+	for _, known := range [][2]string{{"plost.odb", "opendb"}, {".plost-opendb", "opendb"}, {".plost-postgres", "postgres"}, {"plost.db", "sqlite"}} {
+		if _, err := os.Stat(filepath.Join(dir, known[0])); err == nil {
+			return known[1]
+		}
+	}
+	return ""
+}
+
+// OpenDBLibraryName is the native library's file name on this system.
+func OpenDBLibraryName() string {
+	if runtime.GOOS == "darwin" {
+		return "libopendb_ffi.dylib"
+	}
+	return "libopendb_ffi.so"
+}
+
+// FindOpenDBLibrary looks for the native library beside the program and in the working directory.
+func FindOpenDBLibrary() string {
+	dirs := []string{"."}
+	if exe, err := os.Executable(); err == nil {
+		dirs = append([]string{filepath.Dir(exe)}, dirs...)
+	}
+	for _, dir := range dirs {
+		path, err := filepath.Abs(filepath.Join(dir, OpenDBLibraryName()))
+		if err != nil {
+			continue
+		}
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			return path
+		}
+	}
+	return ""
+}
 
 func databaseEngine(engine, dsn string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(engine)) {
@@ -33,7 +74,7 @@ func databaseEngine(engine, dsn string) (string, error) {
 	}
 }
 
-// DatabaseEnv reads only the two database settings. Explicit flags and service
+// DatabaseEnv reads only the database settings and settles the storage engine. Explicit flags and service
 // environment take precedence over the installer's env file.
 func DatabaseEnv(cfg *Config) error {
 	const engineKey, urlKey, libraryKey = "PLOST_DATABASE_DRIVER", "PLOST_DATABASE_URL", "PLOST_OPENDB_LIBRARY"
@@ -70,8 +111,21 @@ func DatabaseEnv(cfg *Config) error {
 	if cfg.OpenDBLibrary == "" {
 		cfg.OpenDBLibrary = value(libraryKey)
 	}
+	// With no engine chosen, a directory that already holds an installation keeps its engine and a new one
+	// gets OpenDB. A PostgreSQL URL without a driver is left for databaseEngine to refuse.
+	if strings.TrimSpace(cfg.DatabaseEngine) == "" && cfg.DatabaseURL == "" {
+		switch installedEngine(cfg.DataDir) {
+		case "sqlite", "postgres":
+			cfg.DatabaseEngine = "sqlite" // openStorage names a PostgreSQL directory that lacks its connection
+		default:
+			cfg.DatabaseEngine = "opendb"
+		}
+	}
 	var err error
 	cfg.DatabaseEngine, err = databaseEngine(cfg.DatabaseEngine, cfg.DatabaseURL)
+	if err == nil && cfg.DatabaseEngine == "opendb" && cfg.OpenDBLibrary == "" {
+		cfg.OpenDBLibrary = FindOpenDBLibrary()
+	}
 	return err
 }
 
@@ -88,7 +142,7 @@ func openStorage(cfg Config) (*sql.DB, *sql.DB, error) {
 			}
 		}
 		if cfg.OpenDBLibrary == "" {
-			return nil, nil, errors.New("set PLOST_OPENDB_LIBRARY or -opendb-library to the native OpenDB shared library")
+			return nil, nil, errors.New("OpenDB needs its native library: build " + OpenDBLibraryName() + " from " + OpenDBSource + " (cargo build --release -p opendb-ffi), then put it beside the plost program or pass -opendb-library (or PLOST_OPENDB_LIBRARY). A new installation can use -database sqlite instead")
 		}
 		_, statErr := os.Stat(nativePath)
 		if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {

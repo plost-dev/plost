@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://go.dev/"><img alt="Go 1.27" src="https://img.shields.io/badge/Go-1.27-18181b?style=flat-square&logo=go&logoColor=white&labelColor=27272a"></a>
-  <a href="https://www.sqlite.org/"><img alt="SQLite" src="https://img.shields.io/badge/SQLite-Embedded-18181b?style=flat-square&logo=sqlite&logoColor=white&labelColor=27272a"></a>
+  <a href="https://github.com/gentpan/OpenDB"><img alt="OpenDB" src="https://img.shields.io/badge/OpenDB-Embedded-18181b?style=flat-square&labelColor=27272a"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-18181b?style=flat-square&labelColor=27272a"></a>
 </p>
 
@@ -18,7 +18,7 @@
   <a href="docs/guide.md">Operations guide (中文)</a>
 </p>
 
-Plost counts who visited, where they came from, and which pages they opened. It is a single static binary: the dashboard, tracker, and SQLite driver are embedded. The default SQLite installation needs no Node.js, Bun, Go runtime, or separate database server. PostgreSQL is also supported. One administrator owns the instance and can track many sites. Public signup does not exist; the first launch creates the only account.
+Plost counts who visited, where they came from, and which pages they opened. It is one Go program with the dashboard and tracker embedded. A new installation stores its data in [OpenDB](https://github.com/gentpan/OpenDB), an embedded database that Plost loads from one native library file kept beside the program. SQLite (built in, nothing else to install) and PostgreSQL are supported as well. None of them needs Node.js, Bun, or a Go runtime on the server. One administrator owns the instance and can track many sites. Public signup does not exist; the first launch creates the only account.
 
 The numbers follow the same visitor and visit rules as Umami, so the two can be compared. Raw IP addresses are not stored.
 
@@ -48,15 +48,24 @@ Plost does not include funnels, retention, keyword rankings, or a team of user a
 
 ## Quick start
 
-Go 1.27 or newer. The repository already contains the built web assets, so a Go toolchain is enough:
+You need Go 1.27 or newer for Plost and a stable Rust toolchain for the OpenDB library. The repository already contains the built web assets.
 
 ```sh
+# 1. The OpenDB native library
+git clone https://github.com/gentpan/OpenDB.git
+(cd OpenDB && cargo build --release -p opendb-ffi)
+
+# 2. Plost, with the library beside it (.so on Linux, .dylib on macOS)
 git clone https://github.com/plost-dev/plost.git
 cd plost
 go build -trimpath -ldflags='-s -w' -o plost ./cmd/plost
-./plost -configure -env-file ./plost.env -data ./data
-./plost -env-file ./plost.env -listen 127.0.0.1:3101 -data ./data
+cp ../OpenDB/target/release/libopendb_ffi.* .
+
+# 3. Run
+./plost -listen 127.0.0.1:3101 -data ./data
 ```
+
+Without Rust, `./plost -database sqlite -listen 127.0.0.1:3101 -data ./data` runs on the built-in SQLite and needs nothing but the Go build.
 
 Open <http://127.0.0.1:3101>, create the administrator, and add a site. The password is at least 8 characters, with no character-class rules, and at most 72 bytes (the bcrypt limit). After that account exists, `/setup` is gone for good.
 
@@ -66,10 +75,19 @@ There are no published release binaries in this repository. [Building from sourc
 
 ### Choose a database
 
-Run `-configure` for a new installation to choose SQLite or PostgreSQL. Start with the same `-env-file` and `-data` after the wizard exits. Existing SQLite installations can keep their command. PostgreSQL requires a dedicated database, `PLOST_DATABASE_DRIVER=postgres`, and `PLOST_DATABASE_URL`. Changing the driver does not migrate existing data; use a separate data directory and target database, then explicitly import a backup. See the [database guide](docs/guide.md#选择数据库).
+| Engine | Select it with | Needs | Data |
+| --- | --- | --- | --- |
+| **OpenDB** (default for a new installation) | nothing, or `-database opendb` | The native library `libopendb_ffi.so` (`.dylib` on macOS), built from [gentpan/OpenDB](https://github.com/gentpan/OpenDB) | `plost.odb` in the data directory |
+| **SQLite** | `-database sqlite` | Nothing. The driver is compiled in | `plost.db` in the data directory |
+| **PostgreSQL** | `PLOST_DATABASE_DRIVER=postgres` and `PLOST_DATABASE_URL` | A dedicated database you run | In that database |
 
-Native OpenDB is also available through `-database opendb -opendb-library /absolute/path/libopendb_ffi.so -data /absolute/path/new-data` (`.dylib` on macOS). It uses a separate `plost.odb` file and one serialized native connection. Build a matching OpenDB library first. Existing installations must migrate explicitly into a separate directory. See [OpenDB setup and migration](docs/opendb.md).
+With no engine named, Plost looks at the data directory. A directory that already holds an installation keeps its engine, so an existing SQLite installation starts with the same command as before and is never switched or migrated on its own. An empty directory becomes an OpenDB installation.
 
+Plost finds the OpenDB library beside the `plost` program or in the working directory. Anywhere else, pass `-opendb-library /absolute/path/libopendb_ffi.so` or set `PLOST_OPENDB_LIBRARY`. If the library is missing, Plost stops with a message that says so; it does not fall back to another engine. Build the library from OpenDB's `main` branch and update it together with Plost: an older library can refuse a database file written by a newer one.
+
+`./plost -configure -env-file ./plost.env -data ./data` asks a few questions about expected size and load, recommends an engine (OpenDB for most installations, PostgreSQL for about 50 GB a year or heavy concurrent use), and saves the choice to the env file. Start with the same `-env-file` and `-data` afterwards.
+
+Changing the engine does not move data. Use a separate data directory and import a backup, or convert a SQLite installation with `plost-migrate-opendb`. See the [database guide](docs/guide.md#选择数据库) and [OpenDB setup and migration](docs/opendb.md) (both in Chinese).
 
 ### A reverse proxy
 
@@ -85,7 +103,7 @@ Keep Plost on localhost and terminate TLS in front of it. Set `-origin` to the p
 
 [`deploy/plost.service`](deploy/plost.service) is a systemd unit (user `plost`, state directory `/var/lib/plost`, env file `/etc/plost/plost.env`). [`deploy/Caddyfile`](deploy/Caddyfile) is a matching Caddy site. nginx or any other proxy works the same way: forward the site, and forward `/api/send`, `/api/event`, and `/e` unchanged so the tracker can post.
 
-Plost does not ship a Docker image or a compose file. The binary is static (`CGO_ENABLED=0`), so it can run inside a container you write yourself. Official support is the binary plus a reverse proxy.
+Plost does not ship a Docker image or a compose file. The binary is static (`CGO_ENABLED=0`), so it can run inside a container you write yourself; an OpenDB installation also needs the library file in the image. Official support is the binary plus a reverse proxy.
 
 ### Visitor IP and proxies
 
@@ -102,6 +120,8 @@ Those headers affect only that visitor's own deduplication and country. Login an
 | Flag | Default | |
 | --- | --- | --- |
 | `-configure` | `false` | Choose a database, save configuration, and exit |
+| `-database` | empty | `opendb`, `sqlite`, or `postgres`. Empty: an existing data directory keeps its engine, a new one uses `opendb` |
+| `-opendb-library` | empty | Path of the OpenDB native library. Empty: the one beside the program |
 | `-listen` | `127.0.0.1:3101` | HTTP listen address |
 | `-data` | `./data` | Private data directory |
 | `-origin` | empty | Public origin, for example `https://stats.example.com`. Sets `Secure` cookies and rejects other hosts |
@@ -120,9 +140,9 @@ Secrets are read from the environment or env file, not stored in the application
 
 | Variable | |
 | --- | --- |
-| `PLOST_DATABASE_DRIVER` | `sqlite` (default) or `postgres` |
+| `PLOST_DATABASE_DRIVER` | `opendb`, `sqlite`, or `postgres`. Unset: an existing data directory keeps its engine, a new one uses `opendb` |
 | `PLOST_DATABASE_URL` | Dedicated PostgreSQL database URL |
-| `PLOST_OPENDB_LIBRARY` | Absolute path to a matching native OpenDB shared library |
+| `PLOST_OPENDB_LIBRARY` | Absolute path of the OpenDB native library, when it is not beside the program |
 | `PLOST_ENV_FILE` | Path of the env file when `-env-file` is not passed |
 | `PLOST_MAPBOX_TOKEN` | Public Mapbox token (`pk.`). A secret `sk.` token is rejected |
 | `PLOST_GOOGLE_MAPS_KEY` | Google Maps JavaScript API key (`AIza`) |
@@ -137,8 +157,8 @@ A bad value for a map key or the backup password stops the process at startup an
 
 | Path | |
 | --- | --- |
-| `plost.odb` | OpenDB database when explicitly selected; do not remove its WAL while the app is running |
-| `plost.db` | SQLite database. `plost.db-wal` and `plost.db-shm` may appear beside it |
+| `plost.odb` | OpenDB database, the default for a new installation. `.plost-opendb` marks the directory. Do not remove its WAL while the app is running |
+| `plost.db` | SQLite database, when that engine is used. `plost.db-wal` and `plost.db-shm` may appear beside it |
 | `plost.lock` | Held while the process is running |
 | `backups/` | Manual exports, scheduled copies, and the snapshot taken before a restore |
 | `geoip/GeoLite2.mmdb` | City database, when Plost downloads it |
@@ -202,7 +222,7 @@ CSV export for a signed-in administrator is `GET /api/export/{domain}`.
 
 Scheduled backups use the same file format, live in `backups/scheduled/`, and can be uploaded to R2 or S3 over HTTPS on a public address. Plost does not delete old objects in the bucket.
 
-SQLite, PostgreSQL and OpenDB share the Go edition’s `.plostbk` format. Web downloads and local backup/restore stream data without a fixed 1 GiB limit, checking available disk space. Cloud uploads currently use a single S3 PUT with a separate 5 GB boundary.
+OpenDB, SQLite and PostgreSQL share the Go edition’s `.plostbk` format. Web downloads and local backup/restore stream data without a fixed 1 GiB limit, checking available disk space. Cloud uploads currently use a single S3 PUT with a separate 5 GB boundary.
 
 A `.lsb` file from the older PostgreSQL and ClickHouse edition cannot be restored directly into the Go edition. The formats are not compatible.
 
@@ -246,7 +266,7 @@ cd ..
 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o plost ./cmd/plost
 ```
 
-`./build.sh` cross-compiles `plost` and `plost-import-umami` for `darwin/arm64`, `linux/amd64`, and `linux/arm64` with `CGO_ENABLED=0`. Set `PLOST_REBUILD_UI=1` to rebuild the UI first.
+`./build.sh` cross-compiles `plost` and `plost-import-umami` for `darwin/arm64`, `linux/amd64`, and `linux/arm64` with `CGO_ENABLED=0`. It does not build the OpenDB library; build that with `cargo` on the system it will run on. Set `PLOST_REBUILD_UI=1` to rebuild the UI first.
 
 Production builds group the application routes into a few minified, content-hashed files. Ordinary pages load four scripts (including the blocking theme bootstrap) and one stylesheet; optional map and language modules remain lazy. `bun run build` checks this request budget, the compressed sizes, and the generated icon inventory. Development retains individual modules for hot reload.
 
@@ -258,20 +278,20 @@ go test -race ./...
 go vet ./...
 ```
 
-Tests create temporary SQLite files. They do not open an existing database. The Umami importer's integration test runs only when `UMAMI_TEST_DATABASE_URL` points at an empty disposable PostgreSQL.
+Tests create temporary databases and do not open an existing one. By default they run on SQLite, which needs no library; `PLOST_TEST_BACKEND=opendb OPENDB_TEST_LIBRARY=/absolute/path/libopendb_ffi.so go test ./internal/plost` runs the same tests on OpenDB. The Umami importer's integration test runs only when `UMAMI_TEST_DATABASE_URL` points at an empty disposable PostgreSQL.
 
 ## Tech stack
 
-- **Server.** Go 1.27, `modernc.org/sqlite` (no cgo), `go-webauthn` for passkeys, standard-library HTTP.
+- **Server.** Go 1.27, OpenDB through its C ABI (loaded with `purego`, no cgo), `modernc.org/sqlite`, `go-webauthn` for passkeys, standard-library HTTP.
 - **UI.** React 19, TanStack Router, Vite, Tailwind CSS 4. The built files are embedded with `go:embed`.
 - **Maps.** A built-in world map. Optional Mapbox GL or Google Maps, one at a time.
-- **Storage.** SQLite by default, or a dedicated PostgreSQL database. Analytics, accounts, sessions, shares, API-key hashes, site checks, and icons live there. Map and backup secrets do not.
+- **Storage.** OpenDB for a new installation, or SQLite, or a dedicated PostgreSQL database. Analytics, accounts, sessions, shares, API-key hashes, site checks, and icons live there. Map and backup secrets do not.
 
 ## Compared with Plausible and Umami
 
 | | Plost | Umami | Plausible |
 | --- | --- | --- | --- |
-| Process | One Go binary; optional PostgreSQL | Application plus PostgreSQL | Application plus PostgreSQL and ClickHouse |
+| Process | One Go binary and the OpenDB library file; SQLite or PostgreSQL instead if you prefer | Application plus PostgreSQL | Application plus PostgreSQL and ClickHouse |
 | Visitor | Hash of site, IP, user agent, and month | Same idea | Cookieless, its own model |
 | Visit | 30 minutes idle | 30 minutes idle | Session model of its own |
 | Accounts | One administrator, no public signup | Many users | Many users |

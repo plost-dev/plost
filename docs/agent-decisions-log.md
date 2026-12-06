@@ -263,3 +263,11 @@
 - 2026-12-07 用户要求页面不能因滚动条左右抖动：`html` 固定 `overflow-y: scroll` 加 `scrollbar-gutter: stable`，长短页面等宽；弹窗锁滚动改设在 `<html>` 上（`ReportDialog`、`SettingsForm`），不要再设 `body.style.overflow`，否则锁不住。
 - 2026-12-07 用户要求深色模式下站点卡片走势图保持原来的紫色，不要变成淡紫：删掉 `html[data-theme="dark"] .site-sparkline { color:var(--accent-text) }`，走势图在深色下和浅色用同一个强调色（与 2026-11-03「紫色填充在深色下保持不变」一致）。这取代 2026-11-10 记录里「仅深色 sparkline 使用 --accent-text 绘图色」那一句；同一条里的透明度调整（涨跌柱 0.6、热力格 0.5–1、峰值外圈 0.28）保留。
 - 2026-12-07 用户指定深色模式底色：页面背景 `#0a0a0a`（`--color-gray-50`，页头 `--header-surface` 跟随），卡片 `#141414`（`--surface`）。卡片上的两级填充随卡片一起上移，否则悬停行和小标签在新卡片上看不出来：`--color-gray-100` `#171717 → #1f1f1f`，`--color-gray-150` `#202020 → #282828`；首页地球球体 `#050506 → #0d0d0e`，仍比卡片略深。边框（`--color-gray-200`）和页脚（深色下 `#000`）未改。
+
+## 2026-12-07 新安装默认 OpenDB
+
+- 用户要求默认引擎改为 OpenDB，README 相应重写；OpenDB 源码公开在 <https://github.com/gentpan/OpenDB>。
+- 规则（`storage.go` 的 `DatabaseEnv`）：没有指定引擎时看数据目录，已有安装沿用原引擎，空目录用 OpenDB；不自动切换或迁移已有数据。原生库在程序旁边或当前目录自动找到，找不到时报错并给出获取方式和 `-database sqlite`，不悄悄退回 SQLite。
+- 安装向导加入 opendb 并作为多数安装的推荐项，可保存 `PLOST_OPENDB_LIBRARY`；大库或高并发仍推荐 postgres。
+- `plost.Open` 直接收到空引擎时仍按 SQLite 处理，自动测试因此默认跑 SQLite，不需要原生库。
+- 代价：克隆后只装 Go 不能直接跑默认配置，要先构建 OpenDB 库或加 `-database sqlite`；README 的快速上手已写明两种方式。
