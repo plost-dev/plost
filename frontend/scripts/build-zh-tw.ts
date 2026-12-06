@@ -1,5 +1,5 @@
 // Regenerates src/locales/zh-TW.json from the Simplified Chinese source strings with OpenCC
-// (mainland → Taiwan phrasing, e.g. 设置 → 設定, 账号 → 帳號). Run: bun scripts/build-zh-tw.ts
+// (mainland → Taiwan phrasing, e.g. 设置 → 設定, 账号 → 帳號). Run: bun scripts/build-zh-tw.ts (--check only compares)
 import { readFileSync, writeFileSync } from "fs"
 import { Converter } from "opencc-js/cn2t"
 
@@ -23,5 +23,14 @@ for (const source of [...sources].sort()) {
   // Placeholders, URLs and code stay byte-for-byte; only the prose around them is converted.
   catalog[source] = OVERRIDES[source] ?? source.split(/(\{\w+\}|https?:\/\/\S+|`[^`]*`)/).map((part, index) => index % 2 ? part : taiwan(part)).join("")
 }
-writeFileSync("src/locales/zh-TW.json", JSON.stringify(catalog, null, 1) + "\n")
-console.log(`zh-TW: ${Object.keys(catalog).length} strings`)
+const output = JSON.stringify(catalog, null, 1) + "\n"
+if (process.argv.includes("--check")) {
+  // zh-TW.json is generated: a hand edit is lost on the next run, so it must match this script's output.
+  if (readFileSync("src/locales/zh-TW.json", "utf8") !== output) {
+    console.error("src/locales/zh-TW.json 与生成结果不一致：不要手改，改本脚本的 OVERRIDES/PHRASES 后运行 bun run locales:zh-tw")
+    process.exit(1)
+  }
+} else {
+  writeFileSync("src/locales/zh-TW.json", output)
+  console.log(`zh-TW: ${Object.keys(catalog).length} strings`)
+}

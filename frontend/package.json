@@ -10,6 +10,7 @@
     "check:unused": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
     "check:locales": "bun scripts/check-locales.ts",
     "locales:zh-tw": "bun scripts/build-zh-tw.ts",
+    "check:zh-tw": "bun scripts/build-zh-tw.ts --check",
     "check:icons": "bun scripts/build-icons.ts --check",
     "icons:build": "bun scripts/build-icons.ts",
     "audit:css": "bun scripts/audit-css.ts",

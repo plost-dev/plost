@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 if [ "${PLOST_REBUILD_UI:-0}" = "1" ]; then
-  (cd frontend && bun install --frozen-lockfile && bun run build && bun run typecheck && bun run check:unused && bun run check:locales)
+  (cd frontend && bun install --frozen-lockfile && bun run build && bun run typecheck && bun run check:unused && bun run check:locales && bun run check:zh-tw)
 fi
 mkdir -p dist
 for plost_target in darwin/arm64 linux/amd64 linux/arm64; do
