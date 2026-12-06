@@ -1,4 +1,23 @@
 {
+  "../../../../../../../../Users/peter/projects/Plost/self-hosted-go/frontend/node_modules/mapbox-gl/dist/mapbox-gl.css": {
+    "file": "assets/mapbox-gl-Bdh_bark.min.css",
+    "src": "../../../../../../../../Users/peter/projects/Plost/self-hosted-go/frontend/node_modules/mapbox-gl/dist/mapbox-gl.css"
+  },
+  "../../../../../../../../Users/peter/projects/Plost/self-hosted-go/frontend/node_modules/mapbox-gl/dist/mapbox-gl.js": {
+    "file": "assets/mapbox-gl-DRLg53_k.min.js",
+    "name": "mapbox-gl",
+    "src": "../../../../../../../../Users/peter/projects/Plost/self-hosted-go/frontend/node_modules/mapbox-gl/dist/mapbox-gl.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-WkwZ5CU-.min.js"
+    ]
+  },
+  "../../../../../../../../Users/peter/projects/Plost/self-hosted-go/frontend/node_modules/opencc-js/dist/esm/cn2t.js": {
+    "file": "assets/cn2t-Dd0tZOxD.min.js",
+    "name": "cn2t",
+    "src": "../../../../../../../../Users/peter/projects/Plost/self-hosted-go/frontend/node_modules/opencc-js/dist/esm/cn2t.js",
+    "isDynamicEntry": true
+  },
   "_rolldown-runtime-WkwZ5CU-.min.js": {
     "file": "assets/rolldown-runtime-WkwZ5CU-.min.js",
     "name": "rolldown-runtime"
@@ -15,7 +34,7 @@
     ]
   },
   "index.html": {
-    "file": "assets/index-D6Ge86wt.min.js",
+    "file": "assets/index-DrT_Gj4O.min.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -34,35 +53,16 @@
       "src/locales/th.json",
       "src/locales/vi.json",
       "src/locales/zh-TW.json",
-      "node_modules/opencc-js/dist/esm/cn2t.js",
-      "node_modules/mapbox-gl/dist/mapbox-gl.js"
+      "../../../../../../../../Users/peter/projects/Plost/self-hosted-go/frontend/node_modules/opencc-js/dist/esm/cn2t.js",
+      "../../../../../../../../Users/peter/projects/Plost/self-hosted-go/frontend/node_modules/mapbox-gl/dist/mapbox-gl.js"
     ],
     "css": [
-      "assets/index-CvIEuNTf.min.css"
+      "assets/index-fFEOtsj0.min.css"
     ],
     "assets": [
       "assets/world-50m-B4F1VHuq.bin",
       "assets/world-regions-l8sq3DzW.bin"
     ]
-  },
-  "node_modules/mapbox-gl/dist/mapbox-gl.css": {
-    "file": "assets/mapbox-gl-Bdh_bark.min.css",
-    "src": "node_modules/mapbox-gl/dist/mapbox-gl.css"
-  },
-  "node_modules/mapbox-gl/dist/mapbox-gl.js": {
-    "file": "assets/mapbox-gl-DRLg53_k.min.js",
-    "name": "mapbox-gl",
-    "src": "node_modules/mapbox-gl/dist/mapbox-gl.js",
-    "isDynamicEntry": true,
-    "imports": [
-      "_rolldown-runtime-WkwZ5CU-.min.js"
-    ]
-  },
-  "node_modules/opencc-js/dist/esm/cn2t.js": {
-    "file": "assets/cn2t-Dd0tZOxD.min.js",
-    "name": "cn2t",
-    "src": "node_modules/opencc-js/dist/esm/cn2t.js",
-    "isDynamicEntry": true
   },
   "src/assets/world-50m.bin": {
     "file": "assets/world-50m-B4F1VHuq.bin",
@@ -97,19 +97,19 @@
     "isDynamicEntry": true
   },
   "src/locales/ja.json": {
-    "file": "assets/ja-DM7QEM5c.min.js",
+    "file": "assets/ja-ChmSUy6W.min.js",
     "name": "ja",
     "src": "src/locales/ja.json",
     "isDynamicEntry": true
   },
   "src/locales/ko.json": {
-    "file": "assets/ko-B7fyJBPw.min.js",
+    "file": "assets/ko-9UE6cTXO.min.js",
     "name": "ko",
     "src": "src/locales/ko.json",
     "isDynamicEntry": true
   },
   "src/locales/ru.json": {
-    "file": "assets/ru-CMfMrKEK.min.js",
+    "file": "assets/ru-C7V-z3nd.min.js",
     "name": "ru",
     "src": "src/locales/ru.json",
     "isDynamicEntry": true
@@ -127,7 +127,7 @@
     "isDynamicEntry": true
   },
   "src/locales/zh-TW.json": {
-    "file": "assets/zh-TW-DWyllBR9.min.js",
+    "file": "assets/zh-TW-DLp0W6qE.min.js",
     "name": "zh-TW",
     "src": "src/locales/zh-TW.json",
     "isDynamicEntry": true

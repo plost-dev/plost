@@ -81,8 +81,8 @@ export function ConfirmModal({
   useEffect(() => {
     if (!open) return
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
+    const previousOverflow = document.documentElement.style.overflow
+    document.documentElement.style.overflow = "hidden"
     dialog.current?.focus()
     function onKey(event: KeyboardEvent) {
       if (event.isComposing || event.keyCode === 229) return
@@ -105,7 +105,7 @@ export function ConfirmModal({
     document.addEventListener("keydown", onKey)
     return () => {
       document.removeEventListener("keydown", onKey)
-      document.body.style.overflow = previousOverflow
+      document.documentElement.style.overflow = previousOverflow
       if (previousFocus?.isConnected) previousFocus.focus()
     }
   }, [open])

@@ -11,12 +11,12 @@ export function ReportDialog({ className, labelledBy, onClose, children }: {
   useEffect(() => {
     const element = dialog.current!
     const trigger = document.activeElement
-    const overflow = document.body.style.overflow
+    const overflow = document.documentElement.style.overflow
     element.showModal()
-    document.body.style.overflow = "hidden"
+    document.documentElement.style.overflow = "hidden"
     return () => {
       element.close()
-      document.body.style.overflow = overflow
+      document.documentElement.style.overflow = overflow
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus()
     }
   }, [])

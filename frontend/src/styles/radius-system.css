@@ -36,7 +36,6 @@
 .squircle:is(.settings-modal-card, .recent-visitors-dialog, .management-site-list) { --sq-r: 20px; }
 .squircle.absolute.shadow-lg { --sq-r: 20px; }
 .squircle.traffic-cell { --sq-r: 6px; }
-.squircle.api-doc-badge { --sq-r: 10px; }
 .squircle.map-controls { --sq-r: calc(var(--ui-control-compact) * var(--ui-control-radius-ratio)); }
 .map-controls > .squircle { --sq-r: 0px; }
 .map-controls > .squircle:first-child { --sq-tl: calc(var(--ui-control-compact) * var(--ui-control-radius-ratio) - 1px); --sq-bl: calc(var(--ui-control-compact) * var(--ui-control-radius-ratio) - 1px); }

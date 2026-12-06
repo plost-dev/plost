@@ -1,114 +1,155 @@
-import { useEffect, useState } from "react"
-import { UIIcon } from "./UIIcon"
+import { useEffect, useState, type ReactNode } from "react"
+import { Link } from "@tanstack/react-router"
 import { TrackingSnippet } from "./TrackingSnippet"
 import { useT } from "~/lib/i18n"
 
+/** One numbered chapter. Every chapter keeps the same order inside: code first, then tables, then the row list. */
+function Chapter({ step, title, children }: { step: number; title: string; children: ReactNode }) {
+  return (
+    <section className="install-doc-chapter">
+      <span className="install-doc-step" aria-hidden="true">{step}</span>
+      <h3>{title}</h3>
+      <div className="install-doc-body">{children}</div>
+    </section>
+  )
+}
+
+/** A bordered list of "name — what it means" lines. `code` draws the name in the monospace face. */
+function Rows({ rows }: { rows: { name: string; code?: boolean; value: ReactNode }[] }) {
+  return (
+    <dl className="squircle install-doc-rows">
+      {rows.map(row => (
+        <div key={row.name}>
+          <dt>{row.code ? <code className="squircle">{row.name}</code> : row.name}</dt>
+          <dd>{row.value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
+  return (
+    <div className="squircle api-doc-table">
+      <table>
+        <thead><tr>{head.map(cell => <th key={cell}>{cell}</th>)}</tr></thead>
+        <tbody>{rows.map((row, index) => <tr key={index}>{row.map((cell, column) => <td key={column}>{cell}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  )
+}
+
+const Code = ({ children }: { children: string }) => <code className="squircle">{children}</code>
+
 export function TrackingDocs({ domain }: { domain: string }) {
   const { t } = useT()
-  const [openAll, setOpenAll] = useState<boolean | null>(null)
-
-  const toggleAll = () => {
-    setOpenAll(prev => (prev === true ? false : true))
-  }
-
   const [baseUrl, setBaseUrl] = useState("https://stats.example.com")
   useEffect(() => { setBaseUrl(window.location.origin) }, [])
 
+  const required = <span className="squircle tag-required">{t("必须")}</span>
+  const optional = <span className="squircle tag-optional">{t("可选")}</span>
+  const field = (short: string, long?: string) => long ? <><Code>{short}</Code> / <Code>{long}</Code></> : <Code>{short}</Code>
+
   return (
-    <section id="api-docs" className="api-usage-docs" aria-label={t("埋点使用文档")}>
-      <div className="api-docs-header">
-        <div>
-          <h3>
-            <UIIcon name="code" />
-            {t("开发者使用指南与接口文档")}
-          </h3>
+    <div className="install-docs">
+      <Chapter step={1} title={t("安装网页脚本")}>
+        <TrackingSnippet code={`<script defer data-domain="${domain}" src="${baseUrl}/script.js"></script>`} language="HTML" />
+        <Rows rows={[
+          { name: t("放置位置"), value: t("每个页面的 <head> 内，只放一次。") },
+          { name: t("站点域名"), value: t("data-domain 要与在 Plost 中添加的域名一致，带不带 www. 都算同一个站点。") },
+          { name: t("加载方式"), value: t("defer 让脚本与页面并行下载，页面加载完成后记录第一次浏览。") },
+          { name: t("缓存"), value: t("script.js 最多缓存 5 分钟。") },
+        ]} />
+      </Chapter>
+
+      <Chapter step={2} title={t("脚本属性")}>
+        <Table
+          head={[t("属性"), t("必须"), t("作用")]}
+          rows={[
+            [<Code>data-domain</Code>, required, t("站点域名。")],
+            [<Code>src</Code>, required, t("Plost 服务地址下的 /script.js，事件默认发回同一个服务。")],
+            [<Code>data-api</Code>, optional, t("自定义上报地址，用于经自己的域名转发到 /api/event。")],
+            [<Code>data-outbound</Code>, optional, t("设为 false 时不记录外链点击，默认记录。")],
+            [<Code>data-file-downloads</Code>, optional, t("设为 false 时不记录文件下载，默认记录。")],
+          ]}
+        />
+      </Chapter>
+
+      <Chapter step={3} title={t("自动记录的事件")}>
+        <Table
+          head={[t("事件名称"), t("触发时机"), t("附带属性")]}
+          rows={[
+            [<Code>pageview</Code>, t("页面加载完成；单页应用通过 pushState、replaceState 或前进后退改变地址；从往返缓存恢复页面。"), "—"],
+            [<Code>404</Code>, t("页面标题包含 404 或 not found。"), <Code>path</Code>],
+            [<Code>Outbound Link: Click</Code>, t("点击指向其他域名的链接。"), <Code>url</Code>],
+            [<Code>File Download</Code>, t("点击 pdf、zip、csv、doc、xls、ppt、rar、7z、mp4、mp3 文件的链接。"), <Code>url</Code>],
+          ]}
+        />
+        <Rows rows={[
+          { name: t("同一地址"), value: t("地址不变或只改变 # 锚点时，不重复记录浏览。") },
+          { name: t("预渲染页面"), value: t("实际打开后才记录。") },
+          { name: t("自动化浏览器"), value: t("navigator.webdriver 为真时不发送任何事件。") },
+          { name: t("来源"), value: t("单页应用内切换页面时，沿用进入网站时的来源。") },
+        ]} />
+      </Chapter>
+
+      <Chapter step={4} title={t("自定义事件")}>
+        <TrackingSnippet
+          code={`// Record an event
+window.plost?.track("Signup")
+
+// Record an event with properties
+window.plost?.track("Signup", { plan: "pro", source: "hero" })`}
+          language="JavaScript"
+        />
+        <Rows rows={[
+          { name: t("事件名称"), value: t("最长 255 字节。") },
+          { name: t("属性数量"), value: t("每个事件最多 32 个。") },
+          { name: t("属性名"), value: t("最长 300 字节。") },
+          { name: t("属性值"), value: t("字符串、数字、布尔值或 null；字符串超过 2000 字节会被截断。") },
+          { name: t("旧名称"), value: t("window.litestats.track 与 window.plost.track 相同。") },
+        ]} />
+      </Chapter>
+
+      <Chapter step={5} title={t("访客识别与送达")}>
+        <Rows rows={[
+          { name: t("访客标识"), value: t("保存在 localStorage 的随机匿名 ID，不使用 Cookie；localStorage 不可用时，按 IP、浏览器和日期生成每日匿名标识。") },
+          { name: t("发送方式"), value: t("fetch keepalive 请求；请求被拦截或网络失败时改用图片请求，再失败改用 Beacon。") },
+          { name: t("重试"), value: t("服务端返回缓冲区已满时，隔 1 秒和 2 秒各重试一次，最多两次。") },
+          { name: t("去重"), value: t("每个事件带随机编号，15 分钟内重复送达的同一事件只记一次。") },
+          { name: t("访问时长"), value: t("按同一次访问内各次浏览的时间估算，最后一次浏览之后的停留无法测量。") },
+          { name: t("可能缺失"), value: t("广告拦截、隐私设置、断网、页面过快关闭或服务中断。") },
+        ]} />
+      </Chapter>
+
+      <Chapter step={6} title={t("服务端上报")}>
+        <div className="squircle api-endpoint-badge">
+          <span className="squircle method-post">POST</span>
+          <code>{baseUrl}/api/event</code>
         </div>
-        <button
-          type="button"
-          className="squircle api-docs-toggle-btn"
-          onClick={toggleAll}
-          title={openAll === true ? (t("收起所有折叠")) : (t("展开所有折叠"))}
-        >
-          
-          <span>{openAll === true ? (t("全部折叠")) : (t("全部展开"))}</span>
-        </button>
-      </div>
-
-      <div className="api-docs-sections">
-        {/* Section 1: HTTP Event Ingestion API */}
-        <details className="squircle api-doc-item" open={openAll ?? true}>
-          <summary className="api-doc-summary">
-            <div className="api-doc-summary-title">
-              <UIIcon name="cloud" />
-              <span>{t("1. HTTP 事件数据采集端点 (POST /api/event)")}</span>
-            </div>
-            <span className="squircle api-doc-badge">{t("采集接口")}</span>
-          </summary>
-          <div className="api-doc-content">
-            <p>
-              {t("支持从后端服务、移动 App、微信小程序、命令行脚本或无前端浏览器环境中直接向 Plost 上报页面访问与业务事件：")}
-            </p>
-            <div className="squircle api-endpoint-badge">
-              <span className="squircle method-post">POST</span>
-              <code>/api/event</code>
-              <span className="endpoint-desc">{t("缓冲接收，按批写入")}</span>
-            </div>
-
-            <h4>{t("请求体参数格式 (JSON)")}</h4>
-            <div className="squircle api-doc-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>{t("字段")}</th>
-                    <th>{t("类型")}</th>
-                    <th>{t("必须")}</th>
-                    <th>{t("说明")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td><code className="squircle">d</code> / <code className="squircle">domain</code></td>
-                    <td>string</td>
-                    <td><span className="squircle tag-required">{t("必须")}</span></td>
-                    <td>{t("在 Plost 中添加的站点域名（如 demo.local.test）")}</td>
-                  </tr>
-                  <tr>
-                    <td><code className="squircle">n</code> / <code className="squircle">name</code></td>
-                    <td>string</td>
-                    <td><span className="squircle tag-required">{t("必须")}</span></td>
-                    <td>{t("事件名称（基础浏览填 'pageview'，自定义行为填如 'Signup'）")}</td>
-                  </tr>
-                  <tr>
-                    <td><code className="squircle">u</code> / <code className="squircle">url</code></td>
-                    <td>string</td>
-                    <td><span className="squircle tag-required">{t("必须")}</span></td>
-                    <td>{t("当前页面完整 URL（如 https://example.com/pricing）")}</td>
-                  </tr>
-                  <tr>
-                    <td><code className="squircle">r</code> / <code className="squircle">referrer</code></td>
-                    <td>string</td>
-                    <td><span className="squircle tag-optional">{t("可选")}</span></td>
-                    <td>{t("访问来源 Referrer（如 https://google.com）")}</td>
-                  </tr>
-                  <tr>
-                    <td><code className="squircle">w</code> / <code className="squircle">width</code></td>
-                    <td>number</td>
-                    <td><span className="squircle tag-optional">{t("可选")}</span></td>
-                    <td>{t("客户端屏幕宽度像素（如 1440，用于识别移动/桌面设备）")}</td>
-                  </tr>
-                  <tr>
-                    <td><code className="squircle">p</code> / <code className="squircle">props</code></td>
-                    <td>object</td>
-                    <td><span className="squircle tag-optional">{t("可选")}</span></td>
-                    <td>{t("自定义维度键值对（如 {\"plan\": \"pro\", \"source\": \"hero\"}）")}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <h4>{t("cURL 上报调用示例")}</h4>
-            <TrackingSnippet
-              code={`curl -X POST ${baseUrl}/api/event \\
+        <Rows rows={[
+          { name: "Content-Type", code: true, value: t("application/json，请求体最大 64 KB。") },
+          { name: "User-Agent", code: true, value: t("必须是真实浏览器的标识；为空，或是 curl、python-requests 这类程序标识时，请求按机器人忽略。") },
+          { name: "Origin", code: true, value: t("可以不带；带上时必须与站点域名一致。") },
+        ]} />
+        <Table
+          head={[t("字段"), t("类型"), t("必须"), t("说明")]}
+          rows={[
+            [field("u", "url"), "string", required, t("页面完整地址，http 或 https，最长 8192 个字符；地址里的 utm_source、utm_medium、utm_campaign 会一并记录。")],
+            [field("d", "domain"), "string", optional, t("站点域名，必须与 u 的主机名一致；省略时取 u 的主机名。")],
+            [field("n", "name"), "string", optional, t("事件名称，默认 pageview。")],
+            [field("r", "referrer"), "string", optional, t("来源地址；查询参数和锚点不保存。")],
+            [field("w", "width"), "number", optional, t("视口宽度（像素），小于 768 记为移动设备。")],
+            [field("s", "screen"), "string", optional, t("屏幕分辨率，如 1440x900。")],
+            [field("l", "language"), "string", optional, t("浏览器语言，如 zh-CN。")],
+            [field("t", "title"), "string", optional, t("页面标题，最长 500 字节。")],
+            [field("v", "visitor"), "string", optional, t("匿名访客 ID，8 到 64 位字母、数字、_ 或 -；省略时按 IP、User-Agent 和日期生成。")],
+            [field("i"), "string", optional, t("事件编号，8 到 40 位，用于 15 分钟内去重。")],
+            [field("p", "props"), "object", optional, t("自定义属性，限制与自定义事件相同。")],
+          ]}
+        />
+        <TrackingSnippet
+          code={`curl -X POST ${baseUrl}/api/event \\
   -H "Content-Type: application/json" \\
   -H "User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" \\
   -d '{
@@ -119,54 +160,25 @@ export function TrackingDocs({ domain }: { domain: string }) {
     "w": 1440,
     "p": { "plan": "pro" }
   }'`}
-              language="cURL"
-            />
-            <p className="api-note">
-              {t("有效事件在批次提交到 SQLite 后返回 HTTP 202 Accepted。被过滤的机器人、域名不匹配或尚未添加的站点也会返回 202，但不会计入统计。")}
-            </p>
-          </div>
-        </details>
+          language="cURL"
+        />
+        <Table
+          head={[t("状态码"), t("含义")]}
+          rows={[
+            [<Code>202</Code>, t("已接收。有效事件写入数据库后返回；机器人、域名不匹配或尚未添加的站点也返回 202，但不计入统计。")],
+            [<Code>400</Code>, t("请求格式、页面地址、访客标识、事件名称或属性无效。")],
+            [<Code>413</Code>, t("请求体超过 64 KB。")],
+            [<Code>503</Code>, t("缓冲区已满（error 为 event_buffer_full，Retry-After 为 1 秒），或服务正在关闭。")],
+          ]}
+        />
+      </Chapter>
 
-        {/* Section 2: Web Tracker Integration */}
-        <details className="squircle api-doc-item" open={openAll ?? false}>
-          <summary className="api-doc-summary">
-            <div className="api-doc-summary-title">
-              <UIIcon name="globe" />
-              <span>{t("2. 网页埋点脚本与 JavaScript API")}</span>
-            </div>
-            <span className="squircle api-doc-badge">{t("网页集成")}</span>
-          </summary>
-          <div className="api-doc-content">
-            <p>
-              {t("将统计脚本放入网站的 <head> 标签内，只需添加一次。defer 让脚本随页面并行下载，在 HTML 解析完成后执行；自动记录首次浏览，以及单页应用（SPA）的路径或查询参数变化：")}
-            </p>
-            <TrackingSnippet
-              code={`<script defer data-domain="${domain}" src="${baseUrl}/script.js"></script>`}
-              language="HTML"
-            />
-            <p className="api-note">
-              {t("脚本最多缓存 5 分钟。使用 localStorage 持久保存随机匿名访客 ID，不使用 Cookie；存储不可用时回退到原每日匿名标识。同一地址的历史状态更新和仅锚点变化不会重复计数；SPA 路由切换保留本次文档的入站来源，用于来源统计。预渲染页面在实际打开后才计数，浏览器从往返缓存恢复页面会记录一次新浏览。访问时长由已记录的页面浏览估算，最后一次浏览之后的停留时间无法精确测量。")}
-            </p>
-            <p className="api-note">
-              {t("上报使用 keepalive 请求，不支持 fetch 时使用 Beacon。只有服务端明确表示缓冲区已满、尚未接收的事件才最多重试两次；网络结果不确定时不会重复补发，以免重复计数。广告拦截、隐私设置、断网、浏览器关闭和服务中断仍可能造成缺失，有效事件在批次提交后才返回 HTTP 202；被过滤的请求不计入统计。")}
-            </p>
-
-            <h4>{t("在 JavaScript 中触发自定义事件")}</h4>
-            <p>
-              {t("在页面任意交互事件中调用 window.plost.track()：")}
-            </p>
-            <TrackingSnippet
-              code={`// Track a custom event
-if (window.plost) {
-  window.plost.track("Button Click");
-}`}
-              language="JavaScript"
-            />
-          </div>
-        </details>
-
-
-      </div>
-    </section>
+      <Chapter step={7} title={t("读取统计数据")}>
+        <Rows rows={[
+          { name: t("认证"), value: <>{t("请求头带 Authorization: Bearer 加 API Key。")} <Link to="/settings/api" className="install-doc-link">{t("管理 API Key")}</Link></> },
+          { name: t("接口"), value: <><Code>/api/v1/stats</Code> <Code>/api/v1/metrics</Code> <Code>/api/v1/openapi.json</Code></> },
+        ]} />
+      </Chapter>
+    </div>
   )
 }
