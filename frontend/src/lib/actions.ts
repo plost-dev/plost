@@ -41,7 +41,7 @@ export const overviewLiveFn=()=>rpc<OverviewPlace[]>("/api/overview/live")
 export type OverviewCharts={totals:GoOverview;previous:GoOverview}
 export const overviewChartsFn=()=>rpc<OverviewCharts>("/api/overview/charts")
 export async function createSiteFn({data}:Input<{domain:string;timezone:string;name?:string|null}>){return rpc<{domain:string}>("/api/sites","POST",data)}
-export const prepareSiteDraftFn=({data}:Input<{domain:string;timezone:string;name?:string;replace?:string}>)=>rpc<{draft:string;domain:string;name:string;timezone:string}>("/api/site-drafts","POST",data)
+export const prepareSiteDraftFn=({data}:Input<{domain:string;timezone:string;name?:string;replace?:string;check?:boolean}>)=>rpc<{draft:string;domain:string;name:string;timezone:string}>("/api/site-drafts","POST",data)
 export const siteDraftReadyFn=(draft:string)=>rpc<{ready:boolean}>("/api/site-drafts/"+encodeURIComponent(draft))
 export const commitSiteDraftFn=(draft:string)=>rpc<{domain:string}>("/api/site-drafts/"+encodeURIComponent(draft)+"/commit","POST")
 export const cancelSiteDraftFn=(draft:string)=>fetch("/api/site-drafts/"+encodeURIComponent(draft),{method:"DELETE",credentials:"same-origin",keepalive:true,headers:{"X-Plost-Request":"1"}})

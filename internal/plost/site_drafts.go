@@ -12,6 +12,8 @@ type siteDraft struct {
 	Input     siteInput
 	Expires   time.Time
 	Seen      bool
+	// Check is the wizard's choice for the availability check; a new site has it on unless turned off there.
+	Check bool
 	Committed string
 }
 
@@ -20,6 +22,7 @@ func (a *App) prepareSiteDraft(w http.ResponseWriter, r *http.Request) error {
 	var input struct {
 		siteInput
 		Replace string `json:"replace,omitempty"`
+		Check   *bool  `json:"check,omitempty"`
 	}
 	if err := readJSON(w, r, &input); err != nil {
 		return err
@@ -53,7 +56,7 @@ func (a *App) prepareSiteDraft(w http.ResponseWriter, r *http.Request) error {
 		return failure(429, "请关闭其他添加流程后重试")
 	}
 	token := randomHex(24)
-	a.siteDrafts[token] = &siteDraft{Input: in, Expires: now.Add(30 * time.Minute), Seen: seen}
+	a.siteDrafts[token] = &siteDraft{Input: in, Expires: now.Add(30 * time.Minute), Seen: seen, Check: input.Check == nil || *input.Check}
 	return jsonResponse(w, map[string]any{"draft": token, "domain": in.Domain, "name": in.Name, "timezone": in.Timezone})
 }
 
@@ -102,6 +105,11 @@ func (a *App) commitSiteDraft(w http.ResponseWriter, r *http.Request) error {
 	site, err := a.insertSite(r.Context(), draft.Input)
 	if err != nil {
 		return err
+	}
+	if !draft.Check {
+		if err := a.saveSiteCheck(r.Context(), site, false, "/"); err != nil {
+			return err
+		}
 	}
 	draft.Committed = site.Domain
 	return jsonResponse(w, map[string]string{"domain": site.Domain})

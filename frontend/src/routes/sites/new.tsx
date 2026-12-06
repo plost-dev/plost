@@ -4,6 +4,7 @@ import { ActionButton, ActionLink } from "~/components/ActionButton"
 import { Surface } from "~/components/Surface"
 import { WizardSteps } from "~/components/WizardSteps"
 import { UIIcon } from "~/components/UIIcon"
+import { Toggle } from "~/components/Toggle"
 import { Navigate } from "@tanstack/react-router"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -28,6 +29,7 @@ function NewSitePage() {
   const [name, setName] = useState("")
   const [domain, setDomain] = useState("")
   const [timezone, setTimezone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai")
+  const [check, setCheck] = useState(true)
   const ZONES = useMemo(() => timezoneOptions(timezone), [timezone])
   const [created, setCreated] = useState("")
   const [draft, setDraft] = useState("")
@@ -62,7 +64,7 @@ function NewSitePage() {
               setError("")
               setPending(true)
               try {
-                const prepared = await prepareSiteDraftFn({ data: { domain: cleanDomainInput(domain), timezone, name, replace: draftRef.current } })
+                const prepared = await prepareSiteDraftFn({ data: { domain: cleanDomainInput(domain), timezone, name, check, replace: draftRef.current } })
                 setDomain(prepared.domain)
                 setName(prepared.name)
                 setTimezone(prepared.timezone)
@@ -95,6 +97,7 @@ function NewSitePage() {
                 {ZONES.map((zone) => <option key={zone.value} value={zone.value}>{t(zone.label)}</option>)}
               </Select>
             </label>
+            <div className="wizard-toggle-row text-sm font-medium text-gray-900"><span>{t("站点检查")}</span><Toggle checked={check} onChange={setCheck} hideLabel>{t("开启检查")}</Toggle></div>
             {error ? <p role="alert" className="min-w-0 break-words text-sm text-red-500">{t(error || "")}</p> : null}
             <div className="wizard-actions flex min-w-0 flex-wrap justify-end gap-2">
               <ActionLink to="/dashboard" className="btn btn-secondary">{t("settings.back_sites")}</ActionLink>
@@ -146,6 +149,7 @@ function NewSitePage() {
                 <div><dt>{t("站点名称")}</dt><dd>{name || domain}</dd></div>
                 <div><dt>{t("site.domain")}</dt><dd>{domain}</dd></div>
                 <div><dt>{t("site.timezone")}</dt><dd>{timezone}</dd></div>
+                <div><dt>{t("站点检查")}</dt><dd>{t(check ? "已开启" : "已关闭")}</dd></div>
                 <div><dt>{t("安装状态")}</dt><dd>{t(ready ? "已检测到代码安装" : "稍后安装")}</dd></div>
               </dl>
               <p className="text-sm text-gray-500">{t("确认后才会正式添加网站，返回修改会保留已填写的信息。")}</p>

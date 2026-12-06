@@ -703,10 +703,11 @@ html[data-theme="dark"] .logo.plost-logo { --plost-pill: transparent; }
 .management-shell > main:has(> .new-site-page) { display:grid; padding-bottom:0; }
 /* The title and the steps stay put while the card below grows or shrinks per step: the column starts where the first
    step (about 450px tall, with about 160px of header and footer) sits centred, whatever the current step's height. */
-.new-site-page { position:relative; isolation:isolate; display:grid; place-items:start center; /* 621px = header 69 + footer 62 + step-one wizard 490: equal air above and below inside the content area. */ padding:max(56px, calc((100dvh - 621px) / 2)) 0 72px; }
+.new-site-page { position:relative; isolation:isolate; display:grid; place-items:start center; /* 685px = header 69 + footer 62 + step-one wizard 554: equal air above and below inside the content area. */ padding:max(56px, calc((100dvh - 685px) / 2)) 0 72px; }
 .new-site-wizard { max-width:680px; }
 /* Inputs 42px, step buttons 46px (2026-12-07). */
 .new-site-wizard .setup-card { --ui-input-height:42px; }
+.wizard-toggle-row { display:flex; align-items:center; justify-content:space-between; gap:16px; }
 .new-site-wizard .wizard-actions .ui-action { --control-size:46px; }
 /* The way back (返回站点 / 上一步) sits at the left edge; the way forward stays on the right. */
 .new-site-wizard .wizard-actions:not(.is-complete) > :first-child:not(:only-child) { margin-inline-end:auto; }

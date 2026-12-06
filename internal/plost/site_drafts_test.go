@@ -90,3 +90,25 @@ func TestSiteDraftValidatesBeforeAdvancing(t *testing.T) {
 		t.Fatal("invalid input created a draft")
 	}
 }
+
+func TestSiteDraftCanTurnTheCheckOff(t *testing.T) {
+	x := newTestApp(t)
+	x.setup(t)
+	for domain, check := range map[string]bool{"on.example.com": true, "off.example.com": false} {
+		var result struct {
+			Draft string `json:"draft"`
+		}
+		data := map[string]any{"domain": domain, "timezone": "UTC", "check": check}
+		if err := json.Unmarshal(x.call(t, "POST", "/api/site-drafts", data, 200), &result); err != nil || result.Draft == "" {
+			t.Fatal("draft missing")
+		}
+		x.call(t, "POST", "/api/site-drafts/"+result.Draft+"/commit", nil, 200)
+		var enabled bool
+		if err := x.app.db.QueryRow("SELECT c.enabled FROM site_check_settings c JOIN sites s ON s.id=c.site_id WHERE s.domain=?", domain).Scan(&enabled); err != nil {
+			t.Fatal(err)
+		}
+		if enabled != check {
+			t.Fatalf("%s check enabled %v, want %v", domain, enabled, check)
+		}
+	}
+}
