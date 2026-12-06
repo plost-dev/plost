@@ -13,6 +13,7 @@ import { useT } from "~/lib/i18n"
 import { readSiteLayout, setSiteLayout, subscribeSiteLayout, type SiteLayout } from "~/lib/site-layout-preference"
 import { useRouterAutoRefresh } from "~/lib/router-refresh"
 import { NumberPop } from "~/components/NumberPop"
+import { EmptySites } from "~/components/EmptySites"
 import { prefetchOverview } from "~/lib/overview-prefetch"
 
 export const Route = createFileRoute("/dashboard")({
@@ -88,12 +89,7 @@ function DashboardPage() {
         ) : null}
 
         {sites.length === 0 ? (
-          <div className="mx-auto flex max-w-md flex-col items-center justify-center py-12">
-            <h3 className="text-center text-base font-medium text-gray-900">{t("添加第一个个人站点")}</h3>
-            <p className="mt-1 text-center text-sm text-pretty text-gray-500">{t("用简洁、保护隐私的统计，更好地了解你的受众。")}</p>
-            <Link to="/sites/new" className="squircle btn btn-primary mt-6">
-              {t("添加网站")}</Link>
-          </div>
+          <EmptySites />
         ) : (
           <SortableSites sites={sites} visibleIds={filtered.map(site => site.id)}>{site => (
                 <div className="management-site-content">
