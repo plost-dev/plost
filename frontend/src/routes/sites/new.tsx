@@ -6,7 +6,6 @@ import { WizardSteps } from "~/components/WizardSteps"
 import { Navigate } from "@tanstack/react-router"
 import { Link, createFileRoute } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { SettingsHeader } from "~/components/SettingsChrome"
 import { Shell } from "~/components/Shell"
 import { cancelSiteDraftFn, commitSiteDraftFn, meFn, prepareSiteDraftFn, siteDraftReadyFn } from "~/lib/actions"
 import { useT } from "~/lib/i18n"
@@ -47,16 +46,10 @@ function NewSitePage() {
 
   return (
     <Shell user={me}>
-      <SettingsHeader
-        title={t("site.new_title")}
-        back={(
-          <ActionLink to="/dashboard" className="btn-secondary settings-back">
-            
-            {t("settings.back_sites")}
-          </ActionLink>
-        )}
-      />
-      <div className="new-site-wizard mx-auto mt-6 min-w-0 w-full pb-16">
+      <div className="new-site-page">
+      <div className="new-site-blueprint" aria-hidden="true"><i /><i /><i /><i /><b /><b /><b /><b /><span /><span /></div>
+      <div className="new-site-wizard min-w-0 w-full">
+        <h1 className="new-site-title">{t("site.new_title")}</h1>
         <WizardSteps step={created ? 4 : step} />
         <Surface className={`setup-card bg-white shadow-sm${created ? " site-success-card" : ""}`}>
         {step === 1 ? (
@@ -102,6 +95,7 @@ function NewSitePage() {
             </label>
             {error ? <p role="alert" className="min-w-0 break-words text-sm text-red-500">{t(error || "")}</p> : null}
             <div className="wizard-actions flex min-w-0 flex-wrap justify-end gap-2">
+              <ActionLink to="/dashboard" className="btn btn-secondary">{t("settings.back_sites")}</ActionLink>
               <ActionButton className="btn btn-primary" disabled={pending} type="submit">{pending ? t("检查中…") : t("site.next")}</ActionButton>
             </div>
           </form>
@@ -170,6 +164,7 @@ function NewSitePage() {
           </div>
         ) : null}
         </Surface>
+      </div>
       </div>
     </Shell>
   )
