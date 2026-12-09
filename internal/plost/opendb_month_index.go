@@ -54,10 +54,20 @@ type monthIndex struct {
 // Leave headroom on small personal installations that use a low -memory limit.
 func monthIndexBudget() int64 {
 	limit := debug.SetMemoryLimit(-1)
+	if limit > 0 && limit < 256<<20 {
+		return max(8<<20, limit/2)
+	}
 	return min(768<<20, limit-limit/4)
 }
 
 var errMonthIndexSize = errors.New("calendar index size limit")
+
+func (m *monthIndex) invalidate() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.clear()
+	m.retryAfter = time.Time{}
+}
 
 func (m *monthIndex) clear() {
 	m.view.Store(nil)
@@ -192,7 +202,7 @@ func (a *App) maintainMonthIndex(ctx context.Context) {
 			if time.Now().Before(m.retryAfter) {
 				return
 			}
-			r, err := a.nativeFrozenRange(ctx, Range{})
+			r, err := a.frozenRange(ctx, Range{})
 			if err != nil {
 				return
 			}
@@ -210,7 +220,7 @@ func (a *App) maintainMonthIndex(ctx context.Context) {
 			started := time.Now()
 			built, err := a.extendMonthIndex(ctx, old, from, *r.maxEventID)
 			if err == nil && old == nil {
-				log.Printf("OpenDB calendar index ready extended=%t accounted_MiB=%d duration=%s", built.extended, m.bytes>>20, time.Since(started).Round(time.Millisecond))
+				log.Printf("calendar index ready engine=%s extended=%t accounted_MiB=%d duration=%s", a.cfg.DatabaseEngine, built.extended, m.bytes>>20, time.Since(started).Round(time.Millisecond))
 			}
 			if err != nil {
 				m.clear()
@@ -232,7 +242,7 @@ func (a *App) maintainMonthIndex(ctx context.Context) {
 // geographic fields. Both paths continue to use native SQL while rebuilding.
 func (m *monthIndex) onSizeLimit() {
 	if !m.compactOnly {
-		log.Printf("OpenDB calendar index exceeded %d MiB, rebuilding geographic projection", monthIndexBudget()>>20)
+		log.Printf("calendar index exceeded %d MiB, rebuilding geographic projection", monthIndexBudget()>>20)
 		m.compactOnly = true
 		m.retryAfter = time.Time{}
 		return

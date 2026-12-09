@@ -1,4 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { GeoIPSettingsPage } from "~/components/GeoIPSettingsPanel"
+import { Suspense, lazy } from "react"
 
-export const Route = createFileRoute("/settings/geoip")({ component: GeoIPSettingsPage })
+const LazyGeoIPSettingsPage = lazy(() => import("~/components/settings-chunk").then(m => ({ default: m.GeoIPSettingsPage })))
+
+export const Route = createFileRoute("/settings/geoip")({
+  component: () => <Suspense fallback={null}><LazyGeoIPSettingsPage /></Suspense>,
+})

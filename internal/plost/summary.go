@@ -12,14 +12,15 @@ import (
 // Summary is everything needed for the six headline figures, comparison and trend chart.
 // AsOf freezes the reporting window for the panels loaded after the summary.
 type Summary struct {
-	Site       Site      `json:"site"`
-	Range      Range     `json:"range"`
-	Overview   Overview  `json:"overview"`
-	Previous   Overview  `json:"previous"`
-	Series     []Point   `json:"series"`
-	Readonly   bool      `json:"readonly"`
-	AsOf       int64     `json:"asOf"`
-	ComputedAt time.Time `json:"computedAt"`
+	Site           Site      `json:"site"`
+	Range          Range     `json:"range"`
+	Overview       Overview  `json:"overview"`
+	Previous       Overview  `json:"previous"`
+	Series         []Point   `json:"series"`
+	PreviousSeries []Point   `json:"previousSeries,omitempty"`
+	Readonly       bool      `json:"readonly"`
+	AsOf           int64     `json:"asOf"`
+	ComputedAt     time.Time `json:"computedAt"`
 }
 
 func (a *App) computeSummary(ctx context.Context, site Site, rng Range, q url.Values, now time.Time) (Summary, error) {
@@ -29,33 +30,37 @@ func (a *App) computeSummary(ctx context.Context, site Site, rng Range, q url.Va
 			// was evicted first, rebuild it against its original event watermark.
 			rng = prior.rangeAt
 		} else {
-			var maxID int64
-			watermarkQuery := "SELECT COALESCE(MAX(id),0) FROM events_v2"
-			if a.cfg.DatabaseEngine == "opendb" {
-				watermarkQuery = "SELECT seq FROM opendb_sequences() WHERE name='events_v2'"
-			}
-			if err := a.rdb.QueryRowContext(ctx, watermarkQuery).Scan(&maxID); err != nil {
+			var err error
+			rng, err = a.frozenRange(ctx, rng)
+			if err != nil {
 				return Summary{}, err
 			}
-			rng.maxEventID = &maxID
 			rng.To = now.In(rng.From.Location())
 		}
 	}
-	if a.cfg.DatabaseEngine == "opendb" {
+	multiDay := rng.Period != "all" && rng.To.Sub(rng.From) > 26*time.Hour && q.Get("interval") != "hour" && q.Get("interval") != "minute"
+	if a.isOpenDB() || multiDay {
 		var err error
-		rng, err = a.nativeFrozenRange(ctx, rng)
+		rng, err = a.frozenRange(ctx, rng)
 		if err != nil {
 			return Summary{}, err
 		}
 	}
 	s := Summary{Range: rng, AsOf: now.Unix()}
 	rng = rng.asOf(now)
-	if a.cfg.DatabaseEngine == "opendb" && rng.Period != "all" && rng.To.Sub(rng.From) > 26*time.Hour && q.Get("interval") != "hour" && q.Get("interval") != "minute" {
+	wantCompare := q.Get("compare") == "1" && rng.Period != "all"
+	if multiDay {
 		bounds, _, err := seriesBounds(rng.From, rng.To, q.Get("interval"))
 		if err != nil {
 			return Summary{}, err
 		}
 		prev := previousReportRange(rng).asOf(now)
+		var prevBounds []time.Time
+		if wantCompare {
+			if pb, _, pbErr := seriesBounds(prev.From, prev.To, q.Get("interval")); pbErr == nil {
+				prevBounds = pb
+			}
+		}
 		var view *monthView
 		var filters []monthCondition
 		if len(bounds) <= 201 {
@@ -68,41 +73,50 @@ func (a *App) computeSummary(ctx context.Context, site Site, rng Range, q url.Va
 				}
 			}
 		}
-		summarize := func(ctx context.Context, r Range, bounds []time.Time) (Overview, []Point, error) {
-			if view != nil {
-				return view.summary(ctx, site.ID, r, bounds, filters)
+		if view != nil || a.isOpenDB() {
+			summarize := func(ctx context.Context, r Range, bounds []time.Time) (Overview, []Point, error) {
+				if view != nil {
+					return view.summary(ctx, site.ID, r, bounds, filters)
+				}
+				return a.nativeCalendarSummary(ctx, site.ID, r, q, bounds, 768<<20)
 			}
-			return a.nativeCalendarSummary(ctx, site.ID, r, q, bounds, 768<<20)
+			err = parallel(ctx, func(ctx context.Context) error {
+				var e error
+				s.Overview, s.Series, e = summarize(ctx, rng, bounds)
+				return e
+			}, func(ctx context.Context) error {
+				var e error
+				s.Previous, s.PreviousSeries, e = summarize(ctx, prev, prevBounds)
+				return e
+			})
+			if err == nil {
+				s.Overview.Online, err = a.onlineNow(ctx, site.ID, q)
+				s.Previous.Online = s.Overview.Online
+				s.ComputedAt = time.Now().UTC()
+				return s, err
+			}
+			if !errors.Is(err, errSummaryBudget) {
+				return Summary{}, err
+			}
+			// Fall back to SQL queries for larger cardinalities.
 		}
-		err = parallel(ctx, func(ctx context.Context) error {
-			var e error
-			s.Overview, s.Series, e = summarize(ctx, rng, bounds)
-			return e
-		}, func(ctx context.Context) error {
-			var e error
-			s.Previous, _, e = summarize(ctx, prev, nil)
-			return e
-		})
-		if err == nil {
-			s.Overview.Online, err = a.onlineNow(ctx, site.ID, q)
-			s.Previous.Online = s.Overview.Online
-			s.ComputedAt = time.Now().UTC()
-			return s, err
-		}
-		if !errors.Is(err, errSummaryBudget) {
-			return Summary{}, err
-		}
-		// The native SQL aggregations remain available for larger cardinalities.
 	}
 	tasks := []func(context.Context) error{
 		func(ctx context.Context) (err error) { s.Overview, err = a.overview(ctx, site.ID, rng, q); return },
 		func(ctx context.Context) (err error) { s.Series, err = a.series(ctx, site.ID, rng, q); return },
 	}
 	if rng.Period != "all" {
+		prev := previousReportRange(rng).asOf(now)
 		tasks = append(tasks, func(ctx context.Context) (err error) {
-			s.Previous, err = a.rangeOverview(ctx, site.ID, previousReportRange(rng).asOf(now), q)
+			s.Previous, err = a.rangeOverview(ctx, site.ID, prev, q)
 			return
 		})
+		if wantCompare {
+			tasks = append(tasks, func(ctx context.Context) (err error) {
+				s.PreviousSeries, err = a.series(ctx, site.ID, prev, q)
+				return
+			})
+		}
 	}
 	err := parallel(ctx, tasks...)
 	if rng.Period != "all" {
@@ -155,6 +169,12 @@ func summaryQuery(input url.Values) url.Values {
 		if input.Has(key) {
 			q.Set(key, short(input.Get(key), 2048))
 		}
+	}
+	if input.Has("channel") {
+		q.Set("channel", short(input.Get("channel"), 64))
+	}
+	if input.Get("compare") == "1" {
+		q.Set("compare", "1")
 	}
 	if q.Get("period") == "24h" && q.Get("interval") == "" {
 		q.Set("interval", "hour")

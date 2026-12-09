@@ -1,13 +1,15 @@
 import { ActionButton } from "~/components/ActionButton"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { ConfirmModal, Field, FormActions, SettingsForm } from "~/components/SettingsForm"
-import { Tile } from "~/components/ui"
+import { Tile } from "~/components/Tile"
 import { updateProfileFn } from "~/lib/actions"
 import {
+  accountSessionsFn,
   confirm2faFn,
   disable2faFn,
   initiate2faFn,
   regenRecoveryFn,
+  revokeOtherSessionsFn,
 } from "~/lib/auth-actions"
 import { useT } from "~/lib/i18n"
 import { showToast } from "~/lib/toast"
@@ -36,6 +38,14 @@ export function AccountSecurity({
   const [securePassword, setSecurePassword] = useState("")
   const [secureCode, setSecureCode] = useState("")
   const [pending, setPending] = useState(false)
+  const [sessions, setSessions] = useState<{ total: number, others: number } | null>(null)
+  const [revoking, setRevoking] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    void accountSessionsFn().then(res => { if (active) setSessions(res) }, () => {})
+    return () => { active = false }
+  }, [])
 
   const verificationTitle = t(verificationAction === "disable" ? "security.disable_2fa"
     : verificationAction === "recovery" ? "security.generate_new" : "security.enable_2fa")
@@ -198,6 +208,44 @@ export function AccountSecurity({
           </ActionButton>
         )}
         {error ? <p role="alert" className="mt-3 text-sm text-red-600">{t(error || "")}</p> : null}
+      </Tile>
+
+      <Tile
+        icon="shield-check"
+        title={t("登录设备与会话")}
+        subtitle={t("查看当前有效登录会话数量，并可一键下线其他浏览器或设备。")}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <p className="text-sm text-gray-600">
+            {sessions
+              ? sessions.others > 0
+                ? t("当前共有 {0} 个活跃会话，其中 {1} 个为其他设备。", { 0: sessions.total, 1: sessions.others })
+                : t("当前仅本机已登录（共 1 个活跃会话）。")
+              : t("正在读取当前会话…")}
+          </p>
+          <ActionButton
+            type="button"
+            className="btn btn-secondary shrink-0"
+            icon="logout"
+            loading={revoking}
+            disabled={!sessions || sessions.others === 0}
+            onClick={async () => {
+              setRevoking(true)
+              try {
+                const res = await revokeOtherSessionsFn()
+                const next = await accountSessionsFn().catch(() => ({ total: 1, others: 0 }))
+                setSessions(next)
+                showToast(res.revoked > 0 ? t("已退出其他 {0} 台设备", { 0: res.revoked }) : t("没有其他在线设备"))
+              } catch (err) {
+                showToast(err instanceof Error ? err.message : "操作失败", "error")
+              } finally {
+                setRevoking(false)
+              }
+            }}
+          >
+            {t("退出其他设备")}
+          </ActionButton>
+        </div>
       </Tile>
 
       <ConfirmModal

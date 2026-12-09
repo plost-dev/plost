@@ -125,5 +125,6 @@ func (a *App) insertSite(ctx context.Context, in siteInput) (Site, error) {
 		return Site{}, err
 	}
 	_ = a.saveSiteCheck(ctx, s, true, "/")
+	a.invalidateSiteCache()
 	return s, nil
 }

@@ -1,13 +1,14 @@
 import { Surface } from "~/components/Surface"
 import { UIIcon } from "~/components/UIIcon"
+import { ActionButton } from "~/components/ActionButton"
 import { intlLocale, useT } from "~/lib/i18n"
-import { TRAFFIC_METRICS, TrendChart, type TrafficMetric } from "~/components/TrendChart"
+import { TrendChart, type TrendAnnotation } from "~/components/TrendChart"
+import { TRAFFIC_METRICS, type TrafficMetric } from "~/lib/traffic-metrics"
 import type { ChartType } from "~/lib/chart-type-preference"
 import { formatDuration, numberShort } from "~/lib/format"
 import { delta, type Interval } from "~/lib/range"
 import type { MetricKey, Overview, SeriesBy } from "~/lib/ch"
-import type { CSSProperties } from "react"
-import "~/styles/traffic-overview.css"
+import { useState, type CSSProperties } from "react"
 
 // Bars stand in front of each other in one hue, so the shown metrics take depths from the front (visitors, the
 // smallest) to the back: one is solid, two are dark and light, three dark, mid and light. The tooltip is dark, so its
@@ -44,10 +45,16 @@ export function VisitorGraph({
   overview,
   compare,
   seriesBy,
+  compareSeriesBy,
+  compareEnabled = false,
+  onToggleCompare,
   interval = "day",
   realtime = false,
   chartType = "line",
   hiddenSeries = [],
+  annotations,
+  onAddAnnotation,
+  onDeleteAnnotation,
   onToggleSeries,
   onZoom,
 }: {
@@ -56,14 +63,39 @@ export function VisitorGraph({
   overview: Overview
   compare: Partial<Overview>
   seriesBy: SeriesBy
+  compareSeriesBy?: SeriesBy
+  compareEnabled?: boolean
+  onToggleCompare?: () => void
   interval?: Interval
   realtime?: boolean
   chartType?: ChartType
   hiddenSeries?: ReadonlyArray<TrafficMetric>
+  annotations?: ReadonlyArray<TrendAnnotation>
+  onAddAnnotation?: (date: string, note: string) => Promise<void>
+  onDeleteAnnotation?: (id: string) => Promise<void>
   onToggleSeries?: (key: TrafficMetric) => void
   onZoom?: (date: string) => void
 }) {
   const { t, locale } = useT()
+  const [notesOpen, setNotesOpen] = useState(false)
+  const [noteDate, setNoteDate] = useState(() => new Intl.DateTimeFormat("sv-SE", { timeZone: timezone || undefined, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()))
+  const [noteText, setNoteText] = useState("")
+  const [noteSaving, setNoteSaving] = useState(false)
+  const [noteError, setNoteError] = useState("")
+
+  async function submitAnnotation() {
+    if (!onAddAnnotation || noteSaving || !noteText.trim()) return
+    setNoteSaving(true); setNoteError("")
+    try {
+      await onAddAnnotation(noteDate, noteText.trim())
+      setNoteText("")
+    } catch (err) {
+      setNoteError(err instanceof Error ? err.message : "保存失败")
+    } finally {
+      setNoteSaving(false)
+    }
+  }
+
   return (
     <Surface className="visitor-graph traffic-overview analytics-panel col-span-full" data-chart={chartType} style={chartType === "bar" ? barShades(hiddenSeries) : undefined}>
       <dl className="metric-grid traffic-summary">
@@ -98,9 +130,53 @@ export function VisitorGraph({
             return <li key={key} data-metric={key}>
               <button type="button" className="traffic-legend-item" aria-pressed={!off} disabled={last || !onToggleSeries} title={last ? undefined : t("点击显示或隐藏")} onClick={() => onToggleSeries?.(key)}><span className="traffic-series-dot" aria-hidden="true" />{t(label)}</button>
             </li>
-          })}</ul>
+          })}
+            {onToggleCompare && chartType === "line" ? (
+              <li>
+                <button type="button" className="traffic-legend-item" aria-pressed={compareEnabled} onClick={onToggleCompare}>
+                  <span className="traffic-compare-dash" aria-hidden="true" />
+                  <span>{t("对比上期")}</span>
+                </button>
+              </li>
+            ) : null}
+            {onAddAnnotation ? (
+              <li>
+                <button type="button" className="traffic-legend-item" aria-expanded={notesOpen} onClick={() => setNotesOpen(v => !v)}>
+                  <UIIcon name="tag" className="size-3" />
+                  <span>{t("趋势备注")}{annotations?.length ? ` (${annotations.length})` : ""}</span>
+                </button>
+              </li>
+            ) : null}
+          </ul>
         </div>
-        <TrendChart series={seriesBy} interval={interval} realtime={realtime} type={chartType} hidden={hiddenSeries} onZoom={onZoom} />
+        <TrendChart series={seriesBy} compareSeries={compareEnabled ? compareSeriesBy : undefined} interval={interval} realtime={realtime} type={chartType} hidden={hiddenSeries} annotations={annotations} onZoom={onZoom} />
+        {onAddAnnotation && notesOpen ? (
+          <div className="mt-3 border-t border-gray-200 pt-3">
+            <form className="flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); void submitAnnotation() }}>
+              <input type="date" aria-label={t("日期")} className="squircle input w-[11rem] max-w-full shrink-0" value={noteDate} required onChange={e => setNoteDate(e.target.value)} />
+              <input type="text" aria-label={t("备注内容")} className="squircle input min-w-[12rem] flex-1" value={noteText} maxLength={140} placeholder={t("例如：发布新版本、首页改版")} required onChange={e => setNoteText(e.target.value)} />
+              <ActionButton type="submit" className="btn btn-primary" loading={noteSaving} disabled={!noteText.trim() || !noteDate}>{t("添加备注")}</ActionButton>
+            </form>
+            {noteError ? <p role="alert" className="mt-2 text-xs text-red-600">{t(noteError)}</p> : null}
+            {annotations?.length ? (
+              <ul className="mt-3 divide-y divide-gray-100 text-xs">
+                {annotations.map(item => (
+                  <li key={item.id} className="flex items-center justify-between gap-3 py-1.5">
+                    <div className="flex min-w-0 items-baseline gap-2">
+                      <span className="shrink-0 tabular-nums text-gray-500">{item.date}</span>
+                      <span className="text-gray-900 [overflow-wrap:anywhere]">{item.note}</span>
+                    </div>
+                    {onDeleteAnnotation ? (
+                      <button type="button" className="squircle ui-icon-button shrink-0 text-gray-400 hover:text-red-600" aria-label={t("删除")} onClick={() => void onDeleteAnnotation(item.id).catch(err => setNoteError(err instanceof Error ? err.message : "删除失败"))}>
+                        <UIIcon name="close" className="size-3.5" />
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="mt-2 text-xs text-gray-500">{t("暂无趋势备注，可在图表对应日期标注版本发布或推广活动。")}</p>}
+          </div>
+        ) : null}
       </div>
     </Surface>
   )

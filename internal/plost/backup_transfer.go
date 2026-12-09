@@ -2,8 +2,6 @@ package plost
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
@@ -78,8 +76,7 @@ func backupSession(r *http.Request) string {
 	if err != nil {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(cookie.Value))
-	return hex.EncodeToString(sum[:])
+	return digest(cookie.Value)
 }
 
 func (a *App) expireBackupTickets(now time.Time) {
@@ -210,7 +207,7 @@ func (a *App) downloadPreparedBackup(w http.ResponseWriter, r *http.Request) err
 }
 
 func cleanupBackupTemporaryFiles(dir string) {
-	for _, pattern := range []string{".backup-upload-*", ".backup-download-*", ".restore-*.db"} {
+	for _, pattern := range []string{".backup-upload-*", ".backup-download-*", ".snapshot-*.db", ".native-snapshot-*.odb", ".restore-*.db", ".restore-*.odb", ".rollback-*.odb"} {
 		paths, _ := filepath.Glob(filepath.Join(dir, pattern))
 		for _, p := range paths {
 			_ = os.Remove(p)

@@ -1,6 +1,6 @@
 import { Select } from "~/components/Select"
 import { useCallback, useEffect, useState } from "react"
-import { Tile } from "./ui"
+import { Tile } from "./Tile"
 import { ActionButton } from "./ActionButton"
 import { HelpHint } from "./HelpHint"
 import { RestoreForm } from "./RestoreForm"

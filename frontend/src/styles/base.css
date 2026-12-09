@@ -1,0 +1,110 @@
+.select-trigger { display:flex; align-items:center; justify-content:space-between; gap:12px; text-align:start; cursor:pointer; }
+.select-trigger .select-value { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.select-trigger:disabled { cursor:default; }
+.select-popup { z-index:180; }
+.select-options { position:relative; max-height:calc(var(--select-room,320px) - 10px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.select-option { justify-content:space-between; cursor:pointer; }
+.select-option > span { min-width:0; overflow-wrap:anywhere; }
+.select-check { flex:none; width:14px; height:14px; }
+
+/* Legacy radius tokens remain for semantic circles and utility compatibility.
+   Interactive controls and surfaces use the shared squircle geometry. */
+
+@theme {
+  --font-mono: var(--ui-font-mono);
+  --radius-xs: var(--ui-radius-small);
+  --radius-sm: var(--ui-radius-small);
+  --radius-md: var(--ui-radius-medium);
+  --radius-lg: var(--ui-radius-large);
+  --radius-xl: var(--ui-radius-large);
+  --radius-2xl: var(--ui-radius-xlarge);
+  --radius-3xl: var(--ui-radius-xlarge);
+  --radius-4xl: var(--ui-radius-xlarge);
+  --color-gray-50: var(--color-zinc-50);
+  --color-gray-100: var(--color-zinc-100);
+  --color-gray-150: rgb(236 236 238);
+  --color-gray-200: var(--color-zinc-200);
+  --color-gray-300: var(--color-zinc-300);
+  --color-gray-400: var(--color-zinc-400);
+  --color-gray-500: var(--color-zinc-500);
+  --color-gray-600: var(--color-zinc-600);
+  --color-gray-700: var(--color-zinc-700);
+  --color-gray-800: var(--color-zinc-800);
+  --color-gray-900: var(--color-zinc-900);
+  --default-ring-width: 2px;
+  --default-ring-color: var(--color-indigo-500);
+}
+
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentColor);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+html {
+  --surface: #fff;
+  --header-surface: rgb(255 255 255 / 0.92);
+  color-scheme: light;
+  color: var(--color-gray-800);
+}
+
+body {
+  min-height: 100%;
+  background: var(--color-gray-50);
+  font-family: var(--ui-font-body);
+  font-size: var(--ui-text-body);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.container-ls {
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: var(--ui-page-gutter);
+  max-width: var(--ui-page-width);
+}
+
+.language-row-copy { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 7px; min-width:0; overflow-wrap:anywhere; }
+.language-row-code { color:var(--color-gray-500); font-size:11px; font-variant-numeric:tabular-nums; }
+.report-value { display:inline-flex; align-items:center; gap:8px; min-width:0; max-width:100%; }
+.report-value-icon { display:inline-flex; align-items:center; justify-content:center; flex:none; }
+.report-value-icon > * { margin-inline:0; }
+.report-value-label { min-width:0; overflow-wrap:anywhere; }
+.report-filter-options { max-height:180px; overflow-y:auto; overscroll-behavior:contain; padding:0 8px 8px; }
+.report-filter-option { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:36px; padding:6px 8px; text-align:start; font-size:var(--ui-text-body); }
+.report-filter-raw { color:var(--color-gray-500); font-size:11px; overflow-wrap:anywhere; }
+html[data-theme="dark"] .platform-icon-neutral { background-color:#fff; border-radius:2px; }
+/* Preserve original brand artwork, including black logos, on dark report rows. */
+html[data-theme="dark"] .source-brand-icon { background-color:#fff; border-radius:2px; }
+
+.logo.plost-logo {
+  --plost-tile-size:var(--ui-brand-size);
+  --plost-brand: var(--accent-logo);
+  --plost-brand-ink: var(--accent-logo-on);
+  --plost-pill: transparent;
+}
+/* Application logos keep the centered O in every input state. The website
+   owns the animated wordmark; shared generated brand assets remain reusable. */
+.logo.plost-logo:not(.plost-logo--animated) .plost-logo__mark { width:var(--ui-brand-size); height:var(--ui-brand-size); }
+.logo.plost-logo:not(.plost-logo--animated) :is(.plost-logo__pill, .plost-logo__tile, .plost-logo__wordmark) { display: none; }
+.logo.plost-logo:not(.plost-logo--animated) .plost-logo__mark {
+  color: var(--plost-brand);
+  transform: translate(-50%, -50%);
+  transition: none;
+}
+html[data-theme="dark"] .logo.plost-logo { --plost-pill: transparent; }

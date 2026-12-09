@@ -1,0 +1,157 @@
+/* Page-level contracts shared by the overview and authentication. */
+.page-heading { font-size: var(--ui-text-page); line-height: 1.35; font-weight: 600; color: var(--color-gray-900); letter-spacing: -.02em; }
+.auth-page { display:flex; flex-direction:column; width:100%; min-height:100vh; min-height:100dvh; }
+.auth-main { display:flex; flex:1; align-items:center; justify-content:center; padding:32px 16px; }
+.auth-panel { --ui-control-height:var(--ui-auth-control-height); --ui-input-height:var(--ui-auth-input-height); display:flex; flex-direction:column; gap:24px; width:100%; max-width:448px; }
+.auth-page > .site-footer { margin-top: auto; }
+
+/* Login: the logo sits in a colored band at the top of the card; it shows the O and
+   expands into the full wordmark on hover or focus (BrandMark animated). */
+.login-card { overflow: hidden; background: var(--surface); border: 1px solid var(--color-gray-200); box-shadow: 0 24px 60px -32px rgb(40 20 110 / .35); }
+.login-band { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 36px 24px 26px; overflow: hidden; isolation: isolate; text-align: center; color: var(--accent-on-solid); background: linear-gradient(135deg, color-mix(in srgb, var(--accent-color) 86%, #fff), color-mix(in srgb, var(--accent-color) 82%, #000)); }
+.login-band > :not(.login-fx) { position: relative; }
+.login-shell { position: relative; }
+.login-band h1 { margin: 6px 0 0; font-size: 20px; line-height: 1.35; font-weight: 650; }
+.login-band p { margin: 0; max-width: 320px; font-size:var(--ui-text-body); line-height: 1.6; color: color-mix(in srgb, var(--accent-on-solid) 74%, transparent); text-wrap: pretty; }
+.login-band-logo { display: inline-flex; border-radius: 22px; }
+
+/* Sign-in band animations, chosen with the shirt button (lib/login-effect.ts). */
+.login-fx { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.login-fx-aurora { filter: blur(28px); }
+.login-fx-aurora i { position: absolute; width: 60%; height: 90%; border-radius: 50%; opacity: .55; animation: login-fx-drift 12s ease-in-out infinite; }
+.login-fx-aurora i:nth-child(1) { left: -10%; top: -30%; background: #a78bfa; }
+.login-fx-aurora i:nth-child(2) { right: -15%; top: 10%; background: #f0abfc; animation-delay: -4s; animation-duration: 14s; }
+.login-fx-aurora i:nth-child(3) { left: 25%; bottom: -50%; background: #67e8f9; animation-delay: -8s; animation-duration: 16s; opacity: .4; }
+@keyframes login-fx-drift { 0%, 100% { transform: translate(0, 0) scale(1); } 33% { transform: translate(18%, 10%) scale(1.15); } 66% { transform: translate(-12%, -8%) scale(.9); } }
+.login-fx-wave svg { position: absolute; left: 0; bottom: 0; width: 200%; height: 46%; }
+.login-fx-wave-front { fill: rgb(255 255 255 / .1); animation: login-fx-wave 9s linear infinite; }
+.login-fx-wave-back { fill: rgb(255 255 255 / .07); height: 60% !important; animation: login-fx-wave 14s linear infinite reverse; }
+@keyframes login-fx-wave { to { transform: translateX(-50%); } }
+.login-fx-dots i { position: absolute; bottom: -8px; border-radius: 50%; background: #fff; opacity: 0; animation: login-fx-rise linear infinite; }
+@keyframes login-fx-rise { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: .7; } 85% { opacity: .5; } 100% { transform: translateY(-260px); opacity: 0; } }
+.login-fx-bars { display: flex; align-items: flex-end; gap: 6px; padding: 0 14px; }
+.login-fx-bars i { flex: 1; height: 58%; border-radius: 4px 4px 0 0; background: linear-gradient(to top, rgb(255 255 255 / .02), rgb(255 255 255 / .16)); transform-origin: bottom; animation: login-fx-bar 3s ease-in-out infinite; }
+@keyframes login-fx-bar { 0%, 100% { transform: scaleY(.25); } 50% { transform: scaleY(1); } }
+.login-fx-line svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.login-fx-line-stroke { fill: none; stroke: rgb(255 255 255 / .35); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; stroke-dasharray: 1; stroke-dashoffset: 1; animation: login-fx-draw 5s ease-in-out infinite; }
+.login-fx-line-area { fill: rgb(255 255 255 / .1); animation: login-fx-area 5s ease-in-out infinite; }
+@keyframes login-fx-draw { 0% { stroke-dashoffset: 1; opacity: 1; } 55%, 80% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes login-fx-area { 0%, 30% { opacity: 0; } 60%, 80% { opacity: 1; } 100% { opacity: 0; } }
+.login-band--shift { background: linear-gradient(120deg, color-mix(in srgb, var(--accent-color) 80%, #fff), color-mix(in srgb, var(--accent-color) 70%, #a21caf), color-mix(in srgb, var(--accent-color) 85%, #000), color-mix(in srgb, var(--accent-color) 75%, #0891b2)); background-size: 300% 300%; animation: login-fx-shift 10s ease-in-out infinite; }
+@keyframes login-fx-shift { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+
+.login-effect { position: absolute; z-index: 2; top: 12px; inset-inline-end: 12px; }
+.login-effect-trigger { display: grid; place-items: center; width: 34px; height: 34px; --sq-r: 12px; border: 0; background: rgb(255 255 255 / .14); color: #fff; cursor: pointer; transition: background .2s; }
+.login-effect-trigger:hover, .login-effect-trigger[aria-expanded="true"] { background: rgb(255 255 255 / .26); }
+.login-effect-trigger:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.login-effect-trigger .ui-icon { width: 16px; height: 16px; }
+.login-effect-item { height:var(--ui-control-height); }
+.login-effect-preview { display: block; height: 72px; padding: 0; --sq-r: 14px; }
+.login-band-logo:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+
+.login-band .logo.plost-logo { --plost-tile-size: 88px; --plost-brand: #fff; --plost-brand-ink: var(--accent-color); }
+
+/* Login controls have their own size; setup and management keep their tokens. */
+.login-body { --login-control-height:45px; --ui-control-height:var(--login-control-height); --ui-input-height:var(--login-control-height); --ui-control-compact:var(--login-control-height); --ui-text-input:16px; --ui-text-control:16px; display: flex; flex-direction: column; gap:24px; padding:var(--ui-card-padding); }
+.login-field { display: flex; flex-direction: column; gap: 8px; }
+.login-label { font-size:var(--ui-text-body); line-height:20px; font-weight:500; color: var(--color-gray-800); }
+.login-actions { display:flex; flex-direction:column; gap:12px; }
+.login-body :is(.input,.ui-action) { line-height:24px; padding-block:0; }
+/* Setup: inputs keep the 45px sign-in size; the create-administrator button is 50px (2026-12-06). */
+.login-body .ui-action.setup-submit { --control-size: 50px; }
+.login-input { position: relative; display: block; color: var(--color-gray-400); }
+.login-input:is(:focus-within, :has([aria-expanded="true"])) { color: var(--analytics-accent); }
+.login-input .input { padding-inline-start: 44px; }
+.login-input-icon { position: absolute; z-index: 1; top: 50%; inset-inline-start: 16px; transform: translateY(-50%); width: 16px; height: 16px; pointer-events: none; transition: color .2s; }
+.login-or { display: flex; align-items: center; gap: 12px; margin:0; font-size:12px; line-height:16px; color: var(--color-gray-400); }
+.login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--color-gray-200); }
+.login-passkey-icon { width: 16px; height: 16px; color: var(--analytics-accent); }
+@media (max-width: 480px) {
+  .login-band { padding: 30px 20px 22px; }
+  .login-body { padding:var(--ui-card-padding); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-band, .login-fx, .login-fx * { animation: none !important; }
+}
+.btn:focus-visible, .input:focus-visible, .site-header a:focus-visible, .site-header button:focus-visible { outline: 3px solid color-mix(in srgb,var(--analytics-accent) 35%,transparent); outline-offset: 3px; }
+@media(max-width:639px) { :root { --ui-text-page: 22px; --ui-text-input:16px; --ui-grid-gap:16px; }  }
+
+.input.ps-9 { padding-inline-start: 36px; }
+
+/* One disclosure shape for buttons, native selects and collapsible sections. */
+:root {
+  --ui-chevron-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --ui-select-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%2371717a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+html[data-theme="dark"] { --ui-select-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%23a1a1aa' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+:where(details:not(.help-hint)) > summary::after { content:""; display:block; width:12px; height:12px; flex:0 0 12px; background:currentColor; mask:var(--ui-chevron-mask) center / contain no-repeat; }
+:where(details:not(.help-hint)) > summary { display:flex; align-items:center; gap:10px; list-style:none; }
+summary::-webkit-details-marker { display:none; }
+:where(details:not(.help-hint)) > summary::after { margin-inline-start:auto; transition:transform 140ms ease; }
+:where(details[open]:not(.help-hint)) > summary::after { transform:rotate(180deg); }
+.recent-visitor > summary::after { grid-column:-2 / -1; grid-row:1; }
+
+/* Optional explanations stay available to touch and keyboard users. */
+.help-hint { position:relative; display:inline-block; flex:none; align-self:center; font-weight:400; }
+.help-hint > summary { display:flex; align-items:center; justify-content:center; width:28px; height:28px; list-style:none; cursor:pointer; border-radius:var(--ui-radius-medium); color:var(--color-gray-500); }
+.help-hint > summary:is(:hover,:focus-visible), .help-hint[open] > summary { background:var(--color-gray-100); color:var(--color-gray-800); }
+.help-hint-copy { position:fixed; z-index:100; width:min(320px,calc(100vw - 32px)); max-height:min(320px,50dvh); overflow-y:auto; padding:12px 14px; border:1px solid var(--color-gray-200); border-radius:var(--ui-radius-large); background:var(--surface); color:var(--color-gray-600); box-shadow:0 6px 24px #0002; font-size:12px; line-height:1.75; text-align:start; white-space:normal; overflow-wrap:anywhere; }
+.help-hint-copy p { margin:0; font:inherit; color:inherit; }
+.help-hint-copy > p + p { margin-top:8px; }
+
+
+.page-state { max-width: 36rem; margin: 48px auto; padding: var(--ui-card-padding); display: flex; flex-direction: column; align-items: flex-start; gap: 20px; border: 1px solid var(--color-gray-200); background: var(--surface); }
+.page-state p { color: var(--color-gray-500); font-size: var(--ui-text-body); line-height: 1.7; overflow-wrap: anywhere; }
+
+/* The page scrollbar always keeps its track, so short and long pages are equally wide and nothing shifts sideways.
+   Dialogs lock scrolling on <html> (not <body>); the gutter keeps the width while locked. */
+html { overflow-y: scroll; scrollbar-gutter: stable; }
+/* Signed-in pages draw their own page scrollbar between the header and the footer (PageScrollbar, 2026-12-07);
+   the system one, which would run over both, is hidden while it is mounted. */
+html.has-page-scrollbar { scrollbar-width: none; }
+html.has-page-scrollbar::-webkit-scrollbar { display: none; }
+.page-scrollbar { position:fixed; inset-inline-end:0; z-index:35; width:14px; touch-action:none; user-select:none; }
+.page-scrollbar[hidden] { display:none; }
+.page-scrollbar-thumb { position:absolute; top:0; inset-inline-end:2px; width:3px; border-radius:var(--ui-radius-pill); background:var(--color-gray-300); pointer-events:none; transition:width 140ms, background 140ms; }
+.page-scrollbar:is([data-near],[data-dragging]) .page-scrollbar-thumb { width:8px; background:var(--color-gray-400); }
+.page-scrollbar[data-dragging] .page-scrollbar-thumb { background:var(--color-gray-500); }
+.page-scrollbar-flag { position:absolute; top:0; inset-inline-end:16px; min-width:36px; padding:4px 8px; border-radius:8px; background:var(--color-gray-900); color:var(--surface); font-size:12px; line-height:16px; font-weight:600; font-variant-numeric:tabular-nums; text-align:center; direction:ltr; cursor:grab; opacity:0; visibility:hidden; transition:opacity 140ms, visibility 140ms; }
+.page-scrollbar-flag::after { content:""; position:absolute; top:50%; inset-inline-end:-3px; width:8px; height:8px; background:inherit; border-radius:1px; transform:translateY(-50%) rotate(45deg); }
+.page-scrollbar:is([data-near],[data-dragging]) .page-scrollbar-flag { opacity:1; visibility:visible; }
+.page-scrollbar[data-dragging], .page-scrollbar[data-dragging] .page-scrollbar-flag { cursor:grabbing; }
+@media(prefers-reduced-motion:reduce) { .page-scrollbar-thumb, .page-scrollbar-flag { transition:none; } }
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-gray-300) transparent;
+}
+@supports selector(::-webkit-scrollbar) {
+  * { scrollbar-width: auto; scrollbar-color: auto; }
+  *::-webkit-scrollbar { width: 6px; height: 6px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb { background: var(--color-gray-300); border-radius: var(--ui-radius-pill); }
+  *::-webkit-scrollbar-thumb:hover { background: var(--color-gray-400); }
+  *::-webkit-scrollbar-button { display: none; }
+  *::-webkit-scrollbar-corner { background: transparent; }
+}
+@media(min-width:1024px) {
+  .settings-sidebar { max-height: calc(100dvh - 104px - var(--site-footer-height, 0px)); overflow-y: auto; scrollbar-gutter: stable; padding-inline-end: 6px; }
+}
+@media(max-width:1023px) {
+  .settings-nav { overflow-x: scroll; }
+}
+
+.location-report { height: auto; min-height: 0; }
+.traffic-paired-report { height:460px; min-height:0; }
+.traffic-panel { display:flex; flex-direction:column; height:100%; min-height:0; }
+.traffic-panel .traffic-grid { margin-top:16px; }
+.traffic-panel > .traffic-hourly { margin-top:auto; }
+.traffic-panel > .traffic-meta { margin-bottom:14px; }
+/* Under the device card's 时段 tab the heatmap fills the space below the tabs. */
+.device-report .traffic-panel { flex:1 1 auto; height:auto; }
+/* On narrow screens the heatmap and hourly bars are taller than the list height, so the card grows instead of clipping them. */
+@media(max-width:767px) { .device-report:has(.traffic-panel) { height:auto; } }
+.device-report .report-heading { flex-shrink:0; }
+.device-report-scroll { height:100%; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior-y:contain; scrollbar-width:none; }
+.device-report-scroll::-webkit-scrollbar { display:none; }
+.device-report-scroll > .flex { height:auto; min-height:100%; }
+.device-report-scroll .report-list-empty { height:100%; min-height:100%; }

@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/oschwald/maxminddb-golang/v2"
@@ -32,11 +33,14 @@ import (
 const (
 	geoMirrorBase = "https://ipdata.plost.io/"
 
-	geoCheckDaily   = 24 * time.Hour // how often a working database is checked for a new version
-	geoRetryAfter   = time.Hour      // how soon a failed check is tried again
-	geoDownloadMax  = 256 << 20      // the City archive is about 28 MB
-	geoUnpackedMax  = 512 << 20      // the City database is about 50 MB
-	geoDownloadTime = 10 * time.Minute
+	geoCheckDaily    = 24 * time.Hour   // how often a working database is checked for a new version
+	geoRetryAfter    = time.Hour        // how soon a failed check is tried again
+	geoLatestKeep    = 15 * time.Minute // how long a mirror version.json answer is reused on GET /api/geoip
+	geoLatestMiss    = 2 * time.Minute  // how soon a failed version.json look is tried again
+	geoLatestTimeout = 3 * time.Second  // cap GET /api/geoip latency when the mirror is slow
+	geoDownloadMax   = 256 << 20        // the City archive is about 28 MB
+	geoUnpackedMax   = 512 << 20        // the City database is about 50 MB
+	geoDownloadTime  = 10 * time.Minute
 )
 
 // geoFirstCheck is how long after start the first check waits; tests push it out so they never reach the network.
@@ -92,7 +96,7 @@ func (a *App) saveGeoState(state geoState, epoch uint64) {
 	if epoch != a.epoch {
 		return
 	}
-	if _, err := a.db.ExecContext(context.Background(), "INSERT INTO settings(key,value) VALUES('geoip_state',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", string(data)); err != nil {
+	if err := a.setSetting(context.Background(), "geoip_state", string(data)); err != nil {
 		log.Printf("GeoIP state not saved: %v", err)
 	}
 }
@@ -170,21 +174,25 @@ func (a *App) runGeoUpdate(ctx context.Context) (geoState, error) {
 	a.mu.RUnlock()
 	next, err := a.downloadGeoIP(ctx, source, edition, state, epoch)
 	if err != nil {
-		state.CheckedAt, state.Error = now.Unix(), err.Error()
-		a.saveGeoState(state, epoch)
-		return state, failure(502, err.Error())
+		next.CheckedAt, next.Error = now.Unix(), err.Error()
+		a.saveGeoState(next, epoch)
+		return next, failure(502, err.Error())
 	}
 	next.CheckedAt = time.Now().Unix()
 	a.saveGeoState(next, epoch)
 	return next, nil
 }
 
-// geoURLs names the archive and its checksum on the mirror.
-func (a *App) geoURLs(source, edition string) (archive, sum string) {
-	base := a.geoMirrorURL
-	if base == "" {
-		base = geoMirrorBase
+func (a *App) geoMirrorBase() string {
+	if a.geoMirrorURL != "" {
+		return a.geoMirrorURL
 	}
+	return geoMirrorBase
+}
+
+// geoURLs names the archive and its checksum on the mirror.
+func (a *App) geoURLs(edition string) (archive, sum string) {
+	base := a.geoMirrorBase()
 	return base + edition + ".tar.gz", base + edition + ".tar.gz.sha256"
 }
 
@@ -205,7 +213,7 @@ func (a *App) geoClient() *http.Client {
 }
 
 // geoGet fetches a URL from the mirror.
-func (a *App) geoGet(ctx context.Context, source, url string) (*http.Response, error) {
+func (a *App) geoGet(ctx context.Context, url string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
 		return nil, err
@@ -239,24 +247,116 @@ type geoRelease struct {
 
 var geoVersionForm = regexp.MustCompile(`^[0-9]{8}$`)
 
+type geoLatestCache struct {
+	mu       sync.Mutex
+	key      string // mirror base + "\x00" + edition
+	value    *geoRelease
+	until    time.Time
+	inFlight chan struct{}
+}
+
+// get returns the mirror's latest release for key, refreshing via fetch at most once per TTL or failure window.
+func (c *geoLatestCache) get(ctx context.Context, key string, fetch func(context.Context) (geoRelease, error)) (geoRelease, bool) {
+	for {
+		c.mu.Lock()
+		if c.key != key {
+			c.key = key
+			c.value = nil
+			c.until = time.Time{}
+			c.inFlight = nil
+		}
+		if time.Now().Before(c.until) {
+			v := c.value
+			c.mu.Unlock()
+			if v != nil {
+				return *v, true
+			}
+			return geoRelease{}, false
+		}
+		if c.inFlight != nil {
+			ch := c.inFlight
+			fallback := c.value
+			c.mu.Unlock()
+			select {
+			case <-ch:
+				continue
+			case <-ctx.Done():
+				if fallback != nil {
+					return *fallback, true
+				}
+				return geoRelease{}, false
+			}
+		}
+		ch := make(chan struct{})
+		c.inFlight = ch
+		fallback := c.value
+		c.mu.Unlock()
+
+		got, err := c.runFetch(ctx, key, ch, fetch)
+		if err == nil && got.Version != "" {
+			return got, true
+		}
+		if fallback != nil {
+			return *fallback, true
+		}
+		return geoRelease{}, false
+	}
+}
+
+func (c *geoLatestCache) runFetch(ctx context.Context, key string, ch chan struct{}, fetch func(context.Context) (geoRelease, error)) (got geoRelease, err error) {
+	fctx, cancel := context.WithTimeout(ctx, geoLatestTimeout)
+	defer cancel()
+	defer func() {
+		c.mu.Lock()
+		if c.key == key {
+			if err == nil && got.Version != "" {
+				rel := got
+				c.value = &rel
+				c.until = time.Now().Add(geoLatestKeep)
+			} else {
+				// Keep the previous valid release while backing off failed checks.
+				c.until = time.Now().Add(geoLatestMiss)
+			}
+		}
+		if c.inFlight == ch {
+			c.inFlight = nil
+		}
+		close(ch)
+		c.mu.Unlock()
+	}()
+	return fetch(fctx)
+}
+
+func (c *geoLatestCache) set(key string, rel geoRelease) {
+	if rel.Version == "" {
+		return
+	}
+	c.mu.Lock()
+	r := rel
+	c.key = key
+	c.value = &r
+	c.until = time.Now().Add(geoLatestKeep)
+	c.mu.Unlock()
+}
+
 // geoLatest asks the mirror for its newest release. It lists every edition in version.json; a mirror without that file publishes a checksum line that names the archive after its build date.
 func (a *App) geoLatest(ctx context.Context, source, edition string) (geoRelease, error) {
 	if source == "plost" {
-		base := a.geoMirrorURL
-		if base == "" {
-			base = geoMirrorBase
-		}
-		if resp, err := a.geoGet(ctx, source, base+"version.json"); err == nil {
+		base := a.geoMirrorBase()
+		if resp, err := a.geoGet(ctx, base+"version.json"); err == nil {
 			var list map[string]geoRelease
 			err = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&list)
 			resp.Body.Close()
-			if r, ok := list[edition]; err == nil && ok && sha256Form.MatchString(r.SHA256) && geoVersionForm.MatchString(r.Version) {
-				return r, nil
+			if r, ok := list[edition]; err == nil && ok {
+				r.SHA256 = strings.ToLower(r.SHA256)
+				if sha256Form.MatchString(r.SHA256) && geoVersionForm.MatchString(r.Version) {
+					return r, nil
+				}
 			}
 		}
 	}
-	_, sumURL := a.geoURLs(source, edition)
-	resp, err := a.geoGet(ctx, source, sumURL)
+	_, sumURL := a.geoURLs(edition)
+	resp, err := a.geoGet(ctx, sumURL)
 	if err != nil {
 		return geoRelease{}, err
 	}
@@ -280,15 +380,22 @@ func (a *App) downloadGeoIP(ctx context.Context, source, edition string, state g
 	if err != nil {
 		return state, err
 	}
+	state.Latest, state.LatestAt = latest.Version, latest.PublishedAt
+	if source == "plost" {
+		a.geoRelease.set(a.geoMirrorBase()+"\x00"+edition, latest)
+	}
 	want := latest.SHA256
 	if want == state.SHA256 && source == state.Source && edition == state.Edition && a.geo.ready() {
-		state.Error, state.Latest, state.LatestAt = "", latest.Version, latest.PublishedAt
+		state.Error = ""
 		if state.Version == "" {
 			state.Version = latest.Version
 		}
 		return state, nil
 	}
-	archiveURL, _ := a.geoURLs(source, edition)
+	archiveURL, _ := a.geoURLs(edition)
+	if source == "plost" && latest.Version != "" {
+		archiveURL += "?v=" + latest.Version
+	}
 	var resp *http.Response
 	if err := os.MkdirAll(a.geoDir(), 0o700); err != nil {
 		return state, fmt.Errorf("无法创建 IP 数据库目录：%w", err)
@@ -302,7 +409,7 @@ func (a *App) downloadGeoIP(ctx context.Context, source, edition string, state g
 	}
 	defer os.Remove(archive.Name())
 	defer archive.Close()
-	if resp, err = a.geoGet(ctx, source, archiveURL); err != nil {
+	if resp, err = a.geoGet(ctx, archiveURL); err != nil {
 		return state, err
 	}
 	hash := sha256.New()
@@ -453,16 +560,30 @@ func (a *App) geoViewOf(ctx context.Context) geoView {
 		Updating: a.geoUpdating.Load(), State: state,
 	}
 	if !view.Managed && a.geo != nil {
-		if db := a.geo.db.Load(); db != nil {
-			view.FileBuiltAt, view.FileChangedAt = int64(db.reader.Metadata.BuildEpoch), db.sig.mod.Unix()
+		if builtAt, changedAt, ok := a.geo.FileMetadata(); ok {
+			view.FileBuiltAt, view.FileChangedAt = builtAt, changedAt
 		}
 	}
 	return view
 }
 
 func (a *App) geoipGet(w http.ResponseWriter, r *http.Request) error {
+	a.mu.RLock()
 	view := a.geoViewOf(r.Context())
-	view.CNVersion = a.cnipVersion.get(r.Context())
+	a.mu.RUnlock()
+	if view.Managed && view.Source == "plost" {
+		key := a.geoMirrorBase() + "\x00" + view.Edition
+		if latest, ok := a.geoRelease.get(r.Context(), key, func(ctx context.Context) (geoRelease, error) {
+			return a.geoLatest(ctx, view.Source, view.Edition)
+		}); ok {
+			view.State.Latest = latest.Version
+			view.State.LatestAt = latest.PublishedAt
+			if view.State.Version == "" && view.State.SHA256 != "" && view.State.SHA256 == latest.SHA256 {
+				view.State.Version = latest.Version
+			}
+		}
+	}
+	view.CNVersion = a.cnipVersion.Get(r.Context())
 	view.CNStats = a.cnipStats.view()
 	return jsonResponse(w, view)
 }
@@ -493,7 +614,7 @@ func (a *App) geoipPut(w http.ResponseWriter, r *http.Request) error {
 		edition = *in.Edition
 	}
 	for k, v := range map[string]string{"geoip_source": source, "geoip_edition": edition} {
-		if _, err := a.db.ExecContext(r.Context(), "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", k, v); err != nil {
+		if err := a.setSetting(r.Context(), k, v); err != nil {
 			return err
 		}
 	}

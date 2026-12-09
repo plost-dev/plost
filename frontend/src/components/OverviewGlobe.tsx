@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import * as d3 from "d3"
+import { geoDistance, geoEquirectangular, geoOrthographic, geoPath, type GeoPermissibleObjects } from "d3"
 import { useT } from "~/lib/i18n"
 import { COUNTRIES_BY_TWO_LETTER_CODE, countryCentroids, loadWorldMap, type WorldJsonCountryData } from "~/lib/world-countries"
 
@@ -21,11 +21,11 @@ function loadDots() {
     canvas.width = width
     canvas.height = height
     const ctx = canvas.getContext("2d", { willReadFrequently: true })!
-    const projection = d3.geoEquirectangular().scale(width / (2 * Math.PI)).translate([width / 2, height / 2])
-    const path = d3.geoPath(projection, ctx)
+    const projection = geoEquirectangular().scale(width / (2 * Math.PI)).translate([width / 2, height / 2])
+    const path = geoPath(projection, ctx)
     ctx.fillStyle = "#000"
     ctx.beginPath()
-    path({ type: "FeatureCollection", features } as unknown as d3.GeoPermissibleObjects)
+    path({ type: "FeatureCollection", features } as unknown as GeoPermissibleObjects)
     ctx.fill()
     const pixels = ctx.getImageData(0, 0, width, height).data
     const land = (lon: number, lat: number) => {
@@ -152,13 +152,13 @@ export function OverviewGlobe({ places, mode, replay = 0 }: { places: OverviewPl
         // As in the reference design: the top of the globe shows whole and the lower part runs past the bottom edge.
         const radius = Math.min(width * 0.46, height * 0.62)
         const cx = width / 2, cy = height * 0.68
-        const projection = d3.geoOrthographic().scale(radius).translate([cx, cy]).rotate(rotation).clipAngle(90)
+        const projection = geoOrthographic().scale(radius).translate([cx, cy]).rotate(rotation).clipAngle(90)
         const center: [number, number] = [-rotation[0], -rotation[1]]
         ctx.fillStyle = sphere
         ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.fill()
         ctx.fillStyle = dotColor
         for (const point of data.dots.globe) {
-          const distance = d3.geoDistance(point, center)
+          const distance = geoDistance(point, center)
           if (distance > Math.PI / 2) continue
           const xy = projection(point)
           if (!xy) continue
@@ -169,14 +169,14 @@ export function OverviewGlobe({ places, mode, replay = 0 }: { places: OverviewPl
         }
         ctx.globalAlpha = 1
         for (const marker of markers) {
-          if (d3.geoDistance(marker.lonLat, center) > Math.PI / 2 - 0.05) continue
+          if (geoDistance(marker.lonLat, center) > Math.PI / 2 - 0.05) continue
           const xy = projection(marker.lonLat)
           if (xy) shown.push({ x: xy[0], y: xy[1], r: dotSize(marker), newest: marker.key === newest })
         }
       } else {
         // The whole world is too wide for the card and leaves it half empty, so the map is fitted to 125°W–160°E and
         // 50°S–75°N, from the American west coast to Japan and eastern Australia; the far edges run off the card.
-        const projection = d3.geoEquirectangular().fitExtent([[12, 68], [width - 12, height - 16]], { type: "MultiPoint", coordinates: [[-125, 75], [160, -50]] } as d3.GeoPermissibleObjects)
+        const projection = geoEquirectangular().fitExtent([[12, 68], [width - 12, height - 16]], { type: "MultiPoint", coordinates: [[-125, 75], [160, -50]] } as GeoPermissibleObjects)
         ctx.fillStyle = dotColor
         ctx.globalAlpha = 0.7
         const size = Math.max(1, width / 520)

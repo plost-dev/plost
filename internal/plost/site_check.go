@@ -223,11 +223,11 @@ func (a *App) runSiteCheck(ctx context.Context, siteID int64, manual bool) (bool
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		check = a.siteProbe.http(context.WithValue(ctx, contentCheckKey{}, content), target)
+		check = a.siteProbe.HTTP(context.WithValue(ctx, contentCheckKey{}, content), target)
 	}()
 	if manual || expiryRefreshDue(previous, now) {
 		wg.Add(1)
-		go func() { defer wg.Done(); s := a.siteProbe.expiry(ctx, target.Hostname()); expiry = &s }()
+		go func() { defer wg.Done(); s := a.siteProbe.Expiry(ctx, target.Hostname()); expiry = &s }()
 	}
 	wg.Wait()
 

@@ -173,3 +173,113 @@ func TestReportPartsTimeWindowAndAccess(t *testing.T) {
 	}
 	check(x.call(t, "GET", base+path, nil, 200))
 }
+
+func TestChannelAttributionUTMDistinctVisitorsAndFilters(t *testing.T) {
+	x := newTestApp(t)
+	x.setup(t)
+	x.addSite(t, "example.com")
+
+	// Mixed-case UTM params and AI shortcut should be ingested, and repeated views by the same visitor deduplicated.
+	for i, ev := range []struct{ id, visitor, url, ref string }{
+		{"utm-1", "visitor-repeat", "https://example.com/?UTM_Source=kimi&UTM_Medium=CPC&UTM_Campaign=Launch", ""},
+		{"utm-2", "visitor-repeat", "https://example.com/pricing?UTM_Source=kimi&UTM_Medium=CPC&UTM_Campaign=Launch", ""},
+		{"utm-3", "visitor-paid01", "https://example.com/?utm_source=google&utm_medium=cpc&utm_campaign=Brand", "https://www.google.com/"},
+		{"utm-4", "visitor-email1", "https://example.com/?utm_source=digest&utm_medium=newsletter&utm_campaign=Weekly", ""},
+		{"utm-5", "visitor-social", "https://example.com/?utm_source=x&utm_medium=paid_social&utm_campaign=Launch", "https://x.com/"},
+		{"utm-6", "visitor-direct", "https://example.com/", ""},
+	} {
+		status := sendTracker(t, x, map[string]any{
+			"type": "event",
+			"payload": map[string]any{
+				"website":  "example.com",
+				"hostname": "example.com",
+				"url":      ev.url,
+				"referrer": ev.ref,
+				"v":        ev.visitor,
+				"i":        fmt.Sprintf("%s-%d", ev.id, i),
+			},
+		}, testChrome)
+		if status != 202 {
+			t.Fatalf("sendTracker %s: got %d", ev.id, status)
+		}
+	}
+
+	// Verify 24h channels, aiSources, and deduplicated UTM visitor metrics.
+	base := "/api/sites/example.com"
+	parts := decodePartFields(t, x.call(t, "GET", base+"/parts?period=24h&parts=channels,aiSources,utm,utmMediums,campaigns", nil, 200))
+	details := decodePartFields(t, parts["details"])
+	asMap := func(raw json.RawMessage) map[string]int64 {
+		t.Helper()
+		var rows []Row
+		if err := json.Unmarshal(raw, &rows); err != nil {
+			t.Fatal(err)
+		}
+		m := make(map[string]int64, len(rows))
+		for _, r := range rows {
+			m[r.Name] = r.Value
+		}
+		return m
+	}
+
+	ch := asMap(details["channels"])
+	if ch["ai"] != 1 || ch["paid_search"] != 1 || ch["email"] != 1 || ch["paid_social"] != 1 || ch["direct"] != 1 {
+		t.Fatalf("unexpected channels breakdown: %+v", ch)
+	}
+	ai := asMap(details["aiSources"])
+	if ai["kimi.com"] != 1 || len(ai) != 1 {
+		t.Fatalf("unexpected aiSources: %+v", ai)
+	}
+	utmSrc := asMap(details["utm"])
+	if utmSrc["kimi"] != 1 {
+		t.Fatalf("expected deduplicated visitor count 1 for kimi, got %+v", utmSrc)
+	}
+	campaigns := asMap(details["campaigns"])
+	if campaigns["Launch"] != 2 || campaigns["Brand"] != 1 || campaigns["Weekly"] != 1 {
+		t.Fatalf("expected deduplicated campaign visitors (Launch=2, Brand=1, Weekly=1), got %+v", campaigns)
+	}
+
+	// Verify channel and UTM filters on /summary and /parts (24h).
+	var paidSummary Summary
+	if err := json.Unmarshal(x.call(t, "GET", base+"/summary?period=24h&interval=hour&channel=paid_search", nil, 200), &paidSummary); err != nil {
+		t.Fatal(err)
+	}
+	if paidSummary.Overview.Visitors != 1 || paidSummary.Overview.Pageviews != 1 {
+		t.Fatalf("channel=paid_search summary mismatch: %+v", paidSummary.Overview)
+	}
+
+	var campSummary Summary
+	if err := json.Unmarshal(x.call(t, "GET", base+"/summary?period=24h&interval=hour&utm_campaign=Launch", nil, 200), &campSummary); err != nil {
+		t.Fatal(err)
+	}
+	if campSummary.Overview.Visitors != 2 || campSummary.Overview.Pageviews != 3 {
+		t.Fatalf("utm_campaign=Launch summary mismatch: %+v", campSummary.Overview)
+	}
+
+	// Verify multi-day monthIndex falls back accurately for channel and UTM filters.
+	rng, err := x.app.frozenRange(t.Context(), Range{From: time.Now().AddDate(0, 0, -6), To: time.Now().Add(time.Second)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.app.monthIndex.mu.Lock()
+	_, err = x.app.extendMonthIndex(t.Context(), nil, time.Now().AddDate(0, 0, -7).Unix(), *rng.maxEventID)
+	x.app.monthIndex.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var multiEmail Summary
+	if err := json.Unmarshal(x.call(t, "GET", base+"/summary?period=7d&interval=day&channel=email", nil, 200), &multiEmail); err != nil {
+		t.Fatal(err)
+	}
+	if multiEmail.Overview.Visitors != 1 {
+		t.Fatalf("7d channel=email with monthIndex mismatch: %+v", multiEmail.Overview)
+	}
+
+	var multiMed Summary
+	if err := json.Unmarshal(x.call(t, "GET", base+"/summary?period=7d&interval=day&utm_medium=CPC", nil, 200), &multiMed); err != nil {
+		t.Fatal(err)
+	}
+	if multiMed.Overview.Visitors != 1 || multiMed.Overview.Pageviews != 2 {
+		t.Fatalf("7d utm_medium=CPC with monthIndex mismatch: %+v", multiMed.Overview)
+	}
+}

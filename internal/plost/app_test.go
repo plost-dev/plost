@@ -46,10 +46,11 @@ func newConfiguredTestApp(t *testing.T, cfg Config) *testApp {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Tests never reach cnip.io: the outbound guard refuses this loopback address at once.
+	// Tests never reach cnip.io or ipdata.plost.io: the outbound guard refuses these loopback addresses at once.
 	a.cnipVersion = newCNIPVersion("http://127.0.0.1:9/ip2region/version.json", a.online.client)
 	a.cnip = newOnlineGeo("http://127.0.0.1:9/geoip/", a.online.client)
 	a.cnip.stats = a.cnipStats
+	a.geoMirrorURL = "http://127.0.0.1:9/"
 	a.favicons.client = offlineFaviconClient()
 	s := httptest.NewServer(a.Handler())
 	jar, _ := cookiejar.New(nil)

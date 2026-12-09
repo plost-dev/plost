@@ -78,7 +78,7 @@ function SetupPage() {
                   <PasswordInput className="squircle input" name="password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} minLength={8} maxLength={72} required />
                 </span>
               </label>
-              {error ? <p role="alert" className="text-sm text-red-500">{t(error)}</p> : null}
+              {error ? <p role="alert" className="text-sm text-red-600">{t(error)}</p> : null}
               <div className="login-actions">
                 <ActionButton className="btn btn-primary setup-submit w-full" loading={pending} type="submit">
                   {pending ? t("创建中…") : t("创建管理员")}

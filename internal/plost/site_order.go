@@ -69,9 +69,32 @@ func (a *App) saveSiteOrder(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	_, err = a.db.ExecContext(r.Context(), "INSERT INTO settings(key,value) VALUES('site_order',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", string(data))
-	if err != nil {
+	if err := a.setSetting(r.Context(), "site_order", string(data)); err != nil {
 		return err
 	}
 	return jsonResponse(w, map[string]bool{"saved": true})
+}
+
+func (a *App) removeSiteOrder(ctx context.Context, siteID int64) {
+	var ids []int64
+	if json.Unmarshal([]byte(a.setting(ctx, "site_order", "[]")), &ids) != nil || len(ids) == 0 {
+		return
+	}
+	next := make([]int64, 0, len(ids))
+	changed := false
+	for _, id := range ids {
+		if id == siteID {
+			changed = true
+			continue
+		}
+		next = append(next, id)
+	}
+	if !changed {
+		return
+	}
+	data, err := json.Marshal(next)
+	if err != nil {
+		return
+	}
+	_ = a.setSetting(ctx, "site_order", string(data))
 }

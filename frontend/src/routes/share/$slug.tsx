@@ -1,7 +1,8 @@
 import { createFileRoute, useRouter, type SearchSchemaInput } from "@tanstack/react-router"
-import { useRef } from "react"
-import { AnalyticsDashboard } from "~/components/AnalyticsDashboard"
+import { Suspense, lazy, useRef } from "react"
 import { AnalyticsDashboardSkeleton } from "~/components/DashboardSkeleton"
+
+const LazyAnalyticsDashboard = lazy(() => import("~/components/analytics-chunk").then(m => ({ default: m.AnalyticsDashboard })))
 import { PageState } from "~/components/PageState"
 import { Shell } from "~/components/Shell"
 import { dashboardSummary, reportBase } from "~/lib/actions"
@@ -37,9 +38,12 @@ function ShareContent({ slug }: { slug: string }) {
   if (!view.switching) shownSearch.current = search
   const onSearch = (next: DashSearch) => { void router.navigate({to: "/share/$slug", params: {slug}, search: next}) }
   if (result && !result.ok) return <PageState title="分享链接无效" description={result.message} />
+  const skeleton = <AnalyticsDashboardSkeleton domain="" search={search} onSearch={onSearch} />
   return <Shell layout="analytics">
     {result?.ok
-      ? <AnalyticsDashboard summary={result.value} base={reportBase(slug,true)} domain={result.value.site.domain} search={search} dataSearch={view.switching ? shownSearch.current : search} loading={view.switching} onSearch={onSearch} />
-      : <AnalyticsDashboardSkeleton domain="" search={search} onSearch={onSearch} />}
+      ? <Suspense fallback={skeleton}>
+          <LazyAnalyticsDashboard summary={result.value} base={reportBase(slug,true)} domain={result.value.site.domain} search={search} dataSearch={view.switching ? shownSearch.current : search} loading={view.switching} onSearch={onSearch} />
+        </Suspense>
+      : skeleton}
   </Shell>
 }

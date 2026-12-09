@@ -185,6 +185,31 @@ func (a *App) logout(w http.ResponseWriter, r *http.Request) error {
 	return jsonResponse(w, map[string]bool{"ok": true})
 }
 
+func (a *App) accountSessions(w http.ResponseWriter, r *http.Request) error {
+	var total int
+	if err := a.db.QueryRowContext(r.Context(), "SELECT count(*) FROM sessions WHERE user_id=1 AND pending=0 AND expires>?", unixNow()).Scan(&total); err != nil {
+		return err
+	}
+	others := total - 1
+	if others < 0 {
+		others = 0
+	}
+	return jsonResponse(w, map[string]int{"total": total, "others": others})
+}
+
+func (a *App) revokeOtherSessions(w http.ResponseWriter, r *http.Request) error {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return failure(401, "请先登录")
+	}
+	res, err := a.db.ExecContext(r.Context(), "DELETE FROM sessions WHERE user_id=1 AND token_hash<>?", digest(c.Value))
+	if err != nil {
+		return err
+	}
+	revoked, _ := res.RowsAffected()
+	return jsonResponse(w, map[string]any{"ok": true, "revoked": revoked})
+}
+
 func (a *App) profile(w http.ResponseWriter, r *http.Request) error {
 	u, err := a.user(r)
 	if err != nil {

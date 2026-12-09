@@ -1,4 +1,4 @@
-import * as d3 from "d3"
+import { geoArea, geoCentroid, geoContains } from "d3"
 import * as topojson from "topojson-client"
 import type { Feature, MultiLineString, MultiPolygon, Polygon, Position } from "geojson"
 import regionMapUrl from "../assets/world-regions.bin?url"
@@ -56,7 +56,7 @@ export function loadCountryMap(): Promise<RegionMap> {
       if (!code) continue
       const shape: CountryShape = { type: "Feature", properties: { code }, geometry: feature.geometry }
       countries.push(shape)
-      const c = d3.geoCentroid(mainland(shape) as never)
+      const c = geoCentroid(mainland(shape) as never)
       if (Number.isFinite(c[0]) && Number.isFinite(c[1])) centroids.set(code, c)
     }
     return {
@@ -91,7 +91,7 @@ function buildRegionMap(topology: Topology): RegionMap {
     countries.push(shape)
     if (!code) continue
     // The middle of the main landmass, so a flag is not pulled out to sea by far islands.
-    const c = d3.geoCentroid(mainland(shape) as never)
+    const c = geoCentroid(mainland(shape) as never)
     if (Number.isFinite(c[0]) && Number.isFinite(c[1])) centroids.set(code, c)
   }
   const regionLines = topojson.mesh(topology, object as never, (a, b) => {
@@ -125,9 +125,9 @@ function buildRegionMap(topology: Topology): RegionMap {
     if (!centers.has(code)) {
       const parts = byCode.get(code) || []
       const largest = parts.flatMap(part => part.geometry.type === "Polygon" ? [part.geometry.coordinates] : part.geometry.coordinates)
-        .map(coordinates => ({ coordinates, area: d3.geoArea({ type: "Polygon", coordinates }) }))
+        .map(coordinates => ({ coordinates, area: geoArea({ type: "Polygon", coordinates }) }))
         .sort((a, b) => b.area - a.area)[0]
-      const c = largest ? d3.geoCentroid({ type: "Polygon", coordinates: largest.coordinates }) : undefined
+      const c = largest ? geoCentroid({ type: "Polygon", coordinates: largest.coordinates }) : undefined
       centers.set(code, c && Number.isFinite(c[0]) && Number.isFinite(c[1]) ? c : undefined)
     }
     return centers.get(code)
@@ -138,7 +138,7 @@ function buildRegionMap(topology: Topology): RegionMap {
     const key = `${country}:${lon}:${lat}`
     let code = found.get(key)
     if (code === undefined) {
-      code = (ofCountry.get(country) || []).find(region => region.properties.i && d3.geoContains(region as never, [lon, lat]))?.properties.i || ""
+      code = (ofCountry.get(country) || []).find(region => region.properties.i && geoContains(region as never, [lon, lat]))?.properties.i || ""
       found.set(key, code)
     }
     return code
@@ -155,7 +155,7 @@ const nameKey = (country: string, name: string) => `${country.toUpperCase()}:${n
  */
 export function mainland(shape: CountryShape): CountryShape {
   const polygons: Position[][][] = shape.geometry.type === "Polygon" ? [shape.geometry.coordinates] : shape.geometry.coordinates
-  const areas = polygons.map(coordinates => d3.geoArea({ type: "Polygon", coordinates }))
+  const areas = polygons.map(coordinates => geoArea({ type: "Polygon", coordinates }))
   const largest = Math.max(...areas)
   return { ...shape, geometry: { type: "MultiPolygon", coordinates: polygons.filter((_, i) => areas[i] >= largest * 0.015) } }
 }

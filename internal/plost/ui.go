@@ -29,25 +29,8 @@ func uiLocation(zone string) (*time.Location, error) {
 }
 
 func init() {
-	err := sqlite.RegisterDeterministicScalarFunction("plost_local_hour", 2, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
-		ts, ok := args[0].(int64)
-		if !ok {
-			return nil, nil
-		}
-		zone, _ := args[1].(string)
-		loc, err := uiLocation(zone)
-		if err != nil {
-			return nil, err
-		}
-		t := time.Unix(ts, 0).In(loc)
-		dow := (int(t.Weekday())+6)%7 + 1
-		return int64(dow*24 + t.Hour()), nil
-	})
-	if err != nil {
-		panic(err)
-	}
 	// Local calendar day (days since 1970-01-01) times 24 plus the local hour, for per-date grids.
-	err = sqlite.RegisterDeterministicScalarFunction("plost_local_day_hour", 2, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+	err := sqlite.RegisterDeterministicScalarFunction("plost_local_day_hour", 2, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
 		ts, ok := args[0].(int64)
 		if !ok {
 			return nil, nil
@@ -72,6 +55,11 @@ func (a *App) setting(ctx context.Context, key, fallback string) string {
 		return fallback
 	}
 	return value
+}
+
+func (a *App) setSetting(ctx context.Context, key, value string) error {
+	_, err := a.db.ExecContext(ctx, "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", key, value)
+	return err
 }
 func (a *App) preferences(w http.ResponseWriter, r *http.Request) error {
 	return jsonResponse(w, a.uiPreferences(r.Context()))
@@ -136,8 +124,7 @@ func (a *App) mapStyle(w http.ResponseWriter, r *http.Request) error {
 	if in.StyleID != "standard" && in.StyleID != "streets-v12" && in.StyleID != "dark-v11" {
 		return failure(400, "地图样式无效")
 	}
-	_, err := a.db.ExecContext(r.Context(), "INSERT INTO settings(key,value) VALUES('mapbox_style',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", in.StyleID)
-	if err != nil {
+	if err := a.setSetting(r.Context(), "mapbox_style", in.StyleID); err != nil {
 		return err
 	}
 	return jsonResponse(w, in)
@@ -152,8 +139,7 @@ func (a *App) googleMapStyle(w http.ResponseWriter, r *http.Request) error {
 	if in.StyleID != "standard" && in.StyleID != "roadmap" && in.StyleID != "dark" {
 		return failure(400, "地图样式无效")
 	}
-	_, err := a.db.ExecContext(r.Context(), "INSERT INTO settings(key,value) VALUES('google_map_style',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", in.StyleID)
-	if err != nil {
+	if err := a.setSetting(r.Context(), "google_map_style", in.StyleID); err != nil {
 		return err
 	}
 	return jsonResponse(w, in)
@@ -282,14 +268,13 @@ func (a *App) selectedReportDetails(ctx context.Context, site Site, rng Range, q
 	}
 	// Keep the aggregation in the database. JSON iteration and time-zone conversion
 	// use each engine's native operations; property labels retain their existing encoding.
-	channel := channelSQL
+	channel := a.channelSQLExpr()
 	propRows := "events_v2,json_each(events_v2.props) j"
 	propName := "CAST(j.value AS TEXT)"
 	propFilter := "j.type IN ('text','integer','real','true','false')"
 	propURL := "COALESCE(json_extract(props,'$.url'),'')"
 	localHour := "plost_local_day_hour(timestamp,?)"
-	if a.cfg.DatabaseEngine == "postgres" {
-		channel = postgresChannelSQL
+	if a.isPostgres() {
 		propRows = "events_v2 CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(CAST(events_v2.props AS jsonb))='object' THEN CAST(events_v2.props AS jsonb) ELSE '{}'::jsonb END) j"
 		propName = "CASE WHEN j.value='true'::jsonb THEN '1' WHEN j.value='false'::jsonb THEN '0' ELSE j.value #>> '{}' END"
 		propFilter = "jsonb_typeof(j.value) IN ('string','number','boolean')"
@@ -313,9 +298,20 @@ func (a *App) selectedReportDetails(ctx context.Context, site Site, rng Range, q
 	}
 	list("properties", "SELECT events_v2.name||' · '||j.key||' · '||"+propName+",count(*) AS n FROM "+propRows+" WHERE "+w+" AND name NOT IN ('pageview','404') AND "+propFilter+" GROUP BY 1 ORDER BY n DESC,1 LIMIT 200")
 
-	for _, group := range []struct{ name, expression, extra string }{{"utm", "utm_source", " AND name='pageview' AND utm_source<>''"}, {"utmMediums", "utm_medium", " AND name='pageview' AND utm_medium<>''"}, {"campaigns", "utm_campaign", " AND name='pageview' AND utm_campaign<>''"}, {"notFoundPages", "pathname", " AND name='404'"}, {"downloads", propURL, " AND name='File Download'"}, {"outbound", propURL, " AND name='Outbound Link: Click'"}, {"eventCounts", "name", " AND name NOT IN ('pageview','404')"}} {
+	for _, group := range []struct {
+		name, expression, extra string
+		visitors                bool
+	}{
+		{"utm", "utm_source", " AND name='pageview' AND utm_source<>''", true},
+		{"utmMediums", "utm_medium", " AND name='pageview' AND utm_medium<>''", true},
+		{"campaigns", "utm_campaign", " AND name='pageview' AND utm_campaign<>''", true},
+		{"notFoundPages", "pathname", " AND name='404'", false},
+		{"downloads", propURL, " AND name='File Download'", false},
+		{"outbound", propURL, " AND name='Outbound Link: Click'", false},
+		{"eventCounts", "name", " AND name NOT IN ('pageview','404')", false},
+	} {
 		add(group.name, func(ctx context.Context) (any, error) {
-			return a.groupRows(ctx, site.ID, rng, q, group.expression, group.extra)
+			return a.groupRows(ctx, site.ID, rng, q, group.expression, group.extra, group.visitors)
 		})
 	}
 	for _, dim := range []struct{ key, column string }{{"pageVisitors", "pathname"}, {"titles", "title"}, {"hostnames", "hostname"}} {
@@ -405,6 +401,9 @@ func (a *App) visitors(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return failure(404, "网站不存在")
 	}
+	now := unixNow()
+	since := now - 1800
+	activeSince := now - 300
 	// The Go heap only holds the bounded aggregation result.
 	pagesJSON := "json_group_array(DISTINCT pathname)"
 	if a.cfg.DatabaseEngine == "postgres" {
@@ -419,7 +418,7 @@ func (a *App) visitors(w http.ResponseWriter, r *http.Request) error {
  (SELECT device FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1),
  (SELECT screen FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1),
  (SELECT language FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1)
- FROM events_v2 e WHERE site_id=? AND timestamp>=? GROUP BY e.site_id,e.user_id ORDER BY max(timestamp) DESC,e.user_id LIMIT 200`, site.ID, unixNow()-1800)
+ FROM events_v2 e WHERE site_id=? AND timestamp>=? GROUP BY e.site_id,e.user_id ORDER BY max(timestamp) DESC,e.user_id LIMIT 200`, site.ID, since)
 	if err != nil {
 		return err
 	}
@@ -434,8 +433,11 @@ func (a *App) visitors(w http.ResponseWriter, r *http.Request) error {
 		}
 		v.FirstSeen = time.Unix(first, 0).UTC().Format(time.RFC3339)
 		v.LastSeen = time.Unix(last, 0).UTC().Format(time.RFC3339)
-		v.Active = last >= unixNow()-300
+		v.Active = last >= activeSince
 		_ = json.Unmarshal([]byte(pages), &v.Pages)
+		if v.Pages == nil {
+			v.Pages = []string{}
+		}
 		if len(v.Pages) > 20 {
 			v.Pages = v.Pages[:20]
 		}
@@ -446,7 +448,7 @@ func (a *App) visitors(w http.ResponseWriter, r *http.Request) error {
 	}
 	rows.Close()
 	var total, online int
-	if err = a.rdb.QueryRowContext(r.Context(), "SELECT count(DISTINCT user_id),count(DISTINCT CASE WHEN timestamp>=? THEN user_id END) FROM events_v2 WHERE site_id=? AND timestamp>=?", unixNow()-300, site.ID, unixNow()-1800).Scan(&total, &online); err != nil {
+	if err = a.rdb.QueryRowContext(r.Context(), "SELECT count(DISTINCT user_id),count(DISTINCT CASE WHEN timestamp>=? THEN user_id END) FROM events_v2 WHERE site_id=? AND timestamp>=?", activeSince, site.ID, since).Scan(&total, &online); err != nil {
 		return err
 	}
 	return jsonResponse(w, map[string]any{"rows": list, "total": total, "online": online, "timezone": site.Timezone, "fetchedAt": time.Now().UTC().Format(time.RFC3339)})
@@ -571,7 +573,7 @@ func (a *App) mapUsage(w http.ResponseWriter, r *http.Request) error {
 			if *in.Outline != "regions" && *in.Outline != "countries" {
 				return failure(400, "未知的地图轮廓")
 			}
-			if _, err := a.db.ExecContext(r.Context(), "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", mapOutline, *in.Outline); err != nil {
+			if err := a.setSetting(r.Context(), mapOutline, *in.Outline); err != nil {
 				return err
 			}
 		}
@@ -579,7 +581,7 @@ func (a *App) mapUsage(w http.ResponseWriter, r *http.Request) error {
 			if value == nil {
 				continue
 			}
-			if _, err := a.db.ExecContext(r.Context(), "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", key, strconv.FormatBool(*value)); err != nil {
+			if err := a.setSetting(r.Context(), key, strconv.FormatBool(*value)); err != nil {
 				return err
 			}
 		}
@@ -603,12 +605,38 @@ func (a *App) mapService(ctx context.Context) (service, key string) {
 	return "", ""
 }
 
+const overviewMapModeKey = "overview_map_mode"
+
+func normalizeOverviewMapMode(mode string) string {
+	if mode == "globe" || mode == "map" {
+		return mode
+	}
+	return ""
+}
+
 // overviewMap tells the site overview which map to draw: the service with its browser key when the overview is set to
 // use it, otherwise nothing and the page keeps its built-in globe.
 func (a *App) overviewMap(w http.ResponseWriter, r *http.Request) error {
+	mode := normalizeOverviewMapMode(a.setting(r.Context(), overviewMapModeKey, ""))
 	service, key := a.mapService(r.Context())
 	if service == "" || a.setting(r.Context(), mapUseOverview, "false") != "true" {
-		return jsonResponse(w, map[string]string{"service": ""})
+		return jsonResponse(w, map[string]string{"service": "", "mode": mode})
 	}
-	return jsonResponse(w, map[string]string{"service": service, "key": key})
+	return jsonResponse(w, map[string]string{"service": service, "key": key, "mode": mode})
+}
+
+func (a *App) overviewMapPut(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Mode string `json:"mode"`
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	if in.Mode != "globe" && in.Mode != "map" {
+		return failure(400, "操作无效")
+	}
+	if err := a.setSetting(r.Context(), overviewMapModeKey, in.Mode); err != nil {
+		return err
+	}
+	return jsonResponse(w, map[string]string{"mode": in.Mode})
 }

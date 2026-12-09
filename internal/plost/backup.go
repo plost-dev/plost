@@ -220,10 +220,6 @@ func (a *App) downloadBackup(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func writeBackupDownload(w http.ResponseWriter, snapshot *os.File, password string) error {
-	return streamBackupDownload(w, snapshot, snapshot, password)
-}
-
 func streamBackupDownload(w http.ResponseWriter, snapshot *os.File, source io.Reader, password string) error {
 	info, err := snapshot.Stat()
 	if err != nil {
@@ -331,7 +327,11 @@ func (a *App) readBackupUpload(w http.ResponseWriter, r *http.Request) (upload, 
 		err := preparePostgresRestore(r.Context(), a.db, p)
 		a.mu.RUnlock()
 		if err != nil {
-			return upload{}, failure(400, "此备份的表结构与 PostgreSQL 目标不兼容")
+			targetName := "PostgreSQL"
+			if a.cfg.DatabaseEngine == "opendb" {
+				targetName = "OpenDB"
+			}
+			return upload{}, failure(400, "此备份的表结构与 "+targetName+" 目标不兼容")
 		}
 	}
 	clean = false

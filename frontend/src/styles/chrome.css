@@ -1,0 +1,486 @@
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--header-surface);
+  backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--color-gray-200);
+}
+
+/* Equal side columns keep the menu in the middle of the page whether or not a page adds a search box on the right. */
+.site-header-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+  min-height: 4.25rem;
+}
+
+.site-header-brand {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  justify-self: start;
+}
+
+.site-header-nav {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap:var(--ui-action-gap);
+  justify-self: center;
+}
+
+.site-header-nav-link,
+.site-header-link {
+  padding: 0.45rem 0.75rem;
+  --sq-r:15px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-gray-600);
+}
+
+.site-header-nav-link:hover,
+.site-header-link:hover {
+  background: var(--color-gray-100);
+  color: var(--color-gray-900);
+}
+
+.site-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  justify-self: end;
+  gap: 0.5rem;
+}
+
+@media (min-width: 1280px) {
+  .site-header-nav {
+    display: flex;
+  }
+
+  .site-header-menu-mobile {
+    display: none;
+  }
+}
+
+/* The account menu is only the avatar, in the same superellipse shape as the other controls. */
+.site-header-account {
+  display: block;
+  flex: none;
+  width: var(--header-control);
+  height: var(--header-control);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: box-shadow 140ms;
+}
+
+.site-header-account:hover { box-shadow: 0 0 0 3px var(--color-gray-200); }
+
+.site-header-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: var(--accent-color);
+  color: var(--accent-on-solid);
+  font-size: 0.875rem;
+  font-weight: 600;
+  object-fit: cover;
+}
+
+.site-header-menu {
+  max-height: calc(100dvh - 88px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.site-header-menu-line {
+  height: 1px;
+  margin: 0.2rem 0;
+  background: var(--color-gray-200);
+}
+
+
+.site-footer {
+  margin-top: auto;
+  width: 100%;
+  background: #111113;
+  color: #a1a1aa;
+  border-top: 1px solid rgb(255 255 255 / 0.06);
+}
+
+.site-footer-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas: "meta pulse links";
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  min-height: 3.15rem;
+  padding-block: 0.65rem;
+}
+
+.site-footer-brand .logo.plost-logo { --ui-brand-size:var(--ui-icon-size); --plost-tile-size:var(--ui-icon-size); --plost-pill: transparent; --plost-brand: currentColor; filter: none; }
+
+.site-footer-meta {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  justify-self: start;
+  gap: 0.4rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.75rem;
+  color: #71717a;
+  text-align:start;
+}
+
+.footer-copyright {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-family: "Sora", sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+}
+
+.site-footer .footer-copyright { color: #a1a1aa; }
+
+.site-footer-links {
+  grid-area: links;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  justify-self: end;
+  gap:var(--ui-action-gap);
+  min-width: 0;
+}
+
+/* The language, theme, GitHub and Plost icons each sit on the same superellipse tile, 90% of the original 36px
+   tile and 20px glyph (2026-11-03). */
+.site-footer-tool {
+  --sq-r: calc(var(--ui-control-compact) * var(--ui-control-radius-ratio));
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--ui-control-compact);
+  height: var(--ui-control-compact);
+  padding: 0;
+  border: 0;
+  background: rgb(255 255 255 / 0.08);
+  color: #a1a1aa;
+  cursor: pointer;
+  transition: background-color 140ms, color 140ms;
+}
+
+.site-footer-tool:hover {
+  background: rgb(255 255 255 / 0.16);
+  color: #fff;
+}
+
+.site-footer-tool:disabled { cursor: wait; }
+.site-footer-glyph { display: block; flex: none; width:var(--ui-icon-size); height:var(--ui-icon-size); overflow: visible; }
+
+.site-footer-tool:focus-visible {
+  outline: 2px solid #d4d4d8;
+  outline-offset: 3px;
+}
+
+/* Right-to-left languages (ar, fa, ur): digits, clocks and the copyright line keep their left-to-right order. */
+.number-pop, .footer-copyright, .site-footer-pulse { direction: ltr; unicode-bidi: isolate; }
+/* Charts and maps are drawn in screen coordinates; SVG text-anchor start/end must not flip with the page. */
+[dir="rtl"] svg { direction: ltr; }
+
+/* Report rows: on wide screens the count waits off to the end and slides in with its percentage on hover;
+   the direction follows the reading direction so Arabic, Persian and Urdu slide from the left. */
+@media (min-width: 768px) {
+  .report-slide { translate: 100% 0; }
+  [dir="rtl"] .report-slide { translate: -100% 0; }
+  .group\/report:hover .report-slide { translate: 0 0; }
+}
+
+/* Footer language menu: two columns of square flags in a card that floats just above the footer (anchored to
+   the footer row, not the button, so it never covers the footer), aligned with the footer's end edge. */
+.site-footer-inner { position: relative; }
+/* Footer tooltips are placed with position: fixed from .site-footer, so the group need not be the menu's anchor. */
+.site-footer-links.t-tt-group { position: static; }
+.site-footer-language { display: inline-flex; }
+.language-menu-panel { position: absolute; z-index: 60; bottom: calc(100% + 8px); inset-inline-end: var(--ui-page-gutter); width: max-content; max-width: calc(100% - 2 * var(--ui-page-gutter)); pointer-events: none; --panel-translate-y: 50%; }
+/* Keeps the hover alive while the pointer crosses the gap from the button up to the card; it reaches down to the
+   footer row's top padding, short of the neighbouring buttons. */
+.language-menu-panel::after { content: ""; position: absolute; inset-inline: 0; top: 100%; height: calc(8px + 0.65rem); }
+.language-menu-panel[data-open="true"]::after { pointer-events: auto; }
+.motion-dropdown .app-dropdown-surface.language-menu { padding: 6px; box-shadow: 0 16px 40px -20px rgb(0 0 0 / .35); }
+.language-menu-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 4px; }
+.motion-dropdown .app-dropdown-surface .language-menu-item { gap: 10px; padding-inline: 10px; }
+/* Selected language (2026-12-06): light accent block with accent text, and the shared Success check (accent). */
+.motion-dropdown .app-dropdown-surface .language-menu-item.is-active { background: color-mix(in srgb, var(--accent-color) 10%, transparent); color: var(--accent-text); font-weight: 600; }
+.motion-dropdown .app-dropdown-surface .language-menu-item.is-active:hover { background: color-mix(in srgb, var(--accent-color) 14%, transparent); }
+.language-menu-check { display: inline-flex; flex: none; margin-inline-start: auto; }
+.language-menu-check svg { width: 18px; height: 18px; }
+.language-menu-flag.country-flag { flex: none; width: 18px; height: 18px; border-radius: 0; object-fit: cover; box-shadow: 0 0 0 1px rgb(127 127 127 / 0.18); }
+@media (max-width: 640px) {
+  /* On a phone the card spans the footer's width, still sitting above it. */
+  .language-menu-panel { inset-inline: var(--ui-page-gutter); width: auto; }
+  .motion-dropdown .app-dropdown-surface .language-menu-item { gap: 8px; padding-inline: 8px; font-size: 0.8125rem; }
+}
+.choice-menu-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice-menu-check { flex: none; font-size: 0.8rem; }
+.site-footer-pulse {
+  grid-area: pulse;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-width: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: #d4d4d8;
+  white-space: nowrap;
+}
+
+.site-footer-pulse:hover {
+  color: #fff;
+}
+
+.site-footer-pulse-dot {
+  color: #52525b;
+}
+
+/* On wide screens the one-row footer stays at the bottom edge and the page scrolls between it and the header,
+   so content growing or shrinking never moves it (2026-12-07). Narrow screens keep it at the end of the page. */
+@media (min-width: 1024px) {
+  html { --site-footer-height: 69px; }
+  .site-footer { position: sticky; bottom: 0; z-index: 30; }
+  .site-footer-inner { min-height: 4.25rem; }
+}
+
+@media (max-width: 1023px) {
+  .site-footer-inner {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "meta links" "pulse pulse";
+    gap: 0.65rem 1rem;
+  }
+
+  .site-footer-pulse {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 639px) {
+  .site-footer-meta {
+    gap: 0.15rem 0.4rem;
+  }
+
+  .site-footer-meta > span:last-child {
+    flex-basis: 100%;
+  }
+
+  .site-footer-meta > span[aria-hidden] {
+    display: none;
+  }
+
+}
+
+.btn, .ui-action {
+  --control-size: var(--ui-control-height);
+  box-sizing: border-box;
+  min-height: var(--control-size);
+  max-width: 100%;
+  padding: calc((var(--control-size) - 22px) / 2) 14px;
+  line-height: 20px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  --sq-r:8px;
+  font-size: var(--ui-text-control);
+  font-weight: 500;
+  border: 1px solid var(--color-gray-300);
+  background: var(--surface);
+  color: var(--color-gray-800);
+  cursor: pointer;
+}
+
+.btn-sm {
+  --control-size: var(--ui-control-compact);
+  padding-inline: 12px;
+}
+
+/* Icon-only actions and toolbar triggers use the same two size tokens. */
+.ui-icon-button {
+  --control-size: var(--ui-control-compact);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--control-size);
+  min-width: var(--control-size);
+  height: var(--control-size);
+  min-height: var(--control-size);
+  padding: 0;
+}
+.site-switcher-menu { width:max-content; min-width:min(100%,20rem,calc(100vw - 2rem)); max-width:min(20rem,calc(100vw - 2rem)); }
+.site-switcher-menu kbd { flex:none; margin-inline-start:0; }
+.control-compact { display:inline-flex; align-items:center; min-height:var(--ui-control-compact); }
+.control-trigger { height:var(--ui-control-height); min-width:var(--ui-control-height); }
+.segmented-control { display:flex; padding:4px; }
+.segmented-control > button { display:inline-flex; align-items:center; justify-content:center; gap:4px; height:var(--ui-control-compact); padding-block:0; line-height:20px; }
+
+.btn-primary {
+  background: var(--accent-color);
+  border-color: var(--accent-color);
+  color: var(--accent-on-solid);
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.btn-primary:disabled {
+  cursor: not-allowed;
+  border-color: transparent;
+  background: var(--accent-disabled);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  border-color: var(--color-gray-300);
+  color: var(--color-gray-800);
+}
+
+.btn-secondary:hover {
+  background: var(--color-gray-100);
+  color: var(--color-gray-900);
+}
+
+.btn-danger {
+  background: var(--surface);
+  border-color: var(--color-gray-300);
+  color: #dc2626;
+}
+
+.btn-danger:hover {
+  color: #b91c1c;
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--color-gray-700);
+}
+
+.btn-ghost:hover {
+  background: var(--color-gray-100);
+  color: var(--color-gray-900);
+}
+
+.input {
+  min-height: var(--ui-input-height);
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--color-gray-300);
+  background: var(--surface);
+  padding: calc((var(--ui-input-height) - 22px) / 2) 12px;
+  font-size: var(--ui-text-input);
+  line-height: 20px;
+  color: var(--color-gray-900);
+}
+.input:not(textarea) { box-sizing:border-box; height:var(--ui-input-height); }
+
+.input:disabled,
+.input[readonly] {
+  background: var(--color-gray-100);
+  color: var(--color-gray-500);
+  cursor: default;
+}
+
+.input:focus, .input:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--analytics-accent);
+}
+
+.country-flag {
+  display: inline-block;
+  object-fit: cover;
+  flex-shrink: 0;
+  vertical-align: middle;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.country-flag--square {
+  width: 1.05rem;
+  height: 1.05rem;
+  border-radius: 0;
+}
+
+.live-dot {
+  fill: var(--map-live);
+  stroke: #fff;
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+
+/* A new visitor: the dot itself lights up once, and rings spread out from it and fade. Dots without a new visitor
+   stay still, so only the places where someone just arrived move. */
+.live-dot.is-arrival {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: live-dot-flash 1.6s ease-out 2;
+}
+/* The individual scale property, not transform: Mapbox and Google place their markers with transform. */
+@keyframes live-dot-flash {
+  0% { scale: 1; filter: brightness(1); }
+  25% { scale: 1.6; filter: brightness(1.25) drop-shadow(0 0 4px var(--map-live)); }
+  100% { scale: 1; filter: brightness(1); }
+}
+
+.live-dot-arrival {
+  fill: none;
+  stroke: var(--map-live);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: live-arrival 1.6s ease-out 2 both;
+}
+
+@keyframes live-arrival {
+  0% { opacity: 0.9; transform: scale(0.2); }
+  100% { opacity: 0; transform: scale(1.6); }
+}
+
+@media (prefers-reduced-motion: reduce) { .live-dot-arrival { animation: none; opacity: 0.6; } .live-dot.is-arrival { animation: none; } }
+
+.map-stage {
+  --sq-r:15px;
+  background: var(--map-ocean);
+}
+
+.map-viewport {
+  touch-action: none;
+  display: block;
+}

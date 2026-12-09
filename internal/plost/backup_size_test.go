@@ -32,7 +32,7 @@ func TestBackupDownloadAllowsLargeSnapshotsWithoutReadingIntoMemory(t *testing.T
 			}
 			stop := errors.New("stop after download starts")
 			w := stoppedBackupWriter{httptest.NewRecorder(), stop}
-			if err := writeBackupDownload(w, f, testBackupPassword); !errors.Is(err, stop) {
+			if err := streamBackupDownload(w, f, f, testBackupPassword); !errors.Is(err, stop) {
 				t.Fatalf("large snapshot blocked: %v", err)
 			}
 			if w.Header().Get("Content-Disposition") == "" {
@@ -59,7 +59,7 @@ func TestBackupDownloadFrameBoundariesRemainRestorable(t *testing.T) {
 			}
 			defer f.Close()
 			w := httptest.NewRecorder()
-			if err := writeBackupDownload(w, f, testBackupPassword); err != nil {
+			if err := streamBackupDownload(w, f, f, testBackupPassword); err != nil {
 				t.Fatal(err)
 			}
 			frames := (size+chunkSize-1)/chunkSize + 1

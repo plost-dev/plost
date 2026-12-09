@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react"
-import { siteDomainsFn } from "~/lib/actions"
+import { siteDomainsFn, systemStatusFn } from "~/lib/actions"
 import { apiKeysFn } from "~/lib/api-key-actions"
 import { passkeyListFn } from "~/lib/auth-actions"
 import { geoipSettingsFn } from "~/lib/geoip-actions"
@@ -17,6 +17,7 @@ const READS = {
   passkeys: passkeyListFn,
   backupSettings: () => rpc<unknown>("/api/backup/settings"),
   backupLocal: () => rpc<unknown>("/api/backup/local"),
+  systemStatus: systemStatusFn,
 } satisfies Record<string, () => Promise<unknown>>
 export type SettingsRead = keyof typeof READS
 

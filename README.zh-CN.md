@@ -210,11 +210,11 @@ curl --fail-with-body 'https://stats.example.com/api/v1/stats?period=summary' \
 
 `period` 可以是 `summary`（默认）、`live`、`today`、`yesterday`。可选的 `domain` 必须就是这把 Key 的站点。每个凭证每分钟最多 60 次。以前的分享链接凭证仍可作为 Bearer 使用。响应保留 `apiVersion`、`site`、`period`、`generatedAt`、`onlineWindowSeconds` 和 `data`。
 
-`GET /api/v1/openapi.json` 是这条接口的简短 OpenAPI。完整说明在官网：<https://plo.st/self-hosted-docs.html#api>。登录后打开 `/docs/api` 会到**设置 → API**，未登录则转到官网文档。
+`GET /api/v1/openapi.json` 描述全部只读 v1 接口：`/api/v1/stats`、`/api/v1/metrics`（精确秒级窗口）、`/api/v1/pages`、`/api/v1/top`（15 个维度，含 `channels`、`ai_sources`、`utm_*` 与看板筛选参数）、`/api/v1/badge.svg` 以及 `/api/v1/mcp`（JSON-RPC 2.0 MCP 工具）。完整说明在官网：<https://plo.st/self-hosted-docs.html#api>。登录后打开 `/docs/api` 会到**设置 → API**，未登录则转到官网文档。
 
-分享链接和公开仪表盘只能看报表，不能看活动明细、账号、备份或站点检查。
+分享链接和公开仪表盘只能看报表（含趋势备注与已配置的转化目标/漏斗），不能看活动明细、账号、备份或站点检查。
 
-已登录的管理员导出 CSV：`GET /api/export/{domain}`。
+已登录的管理员可导出聚合报表（`GET /api/export/{domain}`）或原始事件 CSV（`GET /api/sites/{domain}/events.csv`），导入历史 Plost/Plausible CSV（`POST /api/import/csv`），配置转化目标与漏斗、趋势备注、数据保留策略、系统状态监控，并通过 SMTP/Resend、Telegram 或 Webhook（自动适配 Discord / 飞书 / 钉钉 / Bark / 自定义 JSON）接收每日汇总、离线、证书/域名到期、无流量与流量突增告警。容器部署参见 [deploy/Dockerfile](deploy/Dockerfile) 与 [deploy/docker-compose.yml](deploy/docker-compose.yml)。
 
 ## 备份
 

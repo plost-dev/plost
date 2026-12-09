@@ -55,6 +55,7 @@ type Config struct {
 	// map keys into it.
 	EnvFile            string
 	NotificationConfig string
+	SEOConfig          string
 }
 
 type App struct {
@@ -73,6 +74,14 @@ type App struct {
 	stop           chan struct{}
 	workers        sync.WaitGroup
 	limits         *limiter
+	collectLimits  *collectLimiter
+	ingestStats    ingestMetrics
+	sites          *siteCache
+	sessions       *sessionCache
+	retentionMu    sync.Mutex
+	retentionAt    atomic.Int64
+	optimizeAt     atomic.Int64
+	startedAt      time.Time
 	closed         sync.Once
 	lockFile       *os.File
 	geo            *geoIP
@@ -107,21 +116,37 @@ type App struct {
 	notificationMu   sync.Mutex
 	notificationSend func(context.Context, notificationSettings, string, string, string) error
 	notificationHTTP *http.Client
+	geoAuditMu       sync.Mutex
+	aiBotsMu         sync.Mutex
+	vitalsMu         sync.Mutex
+	seoMu            sync.Mutex
+	geoAuditHTTP     *http.Client
+	aiSummaryHTTP    *http.Client
+	seoHTTP          *http.Client
+	seoGoogleTokenURL string
+	seoGoogleAPIURL   string
+	seoBingAPIURL     string
+	seoYandexAPIURL   string
+	seoIndexNowURL    string
+	seoBaiduPushURL   string
 	siteProbe        siteChecker // Network probes behind the site check; tests replace them.
 	outboundAllow    []netip.Prefix
 
-	geoUpdating  atomic.Bool // A GeoLite2 download is running (geoip_update.go).
-	geoAgain     atomic.Bool // Settings changed while it ran; run once more.
-	geoOnline    atomic.Bool // Addresses are looked up at geo.plost.io instead (geoip_online.go).
+	geoUpdating  atomic.Bool    // A GeoLite2 download is running (geoip_update.go).
+	geoAgain     atomic.Bool    // Settings changed while it ran; run once more.
+	geoOnline    atomic.Bool    // Addresses are looked up at geo-api.plost.io instead (geoip_online.go).
+	geoRelease   geoLatestCache // Cached newest release from the Plost mirror, refreshed on GET /api/geoip.
 	online       *onlineGeo
 	cnip         *onlineGeo
 	cnipVersion  *cnipVersion // the ip2region release cnip.io is using, shown on the IP database page
 	cnipStats    *cnipStats   // how much the cnip.io lookups have been used, shown on the same page
 	geoHTTP      *http.Client // Test seams: a local fake for the download servers.
 	geoMirrorURL string
-	favicons     *faviconCache
-	draftsMu     sync.Mutex
-	siteDrafts   map[string]*siteDraft
+	favicons      *faviconCache
+	draftsMu      sync.Mutex
+	siteDrafts    map[string]*siteDraft
+	annotationsMu sync.Mutex
+	goalsMu       sync.Mutex
 }
 
 func Open(cfg Config) (*App, error) {
@@ -197,11 +222,12 @@ func Open(cfg Config) (*App, error) {
 		rdb.Close()
 		return nil, errors.New("invalid visitor secret")
 	}
-	a := &App{cfg: cfg, db: db, rdb: rdb, secret: key, queue: make(chan *ingest, 1024), stop: make(chan struct{}), limits: newLimiter(), lockFile: lock, geo: geo, recent: newRecentEvents(), live: newLivePlaces(), changes: newChangeHub()}
+	a := &App{cfg: cfg, db: db, rdb: rdb, secret: key, queue: make(chan *ingest, 1024), stop: make(chan struct{}), limits: newLimiter(), collectLimits: newCollectLimiter(), sites: newSiteCache(), sessions: newSessionCache(), startedAt: time.Now(), lockFile: lock, geo: geo, recent: newRecentEvents(), live: newLivePlaces(), changes: newChangeHub()}
 	a.jobCtx, a.cancelJobs = context.WithCancel(context.Background())
 	a.outboundAllow = cfg.OutboundAllow
 	a.siteProbe = newSiteChecker(cfg.OutboundAllow)
 	a.favicons = newFaviconCache(cfg.DataDir, newSiteHTTPClient(cfg.OutboundAllow), a.startJob)
+	a.favicons.saved = a.faviconSaved
 	a.online = newOnlineGeo(geoOnlineBase, newOnlineClient(cfg.OutboundAllow))
 	a.cnip = newOnlineGeo(cnipBase, a.online.client)
 	a.cnipVersion = newCNIPVersion(cnipVersionURL, a.online.client)
@@ -225,7 +251,7 @@ func Open(cfg Config) (*App, error) {
 func sqliteURL(path string, extra ...string) string {
 	u := &url.URL{Scheme: "file", Path: path}
 	q := u.Query()
-	for _, p := range append([]string{"busy_timeout(5000)", "journal_mode(WAL)", "synchronous(NORMAL)", "foreign_keys(ON)", "cache_size(-4096)", "temp_store(FILE)", "trusted_schema(OFF)"}, extra...) {
+	for _, p := range append([]string{"busy_timeout(5000)", "journal_mode(WAL)", "synchronous(NORMAL)", "foreign_keys(ON)", "temp_store(MEMORY)", "trusted_schema(OFF)"}, extra...) {
 		q.Add("_pragma", p)
 	}
 	u.RawQuery = q.Encode()
@@ -233,7 +259,7 @@ func sqliteURL(path string, extra ...string) string {
 }
 
 func openDB(path string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", sqliteURL(path))
+	db, err := sql.Open("sqlite", sqliteURL(path, "cache_size(-4096)"))
 	if err != nil {
 		return nil, err
 	}
@@ -346,19 +372,34 @@ func migrate(db *sql.DB) error {
 	return err
 }
 
+// BeginShutdown stops new background work, cancels running jobs, and closes change streams so HTTP shutdown does not stall on SSE.
+func (a *App) BeginShutdown() {
+	a.jobsMu.Lock()
+	a.closing = true
+	a.jobsMu.Unlock()
+	a.cancelJobs()
+	a.changes.close()
+}
+
+func (a *App) optimizeSQLite(ctx context.Context) {
+	if !a.isSQLite() || a.db == nil {
+		return
+	}
+	_, _ = a.db.ExecContext(ctx, "PRAGMA optimize")
+}
+
 func (a *App) Close() error {
 	var err error
 	a.closed.Do(func() {
-		a.jobsMu.Lock()
-		a.closing = true
-		a.jobsMu.Unlock()
-		a.cancelJobs()
+		a.BeginShutdown()
 		close(a.stop)
-		a.changes.close()
 		a.workers.Wait()
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		a.clearBackupTickets()
+		optCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		a.optimizeSQLite(optCtx)
+		cancel()
 		err = a.db.Close()
 		if a.rdb != nil {
 			_ = a.rdb.Close()

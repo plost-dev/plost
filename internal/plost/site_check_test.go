@@ -36,7 +36,7 @@ func (x *testApp) useProbes(f *probeFakes) {
 		f.result = okCheck
 	}
 	x.app.siteProbe = siteChecker{
-		http: func(ctx context.Context, u *url.URL) HTTPCheck {
+		HTTP: func(ctx context.Context, u *url.URL) HTTPCheck {
 			f.mu.Lock()
 			f.httpCalls++
 			f.urls = append(f.urls, u.String())
@@ -49,7 +49,7 @@ func (x *testApp) useProbes(f *probeFakes) {
 			}
 			return f.result(u)
 		},
-		expiry: func(ctx context.Context, host string) ExpirySnapshot {
+		Expiry: func(ctx context.Context, host string) ExpirySnapshot {
 			f.mu.Lock()
 			f.expiryCalls++
 			f.mu.Unlock()
@@ -371,7 +371,7 @@ func TestDefaultSiteProbesRefuseLocalTargets(t *testing.T) {
 	probe := newSiteChecker(nil)
 	for _, raw := range []string{"https://127.0.0.1/", "https://localhost/", "https://10.0.0.1/", "https://[::1]/", "https://db.internal/"} {
 		u, _ := url.Parse(raw)
-		if got := probe.http(context.Background(), u); got.OK || got.Error != "不允许检查内网或保留地址" || got.Status != nil {
+		if got := probe.HTTP(context.Background(), u); got.OK || got.Error != "不允许检查内网或保留地址" || got.Status != nil {
 			t.Errorf("%s: %+v", raw, got)
 		}
 	}

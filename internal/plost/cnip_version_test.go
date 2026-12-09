@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
 func TestCNIPVersionShownOnTheIPDatabasePage(t *testing.T) {
@@ -36,17 +35,17 @@ func TestCNIPVersionShownOnTheIPDatabasePage(t *testing.T) {
 	// A bad answer is not shown; a stale good answer is kept while a refresh fails.
 	c := newCNIPVersion(srv.URL, srv.Client())
 	body.Store(`{"version":"latest"}`)
-	if got := c.get(t.Context()); got != nil {
+	if got := c.Get(t.Context()); got != nil {
 		t.Fatalf("bad answer accepted: %+v", got)
 	}
 	body.Store(`{"version":"2026-12-01","updatedAt":1796000000}`)
-	c.until = time.Time{}
-	if got := c.get(t.Context()); got == nil || got.Version != "2026-12-01" {
+	c.ResetExpiry()
+	if got := c.Get(t.Context()); got == nil || got.Version != "2026-12-01" {
 		t.Fatalf("good answer: %+v", got)
 	}
 	srv.Close()
-	c.until = time.Time{}
-	if got := c.get(t.Context()); got == nil || got.Version != "2026-12-01" {
+	c.ResetExpiry()
+	if got := c.Get(t.Context()); got == nil || got.Version != "2026-12-01" {
 		t.Fatalf("stale answer dropped: %+v", got)
 	}
 }

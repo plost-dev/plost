@@ -76,7 +76,7 @@ PostgreSQL 连接地址使用包含目标数据库名的 `postgresql://` 或 `po
 地图可用 Mapbox 公开 Token（`PLOST_MAPBOX_TOKEN`）或 Google 地图浏览器 Key（`PLOST_GOOGLE_MAPS_KEY`），没有时使用内置地图；Key 写在 env 文件里，见下文「Key 与 env 文件」。国家、省/州和城市会记下来：GeoLite2-City 提供国家和城市（城市按英文名归类），中国大陆访客的省份和城市始终向 cnip.io 查询。国家默认未知，来源是：
 
 - **CDN 的国家头**（Cloudflare 的 `CF-IPCountry`、CloudFront 的 `CloudFront-Viewer-Country`）：有就优先采用。声明了 `-trusted-proxies` 时，和 `-client-ip-header` 一样只在请求经过受信任的 CDN 时采用；只用旧的 `-trust-proxy` 时，沿用以前的规则直接相信本机反代转来的头。
-- **本机的 GeoIP 库**：没有 CDN 国家头时，用本机的 MaxMind GeoLite2-City 判断国家和城市。默认不用配置：Plost 启动后从镜像 `https://ipdata.plost.io/` 下载 GeoLite2-City，之后每天检查一次新版本。「设置 → IP 数据库」只有这一份库和一个「更新」按钮，标题旁的徽章显示版本和最后更新时间。下载先核对 SHA-256，再解压并校验数据库，确认是 GeoLite2-City 后才改名替换；旧文件随即删除，`geoip/` 下只留一个 `GeoLite2.mmdb`。下载失败时继续用原来的库，一小时后重试。想自己管理库文件时，用 `-geoip-db /路径/GeoLite2-City.mmdb` 指定，Plost 不再下载，改为每分钟查看这个文件（须先写好新文件再改名覆盖，不要原地改写；启动时打不开会拒绝启动）。只有拿得到访客 IP 时才会查。服务端仍接受 `online`（把访客 IP 发到 `https://geo.plost.io`）和 `off`，设置页不提供这两项；点「更新」会把来源改回镜像。
+- **本机的 GeoIP 库**：没有 CDN 国家头时，用本机的 MaxMind GeoLite2-City 判断国家和城市。默认不用配置：Plost 启动后从镜像 `https://ipdata.plost.io/` 下载 GeoLite2-City，之后每天检查一次新版本。「设置 → IP 数据库」只有这一份库和一个「更新」按钮，标题旁的徽章显示版本和最后更新时间。下载先核对 SHA-256，再解压并校验数据库，确认是 GeoLite2-City 后才改名替换；旧文件随即删除，`geoip/` 下只留一个 `GeoLite2.mmdb`。下载失败时继续用原来的库，一小时后重试。想自己管理库文件时，用 `-geoip-db /路径/GeoLite2-City.mmdb` 指定，Plost 不再下载，改为每分钟查看这个文件（须先写好新文件再改名覆盖，不要原地改写；启动时打不开会拒绝启动）。只有拿得到访客 IP 时才会查。服务端仍接受 `online`（把访客 IP 发到 `https://geo-api.plost.io`）和 `off`，设置页不提供这两项；点「更新」会把来源改回镜像。
 - **中国大陆的省份和城市**：始终用 cnip.io 的 ip2region 付费数据，没有开关。国家为中国的访客 IP 会发到 cnip.io，同一 IP 一天只查一次；其他国家仍用上面的库。设置页写明数据来源，并显示查询次数。这是常规使用里唯一会把访客 IP 发出本机的查询。
 
 已经存下来的事件不会补查国家或城市，因为原始 IP 从不保存。
@@ -106,7 +106,7 @@ curl --fail-with-body 'https://stats.example.com/api/v1/stats?period=summary' \
   -H "Authorization: Bearer $PLOST_TOKEN"
 ```
 
-保留原来的 `apiVersion/site/period/generatedAt/onlineWindowSeconds/data` 响应结构。支持 `summary`、`live`、`today`、`yesterday`；可选 `domain` 必须与凭证所属网站相同。每个凭证每分钟最多 60 次读取。实例内 `/docs/api` 提供说明，`/api/v1/openapi.json` 提供 OpenAPI 定义。
+保留原来的 `apiVersion/site/period/generatedAt/onlineWindowSeconds/data` 响应结构。除 `summary`/`live`/`today`/`yesterday` 外，还提供 `/api/v1/metrics`、`/api/v1/pages`、`/api/v1/top`（15 个维度，含渠道、AI 与 UTM，支持筛选参数）、`/api/v1/badge.svg`（公开站或 Bearer 私有徽章）与 `/api/v1/mcp` 只读工具；`/api/v1/openapi.json` 提供 OpenAPI 3.1 定义。管理员还可使用原始事件 CSV 导出/导入、转化目标与漏斗、趋势备注与上期对比、数据保留期、系统状态面板，以及基于 Webhook（Discord / 飞书 / 钉钉 / Bark / 自定义 JSON）与 Telegram/邮件的每日汇总、离线、到期、无流量及突增告警。
 
 ## Passkey 登录
 

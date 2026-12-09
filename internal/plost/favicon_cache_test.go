@@ -90,10 +90,10 @@ func TestFaviconImageValidation(t *testing.T) {
 		}
 	}
 	clean, err := validateFaviconImage([]byte(strings.Replace(faviconTestSVG, "<path", `<title>untrusted metadata</title><path`, 1)))
-	if err != nil || strings.Contains(string(clean.data), "untrusted") {
+	if err != nil || strings.Contains(string(clean.Data), "untrusted") {
 		t.Fatal("SVG metadata not removed")
 	}
-	if _, err := validateFaviconImage(clean.data); err != nil {
+	if _, err := validateFaviconImage(clean.Data); err != nil {
 		t.Fatalf("sanitized SVG is invalid: %v", err)
 	}
 	withRole := strings.Replace(faviconTestSVG, "<svg ", `<svg role="img" aria-label="brand" class="icon" `, 1)
@@ -108,7 +108,7 @@ func TestFaviconImageValidation(t *testing.T) {
 	binary.LittleEndian.PutUint32(ico[14:18], uint32(len(png)))
 	binary.LittleEndian.PutUint32(ico[18:22], 22)
 	copy(ico[22:], png)
-	if got, err := validateFaviconImage(ico); err != nil || got.kind != "image/x-icon" {
+	if got, err := validateFaviconImage(ico); err != nil || got.Kind != "image/x-icon" {
 		t.Fatalf("PNG-backed ICO: %v", err)
 	}
 	ico[6] = 32
@@ -289,7 +289,7 @@ func TestFaviconCacheUsesWebsiteDeclarationInsteadOfWrongProviderIcon(t *testing
 	})}
 	icon, _ := c.get(context.Background(), "unit-cache.com")
 	expected, _ := validateFaviconImage([]byte(faviconTestSVG))
-	if icon == nil || icon.Verification != "website-declaration" || !bytes.Equal(icon.Data, expected.data) {
+	if icon == nil || icon.Verification != "website-declaration" || !bytes.Equal(icon.Data, expected.Data) {
 		t.Fatal("wrong provider icon replaced the website's actual icon")
 	}
 }

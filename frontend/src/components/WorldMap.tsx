@@ -1,12 +1,11 @@
 import { UIIcon } from "./UIIcon"
 import { MapControls } from "./VisitorMapControls"
-import { Toggle } from "./Toggle"
 import { GoogleVisitorMap } from "./GoogleVisitorMap"
 import { pointKey, pointRadius, unplacedLive, useLiveArrivals, usePointArrivals, type LivePoint } from "~/lib/live-arrivals"
 import { Surface } from "~/components/Surface"
 import { useT } from "~/lib/i18n"
 import { useEffect, useMemo, useRef, useState } from "react"
-import * as d3 from "d3"
+import { color as d3Color, geoAlbersUsa, geoCentroid, geoMercator, geoPath, interpolateRgbBasis, pointer, scaleSqrt, select, zoom as d3Zoom, zoomIdentity, type GeoPath, type ZoomBehavior } from "d3"
 import { CountryFlag } from "~/components/icons"
 import { countryName } from "~/lib/countries"
 import { numberShort } from "~/lib/format"
@@ -34,7 +33,7 @@ type Place = { lon: number, lat: number, count: number, country: string, point?:
 // The outlines of a view are worked out once: the world, or one opened country. Going back and forth between them, or
 // any refresh of the numbers, reuses them instead of projecting thousands of shapes again.
 const pathCache = new Map<string, WeakMap<object, string>>()
-function cachedPath(view: string, path: d3.GeoPath) {
+function cachedPath(view: string, path: GeoPath) {
   let known = pathCache.get(view)
   if (!known) pathCache.set(view, known = new WeakMap())
   return (feature: object) => {
@@ -62,7 +61,7 @@ function iso2(code: string) {
 }
 
 function worldProjection() {
-  return d3.geoMercator()
+  return geoMercator()
     .rotate(MAP_ROTATE)
     .scale(WIDE_WIDTH * 0.158)
     .translate([WIDE_WIDTH / 2, WIDE_HEIGHT / 1.5])
@@ -73,12 +72,12 @@ function worldProjection() {
 function countryProjection(shape: CountryShape, regions: RegionFeature[]) {
   const extent: [[number, number], [number, number]] = [[FOCUS_PAD, FOCUS_PAD], [WIDE_WIDTH - FOCUS_PAD, WIDE_HEIGHT - FOCUS_PAD]]
   // Framed by the lower 48: Alaska and Hawaii are drawn in their usual corner and would only shrink the rest.
-  if (shape.properties.code === "US") return d3.geoAlbersUsa().fitExtent(extent, {
+  if (shape.properties.code === "US") return geoAlbersUsa().fitExtent(extent, {
     type: "FeatureCollection", features: regions.filter(r => r.properties.c === "US" && r.properties.i !== "US-AK" && r.properties.i !== "US-HI"),
   } as never)
   const main = mainland(shape)
-  const [lon] = d3.geoCentroid(main as never)
-  return d3.geoMercator().rotate([-lon, 0]).fitExtent(extent, main as never)
+  const [lon] = geoCentroid(main as never)
+  return geoMercator().rotate([-lon, 0]).fitExtent(extent, main as never)
 }
 
 // One empty list for absent props, so a re-render (a tooltip moving) does not look like new data.
@@ -92,6 +91,7 @@ function WorldMap({
   liveRegions = NONE,
   points = NONE,
   showFlags = true,
+  onToggleFlags,
   outline = "regions",
   onCountryClick,
   onBack,
@@ -108,12 +108,13 @@ function WorldMap({
   live?: Array<{ country: string }>
   points?: LivePoint[]
   showFlags?: boolean
+  onToggleFlags?: () => void
   onCountryClick?: (code: string) => void
   onBack?: () => void
 }) {
   const { t, locale } = useT()
   const svgRef = useRef<SVGSVGElement | null>(null)
-  const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null)
+  const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null)
   const [map, setMap] = useState<RegionMap | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -237,14 +238,14 @@ function WorldMap({
   useEffect(() => {
     const el = svgRef.current
     if (!el || !map) return
-    const svg = d3.select(el)
+    const svg = select(el)
     svg.selectAll("*").remove()
     const view = shape ? shape.properties.code : ""
     setTooltip({ x: 0, y: 0, hovered: null })
 
     const root = svg.append("g").attr("class", "map-root")
     const projection = shape ? countryProjection(shape, map.regions) : worldProjection()
-    const path = cachedPath(view, d3.geoPath().projection(projection))
+    const path = cachedPath(view, geoPath().projection(projection))
 
     root.append("rect")
       .attr("width", WIDE_WIDTH)
@@ -255,13 +256,13 @@ function WorldMap({
     let ramp = (_: number) => EMPTY_FILL
     let hovered: string | null = null
     const valueOf = (key: string) => shape ? latest.current.regionValues.get(key) || 0 : latest.current.dataByCode.get(key)?.visitors || 0
-    let colorScale = d3.scaleSqrt().domain([0, 1]).range([0.12, 1]).clamp(true)
+    let colorScale = scaleSqrt().domain([0, 1]).range([0.12, 1]).clamp(true)
     // The area under the pointer is shown a shade darker rather than outlined: the map is already coloured, and a
     // thick outline only crowds the borders around it.
     const fillOf = (key: string) => {
       const value = valueOf(key)
       const base = value ? ramp(colorScale(value)) : EMPTY_FILL
-      const color = key === hovered ? d3.color(base) : null
+      const color = key === hovered ? d3Color(base) : null
       return color ? color.darker(0.45).formatRgb() : base
     }
 
@@ -300,19 +301,19 @@ function WorldMap({
 
     // key colours the area; tip names what the tooltip shows (a country code, or "region:" and the province's names).
     const enter = (key: string, tip: string) => function (this: SVGPathElement, event: MouseEvent) {
-      const [x, y] = d3.pointer(event, svg.node()?.parentNode)
+      const [x, y] = pointer(event, svg.node()?.parentNode)
       setTooltip({ x, y, hovered: tip })
       hovered = key
-      d3.select(this).attr("fill", fillOf(key))
+      select(this).attr("fill", fillOf(key))
     }
     const move = (event: MouseEvent) => {
-      const [x, y] = d3.pointer(event, svg.node()?.parentNode)
+      const [x, y] = pointer(event, svg.node()?.parentNode)
       setTooltip((cur) => ({ ...cur, x, y }))
     }
     const leave = (key: string) => function (this: SVGPathElement) {
       setTooltip({ x: 0, y: 0, hovered: null })
       hovered = null
-      d3.select(this).attr("fill", fillOf(key))
+      select(this).attr("fill", fillOf(key))
     }
     const clickable = (code: string) => !!latest.current.dataByCode.get(code)?.visitors && !!latest.current.onCountryClick
     if (provinces) {
@@ -345,8 +346,8 @@ function WorldMap({
     // Colours, labels and flags follow the numbers.
     const repaint = () => {
       const { dataByCode, maxValue, regionValues, regionMax, locale, t } = latest.current
-      ramp = d3.interpolateRgbBasis(COLOR_STOPS.map(token => getComputedStyle(el).getPropertyValue(token).trim()))
-      colorScale = d3.scaleSqrt().domain([0, (shape ? regionMax : maxValue) || 1]).range([0.12, 1]).clamp(true)
+      ramp = interpolateRgbBasis(COLOR_STOPS.map(token => getComputedStyle(el).getPropertyValue(token).trim()))
+      colorScale = scaleSqrt().domain([0, (shape ? regionMax : maxValue) || 1]).range([0.12, 1]).clamp(true)
       if (provinces) {
         countries.attr("fill", EMPTY_FILL)
         provinces.attr("fill", r => fillOf(r.properties.i))
@@ -404,7 +405,7 @@ function WorldMap({
     const paletteObserver = new MutationObserver(repaint)
     paletteObserver.observe(document.documentElement, {attributes: true, attributeFilter: ["data-accent", "data-theme"]})
 
-    const zoom = d3.zoom<SVGSVGElement, unknown>()
+    const zoom = d3Zoom<SVGSVGElement, unknown>()
       .scaleExtent(shape ? [0.6, 12] : [0.45, 12])
       .on("zoom", (ev) => {
         root.attr("transform", ev.transform.toString())
@@ -426,7 +427,7 @@ function WorldMap({
     // Leave the wheel to page scrolling; dragging and the explicit zoom buttons stay active.
     svg.call(zoom).on("wheel.zoom", null)
     // Opening or leaving a country starts from its whole frame.
-    svg.call(zoom.transform, d3.zoomIdentity)
+    svg.call(zoom.transform, zoomIdentity)
 
     return () => {
       paletteObserver.disconnect()
@@ -443,13 +444,13 @@ function WorldMap({
   function zoomBy(k: number) {
     const el = svgRef.current
     if (!el || !zoomRef.current) return
-    d3.select(el).transition().duration(180).call(zoomRef.current.scaleBy, k)
+    select(el).transition().duration(180).call(zoomRef.current.scaleBy, k)
   }
 
   function resetZoom() {
     const el = svgRef.current
     if (!el || !zoomRef.current) return
-    d3.select(el).transition().duration(180).call(zoomRef.current.transform, d3.zoomIdentity)
+    select(el).transition().duration(180).call(zoomRef.current.transform, zoomIdentity)
   }
 
   const hoveredRegion = tooltip.hovered?.startsWith("region:") ? tooltip.hovered.slice(7).split("|") : null
@@ -467,7 +468,7 @@ function WorldMap({
             <CountryFlag code={focusCode}/><strong>{countryName(focusCode, locale)}</strong>
           </button>
         ) : null}
-        <MapControls disabled={!map} onZoomIn={() => zoomBy(1.35)} onZoomOut={() => zoomBy(1 / 1.35)} onReset={resetZoom} />
+        <MapControls disabled={!map} showFlags={showFlags} onToggleFlags={onToggleFlags} onZoomIn={() => zoomBy(1.35)} onZoomOut={() => zoomBy(1 / 1.35)} onReset={resetZoom} />
         <svg
           ref={svgRef}
           viewBox={`0 0 ${WIDE_WIDTH} ${WIDE_HEIGHT}`}
@@ -482,7 +483,7 @@ function WorldMap({
         ) : null}
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-400">
-        <span>{t(focusCode ? "滚轮缩放 · 拖动移动" : map && !map.regions.length ? "滚轮缩放 · 拖动移动 · 点击国家筛选" : "滚轮缩放 · 拖动移动 · 点击国家查看省/州")}</span>
+        <span>{t(focusCode ? "拖动移动 · 按钮缩放" : map && !map.regions.length ? "拖动移动 · 按钮缩放 · 点击国家筛选" : "拖动移动 · 按钮缩放 · 点击国家查看省/州")}</span>
         <span className="map-legend inline-flex items-center gap-1.5">
           <span>0</span>
           <span className="squircle map-legend-bar" style={{ background: `linear-gradient(to right, ${COLOR_STOPS.map(c => `var(${c})`).join(", ")})` }} aria-hidden="true"/>
@@ -521,8 +522,8 @@ function VisitorMap({token, googleKey = "", ...props}: {token: string; googleKey
   const styleId = useMapStyle()
   const googleStyleId = useGoogleMapStyle()
   const [failed, setFailed] = useState(false)
-  if (googleKey && !failed) return <GoogleVisitorMap apiKey={googleKey} styleId={googleStyleId} rows={props.rows} live={props.live || []} points={props.points || []} showFlags={props.showFlags} onCountryClick={props.onCountryClick} onFailure={() => setFailed(true)}/>
-  if (token && !failed) return <MapboxVisitorMap token={token} styleId={styleId} rows={props.rows} live={props.live || []} points={props.points || []} showFlags={props.showFlags} onCountryClick={props.onCountryClick} onFailure={() => setFailed(true)}/>
+  if (googleKey && !failed) return <GoogleVisitorMap apiKey={googleKey} styleId={googleStyleId} rows={props.rows} live={props.live || []} points={props.points || []} showFlags={props.showFlags} onToggleFlags={props.onToggleFlags} onCountryClick={props.onCountryClick} onFailure={() => setFailed(true)}/>
+  if (token && !failed) return <MapboxVisitorMap token={token} styleId={styleId} rows={props.rows} live={props.live || []} points={props.points || []} showFlags={props.showFlags} onToggleFlags={props.onToggleFlags} onCountryClick={props.onCountryClick} onFailure={() => setFailed(true)}/>
   return <>
     {failed ? <p role="status" className="map-fallback-note">{t(googleKey ? "Google 地图暂时无法加载，已显示备用地图。请检查 API Key 和它的域名限制。" : "Mapbox 暂时无法加载，已显示备用地图。")}
       <button type="button" className="squircle control-compact underline" onClick={() => setFailed(false)}>{t("重试")}</button>
@@ -569,6 +570,22 @@ export function MapCard({
     saveMapFlags(show)
   }
 
+  const focusCode = iso2(focus)
+  const countryCount = useMemo(() => rows.filter(r => {
+    const code = iso2(r.name)
+    return code && code !== "(NONE)" && Number(r.value) > 0
+  }).length, [rows])
+  const regionCount = useMemo(() => {
+    const seen = new Set<string>()
+    for (const r of regions) {
+      if (Number(r.value) <= 0 || !r.name) continue
+      const c = iso2(r.code || "")
+      if (focusCode && c !== focusCode) continue
+      seen.add(`${c}:${r.name}`)
+    }
+    return seen.size
+  }, [regions, focusCode])
+
   const liveStatus = <><span className="map-live-dot" aria-hidden="true"/><strong>{liveCount}</strong><span>{t("当前访客")}</span></>
 
   return (
@@ -579,12 +596,19 @@ export function MapCard({
             <div className="map-heading-title">
               <h3><UIIcon name="globe" className="analytics-title-icon"/>{t("访客分布")}</h3>
             </div>
-            {onViewVisitors ? <button type="button" className="map-live-count" aria-label={t("查看最近访客")} title={t("近 5 分钟活跃访客")} onClick={onViewVisitors}>{liveStatus}</button>
-              : <div className="map-live-count" title={t("近 5 分钟活跃访客")}>{liveStatus}</div>}
-            <Toggle compact labelFirst checked={showFlags} onChange={changeFlags}>{t("国旗")}</Toggle>
+            <div className="map-heading-stats">
+              {onViewVisitors ? <button type="button" className="map-live-count" aria-label={t("查看最近访客")} title={t("近 5 分钟活跃访客")} onClick={onViewVisitors}>{liveStatus}</button>
+                : <div className="map-live-count" title={t("近 5 分钟活跃访客")}>{liveStatus}</div>}
+              <span className="map-stat-sep" aria-hidden="true">·</span>
+              <span className="map-stat-item"><strong>{countryCount}</strong><span>{t("个国家/地区")}</span></span>
+              {regionCount > 0 ? <>
+                <span className="map-stat-sep" aria-hidden="true">·</span>
+                <span className="map-stat-item"><strong>{regionCount}</strong><span>{t("个省/州")}</span></span>
+              </> : null}
+            </div>
           </div>
           {/* Visitors placed by city get their own dots; the rest stay at their country. */}
-          <VisitorMap key={googleMapsKey || mapboxToken} token={mapboxToken} googleKey={googleMapsKey} rows={rows} regions={regions} focus={focus} live={unplacedLive(live, livePoints)} points={livePoints} liveRegions={liveRegions} showFlags={showFlags} outline={outline} onCountryClick={onCountryClick} onBack={onBack} />
+          <VisitorMap key={googleMapsKey || mapboxToken} token={mapboxToken} googleKey={googleMapsKey} rows={rows} regions={regions} focus={focus} live={unplacedLive(live, livePoints)} points={livePoints} liveRegions={liveRegions} showFlags={showFlags} onToggleFlags={() => changeFlags(!showFlags)} outline={outline} onCountryClick={onCountryClick} onBack={onBack} />
 
         </Surface>
       </div>

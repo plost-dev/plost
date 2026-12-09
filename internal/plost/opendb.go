@@ -31,11 +31,9 @@ func migrateOpenDB(db *sql.DB) error {
 		if err != nil {
 			return err
 		}
-		if err == nil {
-			n, e := strconv.Atoi(version)
-			if e != nil || n > 1 || n < 0 {
-				return errors.New("OpenDB database was created by an unsupported Plost schema version")
-			}
+		n, e := strconv.Atoi(version)
+		if e != nil || n > 1 || n < 0 {
+			return errors.New("OpenDB database was created by an unsupported Plost schema version")
 		}
 	}
 	tx, err := db.Begin()

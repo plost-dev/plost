@@ -16,18 +16,6 @@
       "identical": false
     },
     {
-      "file": "assets/city-names-SOURCE.md",
-      "originalSHA256": "68b6f05b3d69a7a671e2c97a81188df76ccb3264111455fb61263b502f8674c5",
-      "sha256": "68b6f05b3d69a7a671e2c97a81188df76ccb3264111455fb61263b502f8674c5",
-      "identical": true
-    },
-    {
-      "file": "assets/city-names.json",
-      "originalSHA256": "0db9176795c20d55384ba3f3bec66049476f8a639c07cca120b6fa978cb15208",
-      "sha256": "0db9176795c20d55384ba3f3bec66049476f8a639c07cca120b6fa978cb15208",
-      "identical": true
-    },
-    {
       "file": "assets/subdivisions-SOURCE.md",
       "originalSHA256": "266a833aa31ce8cf2d49ef93b797083a8955bd167a5857218cb6341363e06d78",
       "sha256": "266a833aa31ce8cf2d49ef93b797083a8955bd167a5857218cb6341363e06d78",

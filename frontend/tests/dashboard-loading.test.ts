@@ -1,5 +1,6 @@
-import {afterEach, expect, test} from "bun:test"
+import {afterEach, expect, mock, test} from "bun:test"
 import {dashboardQuery, dashboardSummary, fullDashboard, reportBase} from "../src/lib/actions"
+import {compactDashSearch} from "../src/lib/range"
 import {pagePart} from "../src/lib/report-parts"
 import {applySettled, settle} from "../src/lib/settled"
 
@@ -32,14 +33,19 @@ test("the ZIP action fetches complete data including untouched tabs on site and 
   const query="?period=custom&from=2026-01-01&to=2026-01-12&page=%2Fhome%3Fa%3Db&country=CN&ui=1"
   expect(requests).toEqual(["/api/sites/test.invalid/report"+query,"/api/share/token"+query])
   expect(dashboardQuery({period:"today",from:"2026-01-01",to:"2026-01-01",os:"Android"})).toBe("period=today&os=Android")
+  expect(dashboardQuery({period:"24h",channel:"paid_search",utm_source:"google",utm_medium:"cpc",utm_campaign:"Launch",source:""})).toBe("period=24h&channel=paid_search&utm_source=google&utm_medium=cpc&utm_campaign=Launch")
+  expect(dashboardQuery({period:"24h",region:"US-CA",city:"San Jose",language:"zh-CN",screen:"1440x900",hostname:"blog.test.invalid",title:"Hello"})).toBe("period=24h&region=US-CA&city=San+Jose&language=zh-CN&screen=1440x900&hostname=blog.test.invalid&title=Hello")
+  expect(compactDashSearch({period:"24h",region:"US-CA",city:"",language:"zh-CN",screen:"",hostname:"blog.test.invalid",title:""})).toEqual({region:"US-CA",language:"zh-CN",hostname:"blog.test.invalid"})
 })
 
 test("event, 404 and host drilldowns request exactly the data displayed",()=>{
   expect(pagePart("events","hostname","downloads")).toBe("downloads")
   expect(pagePart("404","hostname","count")).toBe("notFoundPages")
   expect(pagePart("entry","path","count")).toBe("entryPages")
+  expect(pagePart("exit","path","count")).toBe("exitPages")
+  expect(pagePart("title","path","count")).toBe("titles")
+  expect(pagePart("pages","path","count")).toBe("pageVisitors")
   expect(pagePart("entry","hostname","count")).toBe("hostnames")
-  expect(pagePart("query","path","count")).toBeUndefined()
 })
 
 test("an expired share, private site or expired session clears the earlier totals on refresh", async ()=>{
@@ -61,4 +67,50 @@ test("default reports follow the next server minute while custom views and stale
   expect(reportRefreshDelay(asOf, asOf*1000+200_000, 20)).toBe(60_000)
   expect(reportRefreshDelay(asOf, asOf*1000-200_000, 0)).toBe(60_000)
   expect(reportRefreshDelay(undefined, asOf*1000+12_000, 0)).toBe(60_000)
+})
+
+test("dashboardSummary appends compare=1 and adapts previousSeriesBy unless period is all", async ()=>{
+  const requests:string[]=[]
+  const prevAt = asOf - 86400
+  const withCompare = {...summary, previousSeries:[{at:prevAt, visitors:9, pageviews:18, visits:10, bounceRate:10, duration:30}]}
+  globalThis.fetch = (async path=>{requests.push(String(path));return Response.json(withCompare)}) as typeof fetch
+
+  const result = await dashboardSummary(reportBase(site.domain), {period:"7d", interval:"day", from:"", to:""}, true)
+  const allResult = await dashboardSummary(reportBase(site.domain), {period:"all", interval:"month", from:"", to:""}, true)
+
+  expect(requests).toEqual([
+    "/api/sites/test.invalid/summary?period=7d&interval=day&compare=1",
+    "/api/sites/test.invalid/summary?period=all&interval=month",
+  ])
+  expect(result.previousSeriesBy?.visitors).toEqual([{date:"2026-01-01 00:00:00", value:9}])
+  expect(allResult.previousSeriesBy?.pageviews[0].value).toBe(18)
+})
+
+test("computeTrendLayout renders compareLines in line mode, scales to compare peaks, and omits them in bar mode", async ()=>{
+  await mock.module("../src/lib/i18n", () => ({
+    translate: (_locale: string, key: string) => key,
+    intlLocale: (locale: string) => locale,
+    isChinese: (locale: string) => locale.startsWith("zh"),
+  }))
+  const {computeTrendLayout} = await import("../src/lib/trend-chart-math")
+  const points = [
+    {date:"2026-01-01", values:{visitors:10, visits:12, pageviews:20}},
+    {date:"2026-01-02", values:{visitors:15, visits:18, pageviews:25}},
+  ]
+  const comparePoints = [
+    {date:"2025-12-25", values:{visitors:40, visits:45, pageviews:80}},
+    {date:"2025-12-26", values:{visitors:20, visits:22, pageviews:30}},
+  ]
+  const lineLayout = computeTrendLayout({
+    points, comparePoints, width:600, reach:20, interval:"day", withYear:false, locale:"en", type:"line", visible:["visitors"],
+  })
+  expect(lineLayout.compareLines.length).toBe(1)
+  expect(lineLayout.compareLines[0].path.startsWith("M")).toBe(true)
+  expect(Math.max(...lineLayout.yTickVals)).toBeGreaterThanOrEqual(40)
+
+  const barLayout = computeTrendLayout({
+    points, comparePoints, width:600, reach:20, interval:"day", withYear:false, locale:"en", type:"bar", visible:["visitors"],
+  })
+  expect(barLayout.compareLines).toEqual([])
+  expect(Math.max(...barLayout.yTickVals)).toBeLessThan(40)
 })

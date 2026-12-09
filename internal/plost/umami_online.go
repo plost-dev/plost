@@ -99,20 +99,16 @@ func (a *App) umamiUpdate(fn func()) {
 }
 
 func (a *App) umamiStatus(w http.ResponseWriter, r *http.Request) error {
-	a.umamiMu.Lock()
-	body, err := json.Marshal(map[string]any{"job": a.umamiJob})
-	a.umamiMu.Unlock()
-	if err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_, err = w.Write(body)
-	return err
+	return a.writeJob(w, func() *umamiJob { return a.umamiJob })
 }
 
 // umamiImported lists the sites holding events that came from Umami.
 func (a *App) umamiImported(w http.ResponseWriter, r *http.Request) error {
-	rows, err := a.db.QueryContext(r.Context(), `SELECT s.domain, s.name, count(*) FROM events_v2 e JOIN sites s ON s.id=e.site_id
+	q := a.rdb
+	if q == nil {
+		q = a.db
+	}
+	rows, err := q.QueryContext(r.Context(), `SELECT s.domain, s.name, count(*) FROM events_v2 e JOIN sites s ON s.id=e.site_id
  WHERE e.source_id<>'' AND substr(e.source_id,1,6)='umami:' GROUP BY s.id, s.domain, s.name ORDER BY s.domain`)
 	if err != nil {
 		return err
@@ -192,7 +188,7 @@ func (a *App) umamiStart(w http.ResponseWriter, r *http.Request) error {
 		src.Close()
 		return err
 	}
-	return a.writeJob(w, job)
+	return a.writeJob(w, func() *umamiJob { return job })
 }
 
 func (a *App) umamiCancel(w http.ResponseWriter, r *http.Request) error {
@@ -227,17 +223,17 @@ func (a *App) umamiRemove(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return a.writeJob(w, job)
+	return a.writeJob(w, func() *umamiJob { return job })
 }
 
-func (a *App) writeJob(w http.ResponseWriter, job *umamiJob) error {
+func (a *App) writeJob(w http.ResponseWriter, get func() *umamiJob) error {
 	a.umamiMu.Lock()
-	body, err := json.Marshal(map[string]any{"job": job})
+	body, err := json.Marshal(map[string]any{"job": get()})
 	a.umamiMu.Unlock()
 	if err != nil {
 		return err
 	}
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_, err = w.Write(body)
 	return err
 }
@@ -593,10 +589,11 @@ func (a *App) writeUmamiBatch(ctx context.Context, epoch uint64, siteID int64, r
 // removeUmamiRows deletes a site's Umami events with ids above after, a few hundred at a time; live events are never touched.
 func (a *App) removeUmamiRows(ctx context.Context, job *umamiJob, siteID, after int64) (int64, error) {
 	var removed int64
+	limit := a.deleteBatchSize()
 	for {
 		a.mu.RLock()
 		ids, err := func() ([]any, error) {
-			rows, err := a.db.QueryContext(ctx, "SELECT id FROM events_v2 WHERE site_id=? AND id>? AND source_id<>'' AND substr(source_id,1,6)='umami:' LIMIT 500", siteID, after)
+			rows, err := a.db.QueryContext(ctx, "SELECT id FROM events_v2 WHERE site_id=? AND id>? AND source_id<>'' AND substr(source_id,1,6)='umami:' LIMIT ?", siteID, after, limit)
 			if err != nil {
 				return nil, err
 			}
@@ -632,25 +629,5 @@ func (a *App) removeUmamiRows(ctx context.Context, job *umamiJob, siteID, after 
 // importedHistoryChanged drops everything computed from the old history, as a restore does. Collection is
 // held for the moment it takes, so no event in flight is turned away by the new epoch.
 func (a *App) importedHistoryChanged() {
-	a.collectMu.Lock()
-	a.mu.Lock()
-	a.epoch++
-	a.trendMu.Lock()
-	clear(a.trends)
-	a.trendMu.Unlock()
-	a.reports.mu.Lock()
-	clear(a.reports.entries)
-	a.reports.mu.Unlock()
-	a.summaries.mu.Lock()
-	clear(a.summaries.entries)
-	a.summaries.mu.Unlock()
-	a.minuteRankings.mu.Lock()
-	clear(a.minuteRankings.generations)
-	a.minuteRankings.mu.Unlock()
-	a.mu.Unlock()
-	a.collectMu.Unlock()
-	if a.geoManaged() && a.geoUpdating.Load() {
-		a.startGeoUpdate() // a download started before cannot save under the new epoch; run it again
-	}
-	a.changes.notify()
+	a.invalidateHistory(0)
 }

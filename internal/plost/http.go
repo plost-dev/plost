@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -90,19 +92,33 @@ func (a *App) apiWithTimeout(fn endpoint, auth bool, timeout time.Duration) http
 // read lock but does not hold it while fn runs, so a waiting restore cannot stall every request.
 // fn must lock a.mu itself around any database use.
 func (a *App) apiOpen(fn endpoint, timeout time.Duration) http.HandlerFunc {
+	return a.apiOpenAccess(fn, true, timeout)
+}
+
+func (a *App) apiOpenPublic(fn endpoint, timeout time.Duration) http.HandlerFunc {
+	return a.apiOpenAccess(fn, false, timeout)
+}
+
+func (a *App) apiOpenAccess(fn endpoint, auth bool, timeout time.Duration) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
 		r = r.WithContext(ctx)
-		a.mu.RLock()
-		_, err := a.user(r)
-		a.mu.RUnlock()
-		if err != nil {
-			writeError(w, failure(401, "请先登录"))
-			return
+		if auth {
+			a.mu.RLock()
+			_, err := a.user(r)
+			a.mu.RUnlock()
+			if err != nil {
+				writeError(w, failure(401, "请先登录"))
+				return
+			}
 		}
-		// The server's default write timeout is too short for a large backup transfer.
-		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(timeout + 10*time.Second))
+		if timeout > apiTimeout {
+			// The server's default timeouts are too short for large transfers or slow uploads.
+			ctl := http.NewResponseController(w)
+			_ = ctl.SetReadDeadline(time.Now().Add(timeout + 10*time.Second))
+			_ = ctl.SetWriteDeadline(time.Now().Add(timeout + 10*time.Second))
+		}
 		if err := fn(w, r); err != nil {
 			writeError(w, err)
 		}
@@ -128,9 +144,7 @@ func writeError(w http.ResponseWriter, err error) {
 }
 
 func (a *App) Handler() http.Handler {
-	if a.cfg.DatabaseEngine == "opendb" {
-		a.monthIndex.start.Do(func() { a.startJob(a.maintainMonthIndex) })
-	}
+	a.monthIndex.start.Do(func() { a.startJob(a.maintainMonthIndex) })
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.RLock()
@@ -155,13 +169,17 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/account", a.api(a.profile, true))
 	mux.HandleFunc("PUT /api/account", a.api(a.profile, true))
 	mux.HandleFunc("POST /api/account/totp", a.api(a.manageTOTP, true))
+	mux.HandleFunc("GET /api/account/sessions", a.api(a.accountSessions, true))
+	mux.HandleFunc("POST /api/account/sessions/revoke-others", a.api(a.revokeOtherSessions, true))
 	mux.HandleFunc("GET /api/preferences", a.api(a.preferences, false))
 	mux.HandleFunc("PUT /api/mapbox", a.api(a.mapboxSettings, true))
 	mux.HandleFunc("GET /api/notifications", a.api(a.notificationsGet, true))
 	mux.HandleFunc("PUT /api/notifications", a.api(a.notificationsPut, true))
 	mux.HandleFunc("POST /api/notifications/test", a.apiOpen(a.notificationsTest, 30*time.Second))
+	mux.HandleFunc("GET /api/ai-config", a.api(a.aiConfigGet, true))
+	mux.HandleFunc("PUT /api/ai-config", a.api(a.aiConfigPut, true))
 	mux.HandleFunc("GET /api/mapbox", a.api(a.mapboxSettings, true))
-	mux.HandleFunc("GET /api/geoip", a.api(a.geoipGet, true))
+	mux.HandleFunc("GET /api/geoip", a.apiOpen(a.geoipGet, 15*time.Second))
 	mux.HandleFunc("PUT /api/geoip", a.api(a.geoipPut, true))
 	mux.HandleFunc("POST /api/geoip/update", a.apiOpen(a.geoipUpdate, geoDownloadTime))
 	mux.HandleFunc("PUT /api/google-maps", a.api(a.googleMapsSettings, true))
@@ -171,6 +189,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/map-usage", a.api(a.mapUsage, true))
 	mux.HandleFunc("PUT /api/map-usage", a.api(a.mapUsage, true))
 	mux.HandleFunc("GET /api/overview/map", a.api(a.overviewMap, true))
+	mux.HandleFunc("PUT /api/overview/map", a.api(a.overviewMapPut, true))
 	mux.HandleFunc("PUT /api/sparkline", a.api(a.sparklineSettingsPut, true))
 	mux.HandleFunc("PUT /api/site-order", a.api(a.saveSiteOrder, true))
 	mux.HandleFunc("GET /api/sites", a.api(a.listSites, true))
@@ -184,11 +203,17 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/site-drafts/{draft}/commit", a.api(a.commitSiteDraft, true))
 	mux.HandleFunc("GET /api/sites/{domain}/settings", a.api(a.siteSettings, true))
 	mux.HandleFunc("PUT /api/sites/{domain}/settings", a.api(a.updateSite, true))
+	mux.HandleFunc("GET /api/sites/{domain}/traffic-rules", a.api(a.siteTrafficRulesGet, true))
+	mux.HandleFunc("PUT /api/sites/{domain}/traffic-rules", a.api(a.siteTrafficRulesPut, true))
+	mux.HandleFunc("POST /api/sites/{domain}/clear", a.apiOpen(a.clearSiteEvents, 2*time.Minute))
 	mux.HandleFunc("DELETE /api/sites/{domain}", a.api(a.deleteSite, true))
+	mux.HandleFunc("GET /api/system/status", a.api(a.systemStatusGet, true))
+	mux.HandleFunc("GET /api/retention", a.api(a.retentionGet, true))
+	mux.HandleFunc("PUT /api/retention", a.api(a.retentionPut, true))
 	mux.HandleFunc("PUT /api/sites/{domain}/icon", a.api(a.putSiteIcon, true))
 	mux.HandleFunc("DELETE /api/sites/{domain}/icon", a.api(a.deleteSiteIcon, true))
 	mux.HandleFunc("POST /api/sites/{domain}/icon/refresh", a.apiOpen(a.refreshSiteIcon, 20*time.Second))
-	mux.HandleFunc("GET /api/sites/{domain}/report", a.api(a.siteReport, false))
+	mux.HandleFunc("GET /api/sites/{domain}/report", a.apiWithTimeout(a.siteReport, false, reportComputeMax))
 	mux.HandleFunc("GET /api/sites/{domain}/summary", a.apiWithTimeout(a.siteSummary, false, reportComputeMax))
 	mux.HandleFunc("GET /api/sites/{domain}/parts", a.apiWithTimeout(a.reportParts, false, reportComputeMax))
 	mux.HandleFunc("GET /api/sites/{domain}/checks", a.api(a.siteCheckGet, true))
@@ -196,21 +221,61 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/sites/{domain}/checks/run", a.apiOpen(a.siteCheckRun, 30*time.Second))
 	mux.HandleFunc("GET /api/sites/{domain}/activity", a.api(a.activity, true))
 	mux.HandleFunc("GET /api/sites/{domain}/visitors", a.api(a.visitors, true))
+	mux.HandleFunc("GET /api/sites/{domain}/annotations", a.api(a.siteAnnotationsGet, false))
+	mux.HandleFunc("POST /api/sites/{domain}/annotations", a.api(a.siteAnnotationsCreate, true))
+	mux.HandleFunc("DELETE /api/sites/{domain}/annotations/{id}", a.api(a.siteAnnotationsDelete, true))
+	mux.HandleFunc("GET /api/sites/{domain}/goals", a.apiWithTimeout(a.siteGoalsGet, false, reportComputeMax))
+	mux.HandleFunc("POST /api/sites/{domain}/goals", a.api(a.siteGoalsCreate, true))
+	mux.HandleFunc("DELETE /api/sites/{domain}/goals/{id}", a.api(a.siteGoalsDelete, true))
+	mux.HandleFunc("GET /api/sites/{domain}/geo-audit", a.api(a.siteGEOAuditGet, false))
+	mux.HandleFunc("POST /api/sites/{domain}/geo-audit", a.apiOpen(a.siteGEOAuditRun, 30*time.Second))
+	mux.HandleFunc("GET /api/sites/{domain}/ai-insights", a.apiWithTimeout(a.siteAIInsightsGet, false, reportComputeMax))
+	mux.HandleFunc("GET /api/sites/{domain}/ai-bots", a.api(a.siteAIBotsGet, false))
+	mux.HandleFunc("POST /api/sites/{domain}/ai-bots/analyze", a.apiOpen(a.siteBotsAnalyzePost, 35*time.Second))
+	mux.HandleFunc("GET /api/sites/{domain}/vitals", a.api(a.siteVitalsGet, false))
+	mux.HandleFunc("GET /api/sites/{domain}/revenue", a.apiWithTimeout(a.siteRevenueGet, false, reportComputeMax))
+	mux.HandleFunc("POST /api/sites/{domain}/ai-summary", a.apiOpen(a.siteAISummaryPost, 30*time.Second))
+	mux.HandleFunc("GET /api/sites/{domain}/seo/settings", a.api(a.siteSEOSettingsGet, true))
+	mux.HandleFunc("PUT /api/sites/{domain}/seo/settings", a.api(a.siteSEOSettingsPut, true))
+	mux.HandleFunc("GET /api/sites/{domain}/seo/overview", a.apiWithTimeout(a.siteSEOOverviewGet, false, reportComputeMax))
+	mux.HandleFunc("POST /api/sites/{domain}/seo/sync", a.apiOpen(a.siteSEOSyncPost, 30*time.Second))
+	mux.HandleFunc("POST /api/sites/{domain}/seo/push", a.apiOpen(a.siteSEOPushPost, 30*time.Second))
+	mux.HandleFunc("POST /api/sites/{domain}/seo/imports", a.api(a.siteSEOImportsPost, true))
+	mux.HandleFunc("GET /api/sites/{domain}/seo/imports/{id}", a.api(a.siteSEOImportGet, false))
+	mux.HandleFunc("DELETE /api/sites/{domain}/seo/imports/{id}", a.api(a.siteSEOImportDelete, true))
 	mux.HandleFunc("POST /api/sites/{domain}/shares", a.api(a.createShare, true))
 	mux.HandleFunc("DELETE /api/sites/{domain}/shares/{id}", a.api(a.deleteShare, true))
 	mux.HandleFunc("PUT /api/sites/{domain}/share", a.api(a.setShare, true))
-	mux.HandleFunc("GET /api/share/{token}", a.api(a.siteReport, false))
+	mux.HandleFunc("GET /api/share/{token}", a.apiWithTimeout(a.siteReport, false, reportComputeMax))
 	mux.HandleFunc("GET /api/share/{token}/summary", a.apiWithTimeout(a.siteSummary, false, reportComputeMax))
 	mux.HandleFunc("GET /api/share/{token}/parts", a.apiWithTimeout(a.reportParts, false, reportComputeMax))
+	mux.HandleFunc("GET /api/share/{token}/annotations", a.api(a.siteAnnotationsGet, false))
+	mux.HandleFunc("GET /api/share/{token}/goals", a.apiWithTimeout(a.siteGoalsGet, false, reportComputeMax))
+	mux.HandleFunc("GET /api/share/{token}/geo-audit", a.api(a.siteGEOAuditGet, false))
+	mux.HandleFunc("GET /api/share/{token}/ai-insights", a.apiWithTimeout(a.siteAIInsightsGet, false, reportComputeMax))
+	mux.HandleFunc("GET /api/share/{token}/ai-bots", a.api(a.siteAIBotsGet, false))
+	mux.HandleFunc("GET /api/share/{token}/vitals", a.api(a.siteVitalsGet, false))
+	mux.HandleFunc("GET /api/share/{token}/revenue", a.apiWithTimeout(a.siteRevenueGet, false, reportComputeMax))
+	mux.HandleFunc("GET /api/share/{token}/seo/overview", a.apiWithTimeout(a.siteSEOOverviewGet, false, reportComputeMax))
+	mux.HandleFunc("GET /api/share/{token}/seo/imports/{id}", a.api(a.siteSEOImportGet, false))
 	mux.HandleFunc("GET /api/api-keys", a.api(a.apiKeys, true))
 	mux.HandleFunc("POST /api/api-keys", a.api(a.createAPIKey, true))
 	mux.HandleFunc("DELETE /api/api-keys/{id}", a.api(a.deleteAPIKey, true))
-	mux.HandleFunc("GET /api/v1/stats", a.api(a.statsAPI, false))
+	mux.HandleFunc("GET /api/v1/stats", a.apiWithTimeout(a.statsAPI, false, reportComputeMax))
 	mux.HandleFunc("GET /api/v1/metrics", a.apiWithTimeout(a.metricsAPI, false, reportComputeMax))
+	mux.HandleFunc("GET /api/v1/pages", a.apiWithTimeout(a.pagesAPI, false, reportComputeMax))
+	mux.HandleFunc("GET /api/v1/top", a.apiWithTimeout(a.topAPI, false, reportComputeMax))
+	mux.HandleFunc("GET /api/v1/badge.svg", a.api(a.badgeAPI, false))
+	mux.HandleFunc("POST /api/v1/bot-hit", a.api(a.botHitAPI, false))
+	mux.HandleFunc("POST /api/v1/revenue", a.apiOpenPublic(a.revenueIngestAPI, apiTimeout))
+	mux.HandleFunc("POST /api/v1/mcp", a.apiWithTimeout(a.mcpAPI, false, reportComputeMax))
 	mux.HandleFunc("GET /api/v1/openapi.json", a.openapi)
-	mux.HandleFunc("GET /api/export/{domain}", a.api(a.exportCSV, true))
+	mux.HandleFunc("GET /api/export/{domain}", a.apiWithTimeout(a.exportCSV, true, reportComputeMax))
+	mux.HandleFunc("GET /api/sites/{domain}/events.csv", a.apiWithTimeout(a.exportRawEventsCSV, true, reportComputeMax))
 	mux.HandleFunc("POST /api/event", a.collect)
 	mux.HandleFunc("OPTIONS /api/event", a.collect)
+	mux.HandleFunc("POST /api/vital", a.collectVital)
+	mux.HandleFunc("OPTIONS /api/vital", a.collectVital)
 	// The tracker's normal address (see send.go).
 	mux.HandleFunc("POST /api/send", a.collect)
 	mux.HandleFunc("OPTIONS /api/send", a.collect)
@@ -218,6 +283,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /e", a.collect)
 	mux.HandleFunc("POST /e", a.collect)
 	mux.HandleFunc("OPTIONS /e", a.collect)
+	mux.HandleFunc("POST /api/import/csv", a.apiOpen(a.csvImport, 2*time.Minute))
 	mux.HandleFunc("GET /api/import/umami", a.api(a.umamiStatus, true))
 	mux.HandleFunc("GET /api/import/umami/sites", a.api(a.umamiImported, true))
 	mux.HandleFunc("POST /api/import/umami/connect", a.apiOpen(a.umamiConnect, 2*time.Minute))
@@ -241,7 +307,7 @@ func (a *App) Handler() http.Handler {
 	}
 	mux.HandleFunc("GET /assets/{file...}", func(w http.ResponseWriter, r *http.Request) { a.serveAsset(w, r, "assets/"+r.PathValue("file")) })
 	mux.HandleFunc("GET /favicon/sources/{name...}", a.faviconSource)
-	for _, prefix := range []string{"brands", "images", "flags", "fonts", "map-previews", "icons", "attribution"} {
+	for _, prefix := range []string{"brands", "images", "flags", "fonts", "map-previews", "icons"} {
 		mux.HandleFunc("GET /"+prefix+"/{file...}", func(w http.ResponseWriter, r *http.Request) { a.serveAsset(w, r, strings.TrimPrefix(r.URL.Path, "/")) })
 	}
 	for _, name := range []string{"theme.js", "favicon.svg", "favicon-blue.svg", "favicon-green.svg", "favicon-black.svg"} {
@@ -268,9 +334,10 @@ func (a *App) Handler() http.Handler {
 				return
 			}
 		}
-		if r.URL.Path != "/api/event" && r.URL.Path != "/api/send" && r.URL.Path != "/e" {
+		if r.URL.Path != "/api/event" && r.URL.Path != "/api/send" && r.URL.Path != "/e" && r.URL.Path != "/api/vital" {
 			w.Header().Set("Content-Security-Policy", a.contentSecurityPolicy())
-			if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" {
+			if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" &&
+				r.URL.Path != "/api/v1/mcp" && r.URL.Path != "/api/v1/bot-hit" && r.URL.Path != "/api/v1/revenue" {
 				origin := a.cfg.Origin
 				if origin == "" {
 					scheme := "http"
@@ -284,6 +351,12 @@ func (a *App) Handler() http.Handler {
 					return
 				}
 			}
+		}
+		if wantsAPIGzip(r) {
+			gz := newGzipResponseWriter(w)
+			defer gz.Close()
+			mux.ServeHTTP(gz, r)
+			return
 		}
 		mux.ServeHTTP(w, r)
 	})
@@ -307,11 +380,16 @@ func (a *App) serveAsset(w http.ResponseWriter, r *http.Request, name string) {
 		w.Header().Set("Cache-Control", "public, max-age=300")
 	}
 	w.Header().Set("Content-Type", mime.TypeByExtension(path.Ext(name)))
-	w.Header().Set("Vary", "Accept-Encoding")
-	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") && len(b) > 512 {
+	compressible := compressibleAsset(name)
+	if compressible {
+		w.Header().Set("Vary", "Accept-Encoding")
+	}
+	isGzip := compressible && strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") && len(b) > 512
+	if isGzip {
 		b = gzipped(name, b)
 		w.Header().Set("Content-Encoding", "gzip")
 	}
+	w.Header().Set("ETag", assetETag(name, b, isGzip))
 	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(b))
 }
 
@@ -349,7 +427,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 			redirect = "/dashboard"
 		}
 	case "/dashboard", "/sites/new", "/settings", "/settings/security", "/settings/api", "/settings/appearance",
-		"/settings/map", "/settings/geoip", "/settings/backup", "/settings/import", "/settings/notifications":
+		"/settings/map", "/settings/geoip", "/settings/backup", "/settings/import", "/settings/notifications", "/settings/ai", "/settings/system":
 		if count == 0 {
 			redirect = "/setup"
 		} else if u == nil {
@@ -358,6 +436,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	default:
 		valid := strings.HasPrefix(r.URL.Path, "/sites/") || strings.HasPrefix(r.URL.Path, "/share/") || r.URL.Path == "/docs/api"
 		if !valid {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(404)
 		}
 	}
@@ -368,7 +447,7 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 	b, _ := assets.ReadFile("web/index.html")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if body, ok := a.initialReportPage(r, b, count, u); ok {
-		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		if r.Method != http.MethodHead && strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
 			w.Header().Set("Content-Encoding", "gzip")
 			w.Header().Add("Vary", "Accept-Encoding")
 			z := gzip.NewWriter(w)
@@ -411,13 +490,16 @@ func (a *App) listSites(w http.ResponseWriter, r *http.Request) error {
 	}
 	expiries := a.certificateExpiries(r.Context())
 	_, trendSpan := a.sparklineSettings(r.Context())
-	result := []map[string]any{}
-	for _, s := range sites {
-		rng, err := parseRange(r.URL.Query(), s.Timezone)
+	query := r.URL.Query()
+	withUI := query.Get("ui") == "1"
+	result := make([]map[string]any, len(sites))
+	loadOne := func(ctx context.Context, i int) error {
+		s := sites[i]
+		rng, err := parseRange(query, s.Timezone)
 		if err != nil {
 			return err
 		}
-		over, err := a.overview(r.Context(), s.ID, rng, nil)
+		over, err := a.overview(ctx, s.ID, rng, nil)
 		if err != nil {
 			return err
 		}
@@ -426,25 +508,40 @@ func (a *App) listSites(w http.ResponseWriter, r *http.Request) error {
 			expiry = at
 		}
 		item := map[string]any{"site": s, "overview": over, "certificateExpiresAt": expiry, "iconVersion": icons[s.ID]}
-		if r.URL.Query().Get("ui") == "1" {
-			series, err := a.series(r.Context(), s.ID, rng, nil)
-			if err != nil {
-				return err
-			}
-			prev := Range{From: rng.From.Add(-rng.To.Sub(rng.From)), To: rng.From}
-			old, err := a.overview(r.Context(), s.ID, prev, nil)
-			if err != nil {
-				return err
-			}
+		if withUI {
+			var series []Point
 			if trendSpan == "30d" {
-				if series, err = a.dailyTrend(r.Context(), s); err != nil {
-					return err
-				}
+				series, err = a.dailyTrend(ctx, s)
+			} else {
+				series, err = a.series(ctx, s.ID, rng, nil)
+			}
+			if err != nil {
+				return err
+			}
+			prev := previousReportRange(rng)
+			old, err := a.rangeOverview(ctx, s.ID, prev, nil)
+			if err != nil {
+				return err
 			}
 			item["series"] = series
 			item["previous"] = old
 		}
-		result = append(result, item)
+		result[i] = item
+		return nil
+	}
+	if len(sites) == 1 {
+		if err := loadOne(r.Context(), 0); err != nil {
+			return err
+		}
+	} else if len(sites) > 1 {
+		tasks := make([]func(context.Context) error, len(sites))
+		for i := range sites {
+			idx := i
+			tasks[i] = func(ctx context.Context) error { return loadOne(ctx, idx) }
+		}
+		if err := parallel(r.Context(), tasks...); err != nil {
+			return err
+		}
 	}
 	return jsonResponse(w, result)
 }
@@ -548,6 +645,13 @@ func (a *App) updateSite(w http.ResponseWriter, r *http.Request) error {
 	}
 	if in.Domain != s.Domain { // the checks now concern another address, so look again soon
 		_, _ = a.db.ExecContext(r.Context(), "UPDATE site_check_settings SET version=version+1,next_check_at=? WHERE site_id=?", unixNow(), s.ID)
+		a.forgetSiteIcon(s.Domain)
+		a.syncSiteIconFile(r.Context(), s.ID, in.Domain)
+	}
+	if in.Timezone != s.Timezone || in.Domain != s.Domain {
+		a.invalidateComputedCaches()
+	} else {
+		a.invalidateSiteCache()
 	}
 	return jsonResponse(w, map[string]any{"ok": true, "domain": in.Domain})
 }
@@ -569,6 +673,21 @@ func (a *App) deleteSite(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	idStr := strconv.FormatInt(s.ID, 10)
+	for _, pat := range []string{"uptime:" + idStr + ":%", "uptime-wh:" + idStr + ":%", "expiry:%:" + idStr + ":%", "zero-traffic:" + idStr + ":%", "spike:" + idStr + ":%"} {
+		_, _ = a.db.ExecContext(r.Context(), "DELETE FROM notification_delivery WHERE key LIKE ?", pat)
+	}
+	a.removeSiteOrder(r.Context(), s.ID)
+	a.deleteSiteFilterSetting(r.Context(), s.ID)
+	a.deleteSiteAnnotations(r.Context(), s.ID)
+	a.deleteSiteGoals(r.Context(), s.ID)
+	a.deleteSiteAIBots(r.Context(), s.ID)
+	a.deleteSiteGEOAudit(r.Context(), s.ID)
+	a.deleteSiteVitals(r.Context(), s.ID)
+	a.deleteSiteSEO(r.Context(), s.ID)
+	a.forgetSiteIcon(s.Domain)
+	a.live.clearSite(s.ID)
+	a.invalidateComputedCaches()
 	return jsonResponse(w, map[string]bool{"ok": true})
 }
 func (a *App) createShare(w http.ResponseWriter, r *http.Request) error {
@@ -675,6 +794,34 @@ func (a *App) contentSecurityPolicy() string {
 
 // gzippedAssets keeps each embedded file compressed once, at the best level, instead of again on every request.
 var gzippedAssets sync.Map
+var assetETags sync.Map
+
+func compressibleAsset(name string) bool {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".js", ".css", ".svg", ".json", ".html", ".txt", ".xml", ".bin", ".wasm":
+		return true
+	default:
+		return false
+	}
+}
+
+func assetETag(name string, b []byte, isGzip bool) string {
+	key := name
+	if isGzip {
+		key += "\x00gz"
+	}
+	if cached, ok := assetETags.Load(key); ok {
+		return cached.(string)
+	}
+	sum := sha256.Sum256(b)
+	suffix := ""
+	if isGzip {
+		suffix = "-gz"
+	}
+	tag := `W/"` + hex.EncodeToString(sum[:8]) + suffix + `"`
+	assetETags.Store(key, tag)
+	return tag
+}
 
 func gzipped(name string, b []byte) []byte {
 	if z, ok := gzippedAssets.Load(name); ok {

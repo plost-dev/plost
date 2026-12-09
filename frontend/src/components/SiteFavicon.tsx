@@ -8,7 +8,7 @@ export function SiteFavicon({domain, version = 0, className = "size-4"}: {domain
   const src = faviconSourceURL(domain, version, revision)
   const classes = `site-favicon block shrink-0 object-contain ${className}`
   return <ImageWithFallback src={src} className={classes} fallback={
-    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="#71717a" strokeWidth="1.5" className={classes}>
+    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className={`${classes} text-gray-400`}>
       <circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.25" ry="7.5"/><path d="M2.5 10h15"/>
     </svg>
   }/>

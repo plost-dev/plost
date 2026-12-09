@@ -57,6 +57,12 @@ func (l *livePlaces) record(site int64, visitor string, place livePlace) {
 	}
 }
 
+func (l *livePlaces) clearSite(site int64) {
+	l.mu.Lock()
+	delete(l.sites, site)
+	l.mu.Unlock()
+}
+
 func (l *livePlaces) pruneLocked(site int64, now int64) {
 	for key, p := range l.sites[site] {
 		if now-p.at > int64(liveWindow/time.Second) {

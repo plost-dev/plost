@@ -1,4 +1,4 @@
-import * as d3 from "d3"
+import { geoCentroid, type GeoPermissibleObjects } from "d3"
 import * as topojson from "topojson-client"
 import worldMapUrl from "../assets/world-50m.bin?url"
 import { decodeWorldMap } from "./world-map-format"
@@ -30,7 +30,7 @@ export function countryCentroids(features: WorldJsonCountryData[]) {
   if (centroidCache) return centroidCache
   const out = new Map<string, [number, number]>()
   for (const feature of features) {
-    const c = d3.geoCentroid(feature as unknown as d3.GeoPermissibleObjects)
+    const c = geoCentroid(feature as unknown as GeoPermissibleObjects)
     if (Number.isFinite(c[0]) && Number.isFinite(c[1])) out.set(feature.properties.a3, c)
   }
   centroidCache = out

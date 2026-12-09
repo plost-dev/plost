@@ -25,6 +25,10 @@ func EnvKeys(cfg *Config) error {
 	if _, err := decodeNotifications(cfg.NotificationConfig); err != nil {
 		return fmt.Errorf("invalid PLOST_NOTIFICATION_CONFIG")
 	}
+	cfg.SEOConfig = get("PLOST_SEO_CONFIG")
+	if _, err := decodeSEOConfigs(cfg.SEOConfig); err != nil {
+		return fmt.Errorf("invalid PLOST_SEO_CONFIG")
+	}
 	cfg.MapboxToken, cfg.GoogleMapsKey = get(EnvMapboxToken), get(EnvGoogleMapsKey)
 	cfg.BackupAccessKey, cfg.BackupSecretKey, cfg.BackupPassword = get(EnvBackupAccessKey), get(EnvBackupSecretKey), os.Getenv(EnvBackupPassword)
 	switch {
@@ -77,7 +81,7 @@ func (a *App) saveMapKey(name, value string) error {
 	a.keysMu.Lock()
 	defer a.keysMu.Unlock()
 	if err := writeEnvKey(a.cfg.EnvFile, name, value); err != nil {
-		return failure(500, "写入 env 文件失败："+err.Error())
+		return failure(500, "写入 env 文件失败，请检查权限")
 	}
 	if name == EnvMapboxToken {
 		a.cfg.MapboxToken = value

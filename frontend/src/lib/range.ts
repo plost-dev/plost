@@ -168,22 +168,25 @@ export function intervalStorageKey(domain: string, period: Period) {
 
 export type DashSearch = {
   period: Period
-  days: number
   from: string
   to: string
   interval: Interval
-  tab: string
-  prop: string
-  funnel: number
   source: string
+  channel: string
+  utm_source: string
+  utm_medium: string
+  utm_campaign: string
   page: string
   hostname: string
+  title: string
   country: string
+  region: string
+  city: string
+  language: string
   browser: string
   os: string
   device: string
-  utm: string
-  goal: number
+  screen: string
 }
 
 export function parseDashSearch(s: Record<string, unknown>): DashSearch {
@@ -196,22 +199,25 @@ export function parseDashSearch(s: Record<string, unknown>): DashSearch {
   const interval = available.includes(rawInterval) ? rawInterval : defaultInterval(period, range)
   return {
     period,
-    days: period === "realtime" ? -1 : period === "7d" ? 7 : 0,
     from: range.from,
     to: range.to,
     interval,
-    tab: String(s.tab || "overview"),
-    prop: String(s.prop || ""),
-    funnel: Number(s.funnel || 0),
     source: String(s.source || ""),
+    channel: String(s.channel || ""),
+    utm_source: String(s.utm_source || ""),
+    utm_medium: String(s.utm_medium || ""),
+    utm_campaign: String(s.utm_campaign || ""),
     page: String(s.page || ""),
     hostname: String(s.hostname || ""),
+    title: String(s.title || ""),
     country: String(s.country || ""),
+    region: String(s.region || ""),
+    city: String(s.city || ""),
+    language: String(s.language || ""),
     browser: String(s.browser || ""),
     os: String(s.os || ""),
     device: String(s.device || ""),
-    utm: String(s.utm || ""),
-    goal: Number(s.goal || 0),
+    screen: String(s.screen || ""),
   }
 }
 
@@ -220,13 +226,17 @@ export function compactDashSearch<T extends Record<string, unknown>>(input: T): 
   const parsed = parseDashSearch(input)
   const result: Record<string, unknown> = {...input}
   delete result.days
+  delete result.tab
+  delete result.prop
+  delete result.funnel
+  delete result.utm
+  delete result.goal
   if (parsed.period === "24h") delete result.period
   else result.period = parsed.period
   if (parsed.period !== "custom") { delete result.from; delete result.to }
   if (parsed.interval === defaultInterval(parsed.period, parsed)) delete result.interval
-  if (result.tab === "overview") delete result.tab
-  for (const key of ["prop","funnel","source","page","hostname","country","browser","os","device","utm","goal"]) {
-    if (result[key] === "" || result[key] === 0 || result[key] == null) delete result[key]
+  for (const key of ["source","channel","utm_source","utm_medium","utm_campaign","page","hostname","title","country","region","city","language","browser","os","device","screen"]) {
+    if (result[key] === "" || result[key] == null) delete result[key]
   }
   return result as T
 }

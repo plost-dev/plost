@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// fakeGeoService answers like geo.plost.io and counts the lookups it gets.
+// fakeGeoService answers like geo-api.plost.io and counts the lookups it gets.
 func fakeGeoService(t *testing.T, answers map[string]string) (*httptest.Server, *atomic.Int32) {
 	var asked atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

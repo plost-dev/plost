@@ -1,5 +1,5 @@
 import { useT } from "~/lib/i18n"
-import { Tile } from "./ui"
+import { Tile } from "./Tile"
 import { Toggle } from "./Toggle"
 import { MapStylePicker } from "./MapStylePicker"
 import { MapKeyForm } from "./MapKeyForm"

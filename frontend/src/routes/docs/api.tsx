@@ -1,5 +1,5 @@
 import {createFileRoute,redirect} from "@tanstack/react-router"
-import {API_DOCS_URL} from "~/components/ApiKeyPanel"
+import {API_DOCS_URL} from "~/lib/api-docs"
 import {meFn} from "~/lib/actions"
 
 // The API guide moved to the website; signed in, this opens the page for API keys instead.

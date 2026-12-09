@@ -59,7 +59,9 @@ func ParseTrustedProxies(spec string) ([]netip.Prefix, []string, error) {
 		}
 		if preset, ok := proxyPresets[strings.ToLower(entry)]; ok {
 			nets = append(nets, mustPrefixes(preset)...)
-			names = append(names, strings.ToLower(entry))
+			if !fromFile {
+		names = append(names, strings.ToLower(entry))
+	}
 			return nil
 		}
 		if path, ok := strings.CutPrefix(entry, "@"); ok && !fromFile {
@@ -141,7 +143,7 @@ const (
 )
 
 // forwardingHeaders are the headers whose presence shows that a proxy sits in front, trusted or not.
-var forwardingHeaders = []string{"X-Forwarded-For", "Forwarded", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "Ali-CDN-Real-IP", "EO-Connecting-IP", "Fastly-Client-IP"}
+var forwardingHeaders = []string{"X-Forwarded-For", "Forwarded", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "Ali-CDN-Real-IP", "EO-Connecting-IP", "Fastly-Client-IP", "X-Client-IP"}
 
 func (a *App) trustedProxy(addr netip.Addr) bool {
 	addr = addr.Unmap()

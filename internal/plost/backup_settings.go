@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/plost-dev/plost/internal/netguard"
 )
 
 // cloudSettings is the S3-compatible destination used for uploads and listing.
@@ -56,7 +58,6 @@ var (
 	regionPattern  = regexp.MustCompile(`^[a-z0-9-]*$`)
 	bucketPattern  = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 	r2HostPattern  = regexp.MustCompile(`^[a-z0-9]+(?:\.(?:eu|fedramp))?\.r2\.cloudflarestorage\.com$`)
-	blockedHost    = regexp.MustCompile(`^(localhost|.*\.(localhost|local|internal|invalid|test|onion))$`)
 	backupNameExpr = regexp.MustCompile(`^plost-go-\d{8}T\d{6}Z(-[0-9a-f]{8})?\.plostbk$`)
 )
 
@@ -86,7 +87,7 @@ func (a *App) saveBackupKeys(access, secret, password string) error {
 			continue
 		}
 		if err := writeEnvKey(a.cfg.EnvFile, k.name, k.value); err != nil {
-			return failure(500, "写入 env 文件失败："+err.Error())
+			return failure(500, "写入 env 文件失败，请检查权限")
 		}
 		*k.into = k.value
 	}
@@ -160,7 +161,7 @@ func validateEndpoint(provider, value string, allowPrivate bool) (string, error)
 		if ip, err := netip.ParseAddr(host); err == nil && !isPublicAddress(ip) {
 			return "", bad
 		}
-		if blockedHost.MatchString(host) {
+		if netguard.IsBlockedHost(host) {
 			return "", bad
 		}
 	}
@@ -224,11 +225,12 @@ func resolveCloud(in cloudInput, saved cloudSettings, allowPrivate bool) (cloudS
 		return c, failure(400, "Access Key 和 Secret Key 不能包含空白或控制字符")
 	}
 	same := destination(c) == destination(saved)
-	if !same && (saved.AccessKey != "" || saved.SecretKey != "") && (access == "" || secret == "") {
+	hasSavedDest := saved.Endpoint != "" || saved.Bucket != ""
+	if hasSavedDest && !same && (saved.AccessKey != "" || saved.SecretKey != "") && (access == "" || secret == "") {
 		return c, failure(400, "存储服务或 Endpoint 已更改，请重新填写 Access Key 和 Secret Key")
 	}
 	c.AccessKey, c.SecretKey = access, secret
-	if same {
+	if same || !hasSavedDest {
 		if c.AccessKey == "" {
 			c.AccessKey = saved.AccessKey
 		}
@@ -296,12 +298,6 @@ func (a *App) backupSettingsPut(w http.ResponseWriter, r *http.Request) error {
 	saved, err := a.loadSettings(r.Context())
 	if err != nil {
 		return err
-	}
-	if in.AccessKey == "" {
-		in.AccessKey = saved.AccessKey
-	}
-	if in.SecretKey == "" {
-		in.SecretKey = saved.SecretKey
 	}
 	next := saved
 	if next.cloudSettings, err = resolveCloud(in.cloudInput, saved.cloudSettings, a.allowPrivateCloud); err != nil {

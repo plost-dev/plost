@@ -1,7 +1,8 @@
 import { Navigate, createFileRoute, redirect, useRouter, type SearchSchemaInput } from "@tanstack/react-router"
-import { useRef } from "react"
-import { AnalyticsDashboard } from "~/components/AnalyticsDashboard"
+import { Suspense, lazy, useRef } from "react"
 import { AnalyticsDashboardSkeleton } from "~/components/DashboardSkeleton"
+
+const LazyAnalyticsDashboard = lazy(() => import("~/components/analytics-chunk").then(m => ({ default: m.AnalyticsDashboard })))
 import { PageState } from "~/components/PageState"
 import { Shell } from "~/components/Shell"
 import { dashboardSummary, meFn, reportBase } from "~/lib/actions"
@@ -48,10 +49,13 @@ function DashboardContent({ domain }: { domain: string }) {
   // Signed out, a private site's report fails (401): that means signing in, not an error page.
   if (result && !me && (!result.ok || !result.value.site.public)) return <Navigate to="/login" />
   if (result && !result.ok) return <PageState title="页面出错" description={result.message} />
+  const skeleton = <AnalyticsDashboardSkeleton domain={domain} search={search} readonly={!me} onSearch={onSearch} />
   return <Shell user={me} layout="analytics">
     {result?.ok
-      ? <AnalyticsDashboard summary={result.value} base={reportBase(domain)} domain={domain} search={search} dataSearch={view.switching ? shownSearch.current : search} loading={view.switching}
-        readonly={!me || !result.value.access.member} canManage={!!me && result.value.access.canManage} onSearch={onSearch} />
-      : <AnalyticsDashboardSkeleton domain={domain} search={search} readonly={!me} onSearch={onSearch} />}
+      ? <Suspense fallback={skeleton}>
+          <LazyAnalyticsDashboard summary={result.value} base={reportBase(domain)} domain={domain} search={search} dataSearch={view.switching ? shownSearch.current : search} loading={view.switching}
+            readonly={!me || !result.value.access.member} canManage={!!me && result.value.access.canManage} onSearch={onSearch} />
+        </Suspense>
+      : skeleton}
   </Shell>
 }

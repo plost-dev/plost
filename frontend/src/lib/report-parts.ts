@@ -38,12 +38,11 @@ export type ReportPart =
 export const sourceParts:Record<string,ReportPart>={source:"sources",channel:"channels",ai:"aiSources",utm_source:"utm",utm_medium:"utmMediums",utm_campaign:"campaigns"}
 export const deviceParts:Record<string,ReportPart>={browser:"browsers",os:"os",device:"devices",language:"languages",screen:"screens",hours:"heatmap"}
 export const locationParts:Record<string,ReportPart>={countries:"countries",regions:"regions",cities:"cities"}
-export const filterParts:Record<string,ReportPart>={source:"sources",page:"pageVisitors",country:"countries",device:"devices",browser:"browsers",os:"os"}
+export const filterParts:Record<string,ReportPart>={source:"sources",channel:"channels",utm_source:"utm",utm_medium:"utmMediums",utm_campaign:"campaigns",page:"pageVisitors",country:"countries",region:"regions",city:"cities",language:"languages",screen:"screens",hostname:"hostnames",title:"titles",device:"devices",browser:"browsers",os:"os"}
 export function pagePart(tab:string,mode:string,eventMode:string):ReportPart|undefined{
   if(tab==="404")return "notFoundPages"
   if(tab==="events")return eventMode==="properties"?"properties":eventMode==="downloads"?"downloads":eventMode==="outbound"?"outbound":"eventCounts"
   if(mode==="hostname")return "hostnames"
-  if(tab==="query")return undefined // The tracker stores paths without query strings.
   return tab==="entry"?"entryPages":tab==="exit"?"exitPages":tab==="title"?"titles":"pageVisitors"
 }
 

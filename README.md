@@ -210,11 +210,11 @@ curl --fail-with-body 'https://stats.example.com/api/v1/stats?period=summary' \
 
 `period` is `summary` (default), `live`, `today`, or `yesterday`. Optional `domain` must be the key's site. Each credential is limited to 60 reads a minute. A share-link token is still accepted as the bearer, for keys created before API keys existed. The response keeps `apiVersion`, `site`, `period`, `generatedAt`, `onlineWindowSeconds`, and `data`.
 
-`GET /api/v1/openapi.json` is a short OpenAPI description of that route. The longer guide is on the website: <https://plo.st/self-hosted-docs.html#api>. Signed in, `/docs/api` opens **Settings → API**; signed out, it sends you to that page.
+`GET /api/v1/openapi.json` describes all read-only v1 routes: `/api/v1/stats`, `/api/v1/metrics` (exact Unix window), `/api/v1/pages`, `/api/v1/top` (15 dimensions including `channels`, `ai_sources`, `utm_*`, plus dashboard filters), `/api/v1/badge.svg`, and `/api/v1/mcp` (JSON-RPC 2.0 MCP tools). The longer guide is on the website: <https://plo.st/self-hosted-docs.html#api>. Signed in, `/docs/api` opens **Settings → API**; signed out, it sends you to that page.
 
-Share links and the public dashboard are read-only reports. They cannot open the activity log, the account, backups, or site checks.
+Share links and the public dashboard are read-only reports (including trend annotations and configured goals/funnels). They cannot open the activity log, the account, backups, or site checks.
 
-CSV export for a signed-in administrator is `GET /api/export/{domain}`.
+Signed-in administrators can export aggregated reports (`GET /api/export/{domain}`), export raw events (`GET /api/sites/{domain}/events.csv`), import historical Plost/Plausible CSVs (`POST /api/import/csv`), manage site goals/funnels and trend annotations, inspect system status (`GET /api/system/status`), configure data retention (`PUT /api/retention`), and receive daily digests plus uptime, SSL/domain expiry, zero-traffic, and traffic-spike alerts over SMTP/Resend, Telegram, or Webhooks (Discord, Feishu, DingTalk, Bark, or custom JSON). See [deploy/Dockerfile](deploy/Dockerfile) and [deploy/docker-compose.yml](deploy/docker-compose.yml) for container deployment.
 
 ## Backups
 

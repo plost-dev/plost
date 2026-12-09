@@ -17,7 +17,7 @@ export default defineConfig(({command})=>({
       entryFileNames:"assets/[name]-[hash].min.js",
       chunkFileNames:"assets/[name]-[hash].min.js",
       assetFileNames:asset=>asset.names.some(name=>name.endsWith(".css"))?"assets/[name]-[hash].min[extname]":"assets/[name]-[hash][extname]",
-      // Keep only the truly optional map engine and locale/conversion modules lazy.
+      // Keep vendor runtime separate; lazy analytics-chunk, settings-chunk, map engine, and locale/conversion modules split naturally via dynamic import().
       codeSplitting:{groups:[{name:"vendor",test:/node_modules[\\/](?:react|react-dom|scheduler|@tanstack)[\\/]/}]},
     }},
   },

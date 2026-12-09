@@ -1,0 +1,25 @@
+services:
+  plost:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3101:3101"
+    env_file:
+      - path: ./plost.env
+        required: false
+    environment:
+      PLOST_ENV_FILE: /etc/plost/plost.env
+    volumes:
+      - ./data:/data
+      - ./plost.env:/etc/plost/plost.env
+    command:
+      - "-listen"
+      - "0.0.0.0:3101"
+      - "-database"
+      - "sqlite"
+      - "-data"
+      - "/data"
+      - "-env-file"
+      - "/etc/plost/plost.env"

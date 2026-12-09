@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -51,8 +52,14 @@ func main() {
 		fail(errTimeout)
 	}
 	if *queryTimings {
-		ctx = opendb.ObserveSQLQueries(ctx, func(event opendb.QueryObservation) { json.NewEncoder(os.Stderr).Encode(event) })
-		ctx = plost.ObserveReportTasks(ctx, func(event plost.ReportTaskObservation) { json.NewEncoder(os.Stderr).Encode(event) })
+		var stderrMu sync.Mutex
+		writeTiming := func(event any) {
+			stderrMu.Lock()
+			defer stderrMu.Unlock()
+			_ = json.NewEncoder(os.Stderr).Encode(event)
+		}
+		ctx = opendb.ObserveSQLQueries(ctx, func(event opendb.QueryObservation) { writeTiming(event) })
+		ctx = plost.ObserveReportTasks(ctx, func(event plost.ReportTaskObservation) { writeTiming(event) })
 	}
 	var result any
 	var err error

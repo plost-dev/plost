@@ -71,6 +71,7 @@ export function TrackingDocs({ domain }: { domain: string }) {
             [<Code>data-api</Code>, optional, t("自定义上报地址，用于经自己的域名转发到 /api/event。")],
             [<Code>data-outbound</Code>, optional, t("设为 false 时不记录外链点击，默认记录。")],
             [<Code>data-file-downloads</Code>, optional, t("设为 false 时不记录文件下载，默认记录。")],
+            [<Code>data-vitals</Code>, optional, t("设为 false 时不采集页面 Core Web Vitals 性能指标，默认采集。")],
           ]}
         />
       </Chapter>
@@ -81,8 +82,8 @@ export function TrackingDocs({ domain }: { domain: string }) {
           rows={[
             [<Code>pageview</Code>, t("页面加载完成；单页应用通过 pushState、replaceState 或前进后退改变地址；从往返缓存恢复页面。"), "—"],
             [<Code>404</Code>, t("页面标题包含 404 或 not found。"), <Code>path</Code>],
-            [<Code>Outbound Link: Click</Code>, t("点击指向其他域名的链接。"), <Code>url</Code>],
-            [<Code>File Download</Code>, t("点击 pdf、zip、csv、doc、xls、ppt、rar、7z、mp4、mp3 文件的链接。"), <Code>url</Code>],
+            [<Code>Outbound Link: Click</Code>, t("点击指向其他域名的链接（自动忽略 www. 前缀差异）。"), <Code>url</Code>],
+            [<Code>File Download</Code>, t("点击 pdf、zip、csv、doc、xls、ppt、rar、7z、mp4、mp3、dmg、pkg、exe、msi、apk、deb、rpm、tgz、gz、epub 文件的链接。"), <Code>url</Code>],
           ]}
         />
         <Rows rows={[
@@ -98,15 +99,15 @@ export function TrackingDocs({ domain }: { domain: string }) {
           code={`// Record an event
 window.plost?.track("Signup")
 
-// Record an event with properties
-window.plost?.track("Signup", { plan: "pro", source: "hero" })`}
+// Record an event with properties (include revenue/currency for ROI attribution)
+window.plost?.track("Purchase", { plan: "pro", revenue: 29, currency: "USD" })`}
           language="JavaScript"
         />
         <Rows rows={[
           { name: t("事件名称"), value: t("最长 255 字节。") },
           { name: t("属性数量"), value: t("每个事件最多 32 个。") },
           { name: t("属性名"), value: t("最长 300 字节。") },
-          { name: t("属性值"), value: t("字符串、数字、布尔值或 null；字符串超过 2000 字节会被截断。") },
+          { name: t("属性值"), value: t("字符串、数字、布尔值或 null；字符串超过 2000 字节会被截断（传 revenue 与 currency 可自动计入收入归因）。") },
           { name: t("旧名称"), value: t("window.litestats.track 与 window.plost.track 相同。") },
         ]} />
       </Chapter>
@@ -118,6 +119,7 @@ window.plost?.track("Signup", { plan: "pro", source: "hero" })`}
           { name: t("重试"), value: t("服务端返回缓冲区已满时，隔 1 秒和 2 秒各重试一次，最多两次。") },
           { name: t("去重"), value: t("每个事件带随机编号，15 分钟内重复送达的同一事件只记一次。") },
           { name: t("访问时长"), value: t("按同一次访问内各次浏览的时间估算，最后一次浏览之后的停留无法测量。") },
+          { name: t("忽略自己"), value: <>{t("访问")} <Code>{`https://${domain}/?plost_ignore=1`}</Code> {t("后当前浏览器不再上报；访问")} <Code>{`https://${domain}/?plost_ignore=0`}</Code> {t("恢复。")}</> },
           { name: t("可能缺失"), value: t("广告拦截、隐私设置、断网、页面过快关闭或服务中断。") },
         ]} />
       </Chapter>
@@ -136,7 +138,7 @@ window.plost?.track("Signup", { plan: "pro", source: "hero" })`}
           head={[t("字段"), t("类型"), t("必须"), t("说明")]}
           rows={[
             [field("u", "url"), "string", required, t("页面完整地址，http 或 https，最长 8192 个字符；地址里的 utm_source、utm_medium、utm_campaign 会一并记录。")],
-            [field("d", "domain"), "string", optional, t("站点域名，必须与 u 的主机名一致；省略时取 u 的主机名。")],
+            [field("d", "domain"), "string", optional, t("站点域名，需与 u 的主机名一致或已在站点「流量过滤」allowedHosts 中放行；省略时取 u 的主机名。")],
             [field("n", "name"), "string", optional, t("事件名称，默认 pageview。")],
             [field("r", "referrer"), "string", optional, t("来源地址；查询参数和锚点不保存。")],
             [field("w", "width"), "number", optional, t("视口宽度（像素），小于 768 记为移动设备。")],
@@ -176,7 +178,8 @@ window.plost?.track("Signup", { plan: "pro", source: "hero" })`}
       <Chapter step={7} title={t("读取统计数据")}>
         <Rows rows={[
           { name: t("认证"), value: <>{t("请求头带 Authorization: Bearer 加 API Key。")} <Link to="/settings/api" className="install-doc-link">{t("管理 API Key")}</Link></> },
-          { name: t("接口"), value: <><Code>/api/v1/stats</Code> <Code>/api/v1/metrics</Code> <Code>/api/v1/openapi.json</Code></> },
+          { name: t("接口"), value: <><Code>/api/v1/stats</Code> <Code>/api/v1/metrics</Code> <Code>/api/v1/pages</Code> <Code>/api/v1/top</Code> <Code>/api/v1/badge.svg</Code> <Code>/api/v1/bot-hit</Code> <Code>/api/v1/revenue</Code> <Code>/api/v1/mcp</Code> <Code>/api/v1/openapi.json</Code></> },
+          { name: t("能力说明"), value: t("/api/v1/top 支持 15 个维度（含 channels、ai_sources、UTM 等）与看板筛选条件；详见 /api/v1/openapi.json。") },
         ]} />
       </Chapter>
     </div>

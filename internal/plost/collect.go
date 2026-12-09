@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	eventingest "github.com/plost-dev/plost/internal/ingest"
 )
 
 type Event struct {
@@ -32,19 +34,7 @@ var visitorPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
 var screenPattern = regexp.MustCompile(`^[0-9]{1,5}x[0-9]{1,5}$`)
 var countryPattern = regexp.MustCompile(`^[A-Z]{2}$`)
 
-// botPattern names crawlers, link previews, monitors and scripted clients. Most crawlers never run the tracker at all;
-// this catches the ones that do and say who they are. Browsers driven by automation that pose as Chrome are left
-// out by the tracker itself (navigator.webdriver).
-var botPattern = regexp.MustCompile(`(?i)bot\b|spider|crawl|headless|lighthouse|pagespeed|gtmetrix|facebookexternalhit|facebookcatalog|meta-externalagent|preview|monitor|uptime|pingdom|statuscake|site24x7|slurp|bingpreview|yandex(?:bot|images|metrika)|baiduspider|bytespider|petalbot|semrush|ahrefs|mj12|dotbot|ia_archiver|archive\.org|gptbot|chatgpt-user|claudebot|anthropic-ai|perplexity|ccbot|amazonbot|cohere-ai|applebot|duckduckbot|googleother|google-inspectiontool|feedfetcher|embedly|whatsapp/|telegrambot|discordbot|slack-imgproxy|skypeuripreview|validator|scanner|python-requests|python-urllib|aiohttp|httpx|curl/|wget/|go-http-client|okhttp|java/|libwww|httpclient|axios/|node-fetch|undici|scrapy|phantomjs|puppeteer|playwright|selenium`)
-
-// isBot reports whether a request comes from a client that should not count as a visitor. A request without a user
-// agent never comes from a browser. "CUBOT" is a phone maker whose model names would otherwise read as "…bot".
-func isBot(ua string) bool {
-	if strings.TrimSpace(ua) == "" {
-		return true
-	}
-	return botPattern.MatchString(strings.ReplaceAll(strings.ToLower(ua), "cubot", ""))
-}
+func isBot(ua string) bool { return eventingest.IsBot(ua) }
 
 var eventIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{8,40}$`)
 
@@ -70,49 +60,79 @@ func accepted(w http.ResponseWriter, r *http.Request) {
 }
 
 // recentEvents remembers the ids of events stored in the last quarter of an hour, so a retry of an event that did
-// arrive (the tracker cannot always tell) is not stored twice.
-type recentEvents struct {
+// arrive (the tracker cannot always tell) is not stored twice. Sharded across 16 buckets to avoid lock contention.
+const (
+	recentEventTTL   = 15 * 60
+	recentShardCount = 16
+	recentShardCap   = 16_384
+)
+
+type recentEventsShard struct {
 	mu   sync.Mutex
 	seen map[string]int64
 }
 
-const recentEventTTL = 15 * 60
+type recentEvents struct {
+	shards [recentShardCount]recentEventsShard
+}
 
-func newRecentEvents() *recentEvents { return &recentEvents{seen: make(map[string]int64)} }
+func newRecentEvents() *recentEvents { return &recentEvents{} }
+
+func (r *recentEvents) shardFor(key string) *recentEventsShard {
+	const (
+		offset64 = 14695981039346656037
+		prime64  = 1099511628211
+	)
+	var h uint64 = offset64
+	for i := 0; i < len(key); i++ {
+		h ^= uint64(key[i])
+		h *= prime64
+	}
+	return &r.shards[h&(recentShardCount-1)]
+}
 
 // claim reserves an id and reports whether it was free. A claim that does not end in a stored event is released.
 func (r *recentEvents) claim(key string, now int64) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if at, ok := r.seen[key]; ok && now-at < recentEventTTL {
+	s := r.shardFor(key)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.seen == nil {
+		s.seen = make(map[string]int64)
+	}
+	if at, ok := s.seen[key]; ok && now-at < recentEventTTL {
 		return false
 	}
-	if len(r.seen) >= 200_000 {
-		for k, at := range r.seen {
+	if len(s.seen) >= recentShardCap {
+		for k, at := range s.seen {
 			if now-at >= recentEventTTL {
-				delete(r.seen, k)
+				delete(s.seen, k)
 			}
 		}
-		if len(r.seen) >= 200_000 {
+		if len(s.seen) >= recentShardCap {
 			return true // too busy to remember; storing a rare duplicate beats losing the event
 		}
 	}
-	r.seen[key] = now
+	s.seen[key] = now
 	return true
 }
 
 func (r *recentEvents) release(key string) {
-	r.mu.Lock()
-	delete(r.seen, key)
-	r.mu.Unlock()
+	s := r.shardFor(key)
+	s.mu.Lock()
+	delete(s.seen, key)
+	s.mu.Unlock()
 }
 
-func short(s string, max int) string {
-	if len(s) > max {
-		s = s[:max]
+func (r *recentEvents) clear() {
+	for i := range r.shards {
+		s := &r.shards[i]
+		s.mu.Lock()
+		clear(s.seen)
+		s.mu.Unlock()
 	}
-	return strings.ToValidUTF8(s, "")
 }
+
+func short(s string, max int) string   { return eventingest.Short(s, max) }
 func first(v map[string]json.RawMessage, names ...string) string {
 	for _, name := range names {
 		var s string
@@ -122,9 +142,7 @@ func first(v map[string]json.RawMessage, names ...string) string {
 	}
 	return ""
 }
-func canonicalHost(host string) string {
-	return strings.TrimSuffix(strings.TrimPrefix(strings.ToLower(host), "www."), ".")
-}
+func canonicalHost(host string) string { return eventingest.CanonicalHost(host) }
 
 func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Vary", "Origin")
@@ -138,6 +156,12 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "OPTIONS" {
 		w.WriteHeader(204)
+		return
+	}
+	if !a.collectLimits.allow(a.clientIP(r)) {
+		a.ingestStats.rateLimited.Add(1)
+		w.Header().Set("Retry-After", "60")
+		writeError(w, failure(429, "请求过于频繁"))
 		return
 	}
 	var b []byte
@@ -175,6 +199,8 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 	}
 	ua := r.UserAgent()
 	if isBot(ua) {
+		a.ingestStats.botBlocked.Add(1)
+		a.captureAIBotFromCollect(r, data, ua)
 		accepted(w, r)
 		return
 	}
@@ -183,27 +209,34 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 		writeError(w, failure(400, "页面地址无效"))
 		return
 	}
+	pageHost := canonicalHost(u.Hostname())
 	domain := first(data, "d", "domain")
 	if domain == "" {
 		domain = u.Hostname()
 	}
 	domain, err = normalizeDomain(domain)
-	if err != nil || canonicalHost(u.Hostname()) != domain {
+	if err != nil {
 		accepted(w, r)
 		return
 	}
+	var originHost string
+	var hasOrigin bool
 	if o := r.Header.Get("Origin"); o != "" {
 		origin, err := url.Parse(o)
-		if err != nil || canonicalHost(origin.Hostname()) != domain || (origin.Scheme != "http" && origin.Scheme != "https") {
+		if err != nil || (origin.Scheme != "http" && origin.Scheme != "https") {
 			accepted(w, r)
 			return
 		}
+		originHost = canonicalHost(origin.Hostname())
+		hasOrigin = true
 	}
 	language := first(data, "l", "language")
 	rawScreen := first(data, "s", "screen")
 	hints := r.Header.Values("Sec-CH-UA")
 	if (len(hints) == 1 && matchesCleanIPCrawler(domain, ua, hints[0], language, rawScreen)) ||
 		(matchesCleanIPTraversal(r, domain, language, rawScreen, u, data) && a.requestCountry(r, time.Now()) == "CN") {
+		a.ingestStats.botBlocked.Add(1)
+		a.captureStealthCrawlerHit(r, domain, pageHost, u.Path)
 		accepted(w, r)
 		return
 	}
@@ -215,31 +248,47 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 	a.collectMu.RLock()
 	defer a.collectMu.RUnlock()
 	a.mu.RLock()
-	site, err := readSite(ctx, a.db, domain)
+	epoch := a.epoch
+	a.mu.RUnlock()
+	cached, found, err := a.lookupSite(ctx, domain, pageHost, epoch)
 	if err != nil {
-		a.mu.RUnlock()
-		if !errors.Is(err, sql.ErrNoRows) {
-			writeError(w, err)
-		} else {
-			// A valid browser pageview can verify an installation before the administrator commits the site.
-			// It marks only the memory-only draft; no event or site is persisted at this stage.
-			visitor := first(data, "v", "visitor")
-			name := first(data, "n", "name")
-			if (name == "" || name == "pageview") && (visitor == "" || visitorPattern.MatchString(visitor)) {
-				a.noteSiteDraftVisit(domain)
-			}
-			accepted(w, r)
-		}
+		writeError(w, err)
 		return
 	}
-	loc, _ := time.LoadLocation(site.Timezone)
+	if !found {
+		if pageHost != domain || (hasOrigin && originHost != domain) {
+			accepted(w, r)
+			return
+		}
+		// A valid browser pageview can verify an installation before the administrator commits the site.
+		// It marks only the memory-only draft; no event or site is persisted at this stage.
+		visitor := first(data, "v", "visitor")
+		name := first(data, "n", "name")
+		if (name == "" || name == "pageview") && (visitor == "" || visitorPattern.MatchString(visitor)) {
+			a.noteSiteDraftVisit(domain)
+		}
+		accepted(w, r)
+		return
+	}
+	if !cached.matchesHost(pageHost) || (hasOrigin && !cached.matchesHost(originHost)) {
+		accepted(w, r)
+		return
+	}
+	site := cached.site
+	if len(cached.rules.excludeNets) > 0 {
+		if addr, _ := a.visitorAddr(r); cached.matchesExcludedIP(addr) {
+			a.ingestStats.excluded.Add(1)
+			accepted(w, r)
+			return
+		}
+	}
+	loc := cached.loc
 	if loc == nil {
 		loc = time.UTC
 	}
 	now := time.Now()
 	visitor := first(data, "v", "visitor")
 	if visitor != "" && !visitorPattern.MatchString(visitor) {
-		a.mu.RUnlock()
 		writeError(w, failure(400, "访客标识无效"))
 		return
 	}
@@ -248,12 +297,14 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 		addr, _ := a.visitorAddr(r)
 		identity = addr.String() + "|" + ua + "|" + now.In(loc).Format("2006-01-02")
 	}
-	h := hmac.New(sha256.New, a.secret)
+	a.mu.RLock()
+	secret := a.secret
+	epoch = a.epoch
+	a.mu.RUnlock()
+	h := hmac.New(sha256.New, secret)
 	h.Write([]byte(strconvID(site.ID) + "|" + identity))
 	userID := hex.EncodeToString(h.Sum(nil))
 	sessionVisitor := a.sessionVisitor(r, site.ID, ua, now)
-	epoch := a.epoch
-	a.mu.RUnlock()
 	name := first(data, "n", "name")
 	if name == "" {
 		name = "pageview"
@@ -264,8 +315,10 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 	}
 	ref := first(data, "r", "referrer")
 	source := "Direct"
+	refHost := ""
 	if parsed, e := url.Parse(ref); e == nil && parsed.Host != "" && (parsed.Scheme == "http" || parsed.Scheme == "https") {
-		source = canonicalHost(parsed.Hostname())
+		refHost = canonicalHost(parsed.Hostname())
+		source = refHost
 		parsed.User = nil
 		parsed.RawQuery = ""
 		parsed.Fragment = ""
@@ -273,11 +326,16 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 	} else {
 		ref = ""
 	}
-	if source == domain {
+	if cached.matchesExcludedReferrer(refHost) {
+		a.ingestStats.excluded.Add(1)
+		accepted(w, r)
+		return
+	}
+	if cached.matchesHost(source) {
 		source = "Direct"
 	}
 	q := u.Query()
-	source = sourceName(source, q.Get("utm_source"))
+	source = sourceName(source, queryParam(q, "utm_source"))
 	props := map[string]any{}
 	for _, k := range []string{"p", "props", "m", "meta"} {
 		if len(data[k]) > 0 {
@@ -335,8 +393,13 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 	if pathname == "" {
 		pathname = "/"
 	}
+	if cached.matchesExcludedPath(pathname) {
+		a.ingestStats.excluded.Add(1)
+		accepted(w, r)
+		return
+	}
 	place := a.requestPlace(r, country, now)
-	ev := Event{SiteID: site.ID, At: now.Unix(), Name: name, Hostname: canonicalHost(u.Hostname()), Path: short(pathname, 2048), Source: source, Referrer: short(ref, 2048), UserID: userID, SessionVisitor: sessionVisitor, Country: country, Region: place.region, City: place.city, CityZh: place.cityZh, Browser: browser, OS: osName, Device: device, Language: short(language, 64), Screen: screen, Title: short(first(data, "t", "title"), 500), UTMSource: short(q.Get("utm_source"), 200), UTMMedium: short(q.Get("utm_medium"), 200), UTMCampaign: short(q.Get("utm_campaign"), 200), Props: string(propsJSON)}
+	ev := Event{SiteID: site.ID, At: now.Unix(), Name: name, Hostname: pageHost, Path: short(pathname, 2048), Source: source, Referrer: short(ref, 2048), UserID: userID, SessionVisitor: sessionVisitor, Country: country, Region: place.region, City: place.city, CityZh: place.cityZh, Browser: browser, OS: osName, Device: device, Language: short(language, 64), Screen: screen, Title: short(first(data, "t", "title"), 500), UTMSource: short(queryParam(q, "utm_source"), 200), UTMMedium: short(queryParam(q, "utm_medium"), 200), UTMCampaign: short(queryParam(q, "utm_campaign"), 200), Props: string(propsJSON)}
 	// PostgreSQL text cannot store NUL. Reject the event before it can abort
 	// the transaction shared with other visitors' events.
 	if a.cfg.DatabaseEngine == "postgres" {
@@ -385,8 +448,10 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 	select {
 	case a.queue <- req:
 	default:
+		a.ingestStats.dropped.Add(1)
 		release()
 		w.Header().Set("Retry-After", "1")
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(503)
 		_ = jsonResponse(w, map[string]string{"error": "event_buffer_full"})
 		return
@@ -413,7 +478,7 @@ func (a *App) ingestLoop() {
 			batch := []*ingest{req}
 			timer := time.NewTimer(4 * time.Millisecond)
 		gather:
-			for len(batch) < 64 {
+			for len(batch) < 256 {
 				select {
 				case next := <-a.queue:
 					batch = append(batch, next)
@@ -429,16 +494,16 @@ func (a *App) ingestLoop() {
 				default:
 				}
 			}
-			err := a.persistBatch(batch)
-			for _, r := range batch {
-				r.done <- err
+			errs := a.persistBatchResults(batch)
+			for i, r := range batch {
+				r.done <- errs[i]
 			}
 		case <-a.stop:
 			for {
 				select {
 				case req := <-a.queue:
-					err := a.persistBatch([]*ingest{req})
-					req.done <- err
+					errs := a.persistBatchResults([]*ingest{req})
+					req.done <- errs[0]
 				default:
 					return
 				}
@@ -448,47 +513,129 @@ func (a *App) ingestLoop() {
 }
 
 func (a *App) persistBatch(batch []*ingest) error {
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	tx, err := a.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	stmt, err := tx.PrepareContext(ctx, `INSERT INTO events_v2(site_id,timestamp,name,hostname,pathname,referrer_source,referrer,user_id,session_id,session_visitor_id,country_code,region,city,city_zh,browser,os,device,language,screen,title,utm_source,utm_medium,utm_campaign,props,via) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-	if err != nil {
-		return err
-	}
-	defer stmt.Close()
-	for _, req := range batch {
-		if req.epoch != a.epoch {
-			return failure(503, "恢复切换期间请重试采集")
-		}
-		e := req.event
-		var session string
-		// A visit continues while the same visitor stays active: the visitor is the address hash when the event has one,
-		// otherwise the browser id. A new address starts a new visit, which is what makes it a new visitor.
-		if e.SessionVisitor != "" {
-			err = tx.QueryRowContext(ctx, "SELECT session_id FROM events_v2 WHERE site_id=? AND session_visitor_id=? AND session_visitor_id<>'' AND timestamp>=? ORDER BY timestamp DESC,id DESC LIMIT 1", e.SiteID, e.SessionVisitor, e.At-1800).Scan(&session)
-		} else {
-			err = tx.QueryRowContext(ctx, "SELECT session_id FROM events_v2 WHERE site_id=? AND user_id=? AND timestamp>=? ORDER BY timestamp DESC,id DESC LIMIT 1", e.SiteID, e.UserID, e.At-1800).Scan(&session)
-		}
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		if session == "" {
-			session = randomHex(16)
-		}
-		_, err = stmt.ExecContext(ctx, e.SiteID, e.At, e.Name, e.Hostname, e.Path, e.Source, e.Referrer, e.UserID, session, e.SessionVisitor, e.Country, e.Region, e.City, e.CityZh, e.Browser, e.OS, e.Device, e.Language, e.Screen, e.Title, e.UTMSource, e.UTMMedium, e.UTMCampaign, e.Props, e.Via)
+	for _, err := range a.persistBatchResults(batch) {
 		if err != nil {
 			return err
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	a.changes.notify()
 	return nil
+}
+
+func (a *App) persistBatchResults(batch []*ingest) []error {
+	errs := make([]error, len(batch))
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	epoch := a.epoch
+	valid := make([]int, 0, len(batch))
+	for i, req := range batch {
+		if req.epoch != epoch {
+			errs[i] = failure(503, "恢复切换期间请重试采集")
+			continue
+		}
+		valid = append(valid, i)
+	}
+	if len(valid) == 0 {
+		return errs
+	}
+	failValid := func(err error) []error {
+		for _, idx := range valid {
+			errs[idx] = err
+		}
+		return errs
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return failValid(err)
+	}
+	defer tx.Rollback()
+	stmt, err := tx.PrepareContext(ctx, `INSERT INTO events_v2(site_id,timestamp,name,hostname,pathname,referrer_source,referrer,user_id,session_id,session_visitor_id,country_code,region,city,city_zh,browser,os,device,language,screen,title,utm_source,utm_medium,utm_campaign,props,via) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+	if err != nil {
+		return failValid(err)
+	}
+	var stmtSessionHash, stmtSessionUser *sql.Stmt
+	closeStmts := func() {
+		if stmt != nil {
+			_ = stmt.Close()
+			stmt = nil
+		}
+		if stmtSessionHash != nil {
+			_ = stmtSessionHash.Close()
+			stmtSessionHash = nil
+		}
+		if stmtSessionUser != nil {
+			_ = stmtSessionUser.Close()
+			stmtSessionUser = nil
+		}
+	}
+	defer closeStmts()
+	batchSeen := make(map[sessionKey]sessionEntry, len(valid))
+	for _, idx := range valid {
+		e := batch[idx].event
+		var sk sessionKey
+		if e.SessionVisitor != "" {
+			sk = sessionKey{siteID: e.SiteID, byHash: true, visitor: e.SessionVisitor}
+		} else {
+			sk = sessionKey{siteID: e.SiteID, byHash: false, visitor: e.UserID}
+		}
+		var session string
+		// A visit continues while the same visitor stays active: the visitor is the address hash when the event has one,
+		// otherwise the browser id. A new address starts a new visit, which is what makes it a new visitor.
+		if cached, ok := batchSeen[sk]; ok && cached.lastAt <= e.At && cached.lastAt >= e.At-sessionWindowSec {
+			session = cached.id
+		} else if cached, ok := a.sessions.get(epoch, sk, e.At); ok {
+			session = cached
+		} else {
+			if e.SessionVisitor != "" {
+				if stmtSessionHash == nil {
+					stmtSessionHash, err = tx.PrepareContext(ctx, "SELECT session_id FROM events_v2 WHERE site_id=? AND session_visitor_id=? AND session_visitor_id<>'' AND timestamp>=? ORDER BY timestamp DESC,id DESC LIMIT 1")
+					if err != nil {
+						return failValid(err)
+					}
+				}
+				err = stmtSessionHash.QueryRowContext(ctx, e.SiteID, e.SessionVisitor, e.At-1800).Scan(&session)
+			} else {
+				if stmtSessionUser == nil {
+					stmtSessionUser, err = tx.PrepareContext(ctx, "SELECT session_id FROM events_v2 WHERE site_id=? AND user_id=? AND timestamp>=? ORDER BY timestamp DESC,id DESC LIMIT 1")
+					if err != nil {
+						return failValid(err)
+					}
+				}
+				err = stmtSessionUser.QueryRowContext(ctx, e.SiteID, e.UserID, e.At-1800).Scan(&session)
+			}
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return failValid(err)
+			}
+			if session == "" {
+				session = randomHex(16)
+			}
+		}
+		_, err = stmt.ExecContext(ctx, e.SiteID, e.At, e.Name, e.Hostname, e.Path, e.Source, e.Referrer, e.UserID, session, e.SessionVisitor, e.Country, e.Region, e.City, e.CityZh, e.Browser, e.OS, e.Device, e.Language, e.Screen, e.Title, e.UTMSource, e.UTMMedium, e.UTMCampaign, e.Props, e.Via)
+		if err != nil {
+			return failValid(err)
+		}
+		if prev, ok := batchSeen[sk]; !ok || e.At >= prev.lastAt {
+			batchSeen[sk] = sessionEntry{id: session, lastAt: e.At}
+		}
+	}
+	closeStmts()
+	if err := tx.Commit(); err != nil {
+		return failValid(err)
+	}
+	a.sessions.putBatch(epoch, batchSeen)
+	a.changes.notify()
+	return errs
+}
+
+func queryParam(q url.Values, key string) string {
+	if v := q.Get(key); v != "" {
+		return v
+	}
+	for k, vals := range q {
+		if strings.EqualFold(k, key) && len(vals) > 0 && vals[0] != "" {
+			return vals[0]
+		}
+	}
+	return ""
 }

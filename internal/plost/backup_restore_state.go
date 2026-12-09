@@ -23,33 +23,18 @@ func (a *App) reloadRestoredState(previousGeoSource string) {
 	// Keep this object's address: the cnip client holds the same pointer. Otherwise its next query or periodic
 	// flush could keep incrementing and write the pre-restore counts into the new database.
 	restored := a.loadCNIPStats()
-	a.cnipStats.mu.Lock()
-	a.cnipStats.Calls, a.cnipStats.Located = restored.Calls, restored.Located
-	a.cnipStats.Cities, a.cnipStats.Since, a.cnipStats.dirty = restored.Cities, restored.Since, restored.dirty
-	a.cnipStats.mu.Unlock()
+	a.cnipStats.ReplaceFrom(&restored.CNIPStats)
 	a.online.clear()
 	a.cnip.clear()
 
-	a.trendMu.Lock()
-	clear(a.trends)
-	a.trendMu.Unlock()
-	a.reports.mu.Lock()
-	clear(a.reports.entries)
-	// In-flight reports retain their waiters and their old epoch keys; none can be reused after this restore.
-	a.reports.mu.Unlock()
 	a.summaries.mu.Lock()
-	clear(a.summaries.entries)
 	a.summaries.viewed = nil
 	a.summaries.mu.Unlock()
-	a.minuteRankings.mu.Lock()
-	clear(a.minuteRankings.generations)
-	a.minuteRankings.mu.Unlock()
 	a.live.mu.Lock()
 	clear(a.live.sites)
 	a.live.mu.Unlock()
-	a.recent.mu.Lock()
-	clear(a.recent.seen)
-	a.recent.mu.Unlock()
+	a.recent.clear()
+	a.invalidateComputedCaches()
 	a.ceremonyMu.Lock()
 	clear(a.ceremonies)
 	a.ceremonyMu.Unlock()

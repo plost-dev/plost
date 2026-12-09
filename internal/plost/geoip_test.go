@@ -122,7 +122,7 @@ func TestGeoIPPicksUpANewerFileAndKeepsTheOldOneWhenItCannotBeRead(t *testing.T)
 
 	waitIdle := func() {
 		t.Helper()
-		for i := 0; g.reloading.Load(); i++ {
+		for i := 0; g.Reloading(); i++ {
 			if i > 500 {
 				t.Fatal("the reload never finished")
 			}
@@ -163,14 +163,14 @@ func TestGeoIPPicksUpANewerFileAndKeepsTheOldOneWhenItCannotBeRead(t *testing.T)
 	}
 
 	// The broken file is not tried again until it changes, so a bad file does not fill the log.
-	if g.failed.Load() == nil {
+	if g.FailedSig() == nil {
 		t.Fatal("the failed file must be remembered")
 	}
-	failed := *g.failed.Load()
+	failed := *g.FailedSig()
 	later = later.Add(2 * geoCheckEvery)
 	g.country(address, later)
 	waitIdle()
-	if g.failed.Load() == nil || *g.failed.Load() != failed {
+	if g.FailedSig() == nil || *g.FailedSig() != failed {
 		t.Error("an unchanged broken file must not be loaded again")
 	}
 
@@ -179,16 +179,16 @@ func TestGeoIPPicksUpANewerFileAndKeepsTheOldOneWhenItCannotBeRead(t *testing.T)
 	later = later.Add(2 * geoCheckEvery)
 	g.country(address, later)
 	waitIdle()
-	if got := g.country(address, later); got != "DE" || g.failed.Load() != nil {
+	if got := g.country(address, later); got != "DE" || g.FailedSig() != nil {
 		t.Errorf("a repaired file must be used, got %q", got)
 	}
 
 	// Without a change nothing is loaded again.
-	before := g.db.Load()
+	before := g.ActiveDB()
 	later = later.Add(2 * geoCheckEvery)
 	g.country(address, later)
 	waitIdle()
-	if g.db.Load() != before {
+	if g.ActiveDB() != before {
 		t.Error("an unchanged file must keep the same reader")
 	}
 }

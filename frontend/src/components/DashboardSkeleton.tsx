@@ -1,9 +1,9 @@
-import type { CSSProperties } from "react"
-import { DashTopBar } from "./DashTopBar"
+import { Suspense, lazy, type CSSProperties } from "react"
 import { Surface } from "./Surface"
 import { useT } from "~/lib/i18n"
-import "~/styles/traffic-overview.css"
 import { parseDashSearch, type DashSearch } from "~/lib/range"
+
+const LazyDashTopBar = lazy(() => import("./analytics-chunk").then(m => ({ default: m.DashTopBar })))
 
 const ROWS = 8
 
@@ -56,15 +56,16 @@ export function AnalyticsDashboardSkeleton({ domain, search, onSearch, readonly 
   canManage?: boolean
 }) {
   const { t } = useT()
+  const toolbarFallback = <div className="dash-toolbar col-span-full flex items-center py-1" aria-hidden="true"><span className="skeleton squircle skeleton-identity" /></div>
   return (
     <div className="analytics-dashboard dashboard-skeleton traffic-overview-skeleton grid min-w-0 grid-cols-1 md:grid-cols-2" aria-busy="true">
-      {domain ? <DashTopBar
+      {domain ? <Suspense fallback={toolbarFallback}><LazyDashTopBar
         domain={domain}
         search={search}
         onPeriod={next => onSearch(parseDashSearch({ ...search, ...next }))}
         readonly={readonly}
         canManage={canManage}
-      /> : <div className="dash-toolbar col-span-full flex items-center py-1" aria-hidden="true"><span className="skeleton squircle skeleton-identity" /></div>}
+      /></Suspense> : toolbarFallback}
       <p className="sr-only" role="status">{t("加载中…")}</p>
 
       <Surface className="visitor-graph analytics-panel col-span-full" aria-hidden="true">

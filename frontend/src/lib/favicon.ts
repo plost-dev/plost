@@ -2,8 +2,19 @@ import { useSyncExternalStore } from "react"
 
 const revisions = new Map<string,number>()
 const listeners = new Set<() => void>()
-export function refreshFavicon(domain: string) {
-  revisions.set(domain, (revisions.get(domain) || 0) + 1)
+/** Resolves once the browser holds the image, so swapping to it does not show an empty frame. */
+export function preloadFavicon(src: string) {
+  return new Promise<void>(resolve => {
+    const image = new Image()
+    image.onload = image.onerror = () => resolve()
+    image.referrerPolicy = "no-referrer"
+    image.src = src
+  })
+}
+export async function refreshFavicon(domain: string) {
+  const next = (revisions.get(domain) || 0) + 1
+  await preloadFavicon(faviconSourceURL(domain, 0, next))
+  revisions.set(domain, next)
   listeners.forEach(listener => listener())
 }
 export function useFaviconRevision(domain: string) {

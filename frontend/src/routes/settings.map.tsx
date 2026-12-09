@@ -1,9 +1,11 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router"
-import { MapServicesPage } from "~/components/MapServicesSettings"
+import { Suspense, lazy } from "react"
+
+const LazyMapServicesPage = lazy(() => import("~/components/settings-chunk").then(m => ({ default: m.MapServicesPage })))
 
 export const Route = createFileRoute("/settings/map")({ component: MapPage })
 
 function MapPage() {
   const router = useRouter()
-  return <MapServicesPage onSaved={() => router.invalidate()} />
+  return <Suspense fallback={null}><LazyMapServicesPage onSaved={() => router.invalidate()} /></Suspense>
 }

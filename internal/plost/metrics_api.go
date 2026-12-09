@@ -60,14 +60,7 @@ func (a *App) exactWindowMetrics(ctx context.Context, site, from, to int64) (win
 		return counts, last, err
 	}
 	r := Range{From: time.Unix(from, 0), To: time.Unix(to, 0)}
-	var err error
-	if a.cfg.DatabaseEngine == "opendb" {
-		r, err = a.nativeFrozenRange(ctx, r)
-	} else {
-		var maxID int64
-		err = a.rdb.QueryRowContext(ctx, "SELECT COALESCE(MAX(id),0) FROM events_v2").Scan(&maxID)
-		r.maxEventID = &maxID
-	}
+	r, err := a.frozenRange(ctx, r)
 	if err != nil {
 		return counts, 0, err
 	}

@@ -13,6 +13,7 @@ const PAGES = [
   { to: "/sites/$domain/settings", label: "常规" },
   { to: "/sites/$domain/settings/visibility", label: "可见性" },
   { to: "/sites/$domain/settings/installation", label: "安装脚本" },
+  { to: "/sites/$domain/settings/seo", label: "搜索引擎与 SEO" },
   { to: "/sites/$domain/settings/danger-zone", label: "危险操作" },
 ] as const
 export const Route = createFileRoute("/sites/$domain/settings")({

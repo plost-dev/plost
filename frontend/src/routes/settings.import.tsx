@@ -1,4 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { UmamiImportPanel } from "~/components/UmamiImportPanel"
+import { Suspense, lazy } from "react"
 
-export const Route = createFileRoute("/settings/import")({ component: UmamiImportPanel })
+const LazyCsvImportPanel = lazy(() => import("~/components/settings-chunk").then(m => ({ default: m.CsvImportPanel })))
+const LazyUmamiImportPanel = lazy(() => import("~/components/settings-chunk").then(m => ({ default: m.UmamiImportPanel })))
+
+export const Route = createFileRoute("/settings/import")({ component: ImportSettingsPage })
+
+function ImportSettingsPage() {
+  return (
+    <Suspense fallback={null}>
+      <LazyUmamiImportPanel />
+      <LazyCsvImportPanel />
+    </Suspense>
+  )
+}

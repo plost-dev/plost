@@ -278,6 +278,16 @@
       "brandUrl": "https://www.huawei.com/",
       "guidelines": null,
       "sha256": "c5b0b049b2022d5b2391e34b7871d2580f97ad67dcae053499da49ff58ac27ac"
+    },
+    {
+      "slug": "arc",
+      "file": "arc.svg",
+      "source": "https://github.com/glincker/thesvg/blob/bce1dafec82257dd14c05f031d8f2394906347be/public/icons/arc/default.svg",
+      "variant": "default",
+      "license": "MIT",
+      "brandUrl": "https://arc.net/",
+      "guidelines": null,
+      "sha256": "1f8b32412dc1afc38fab8ce002dd85d4ceb9d51269096cfda017ab443082db3d"
     }
   ]
 }

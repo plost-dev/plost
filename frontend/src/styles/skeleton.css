@@ -20,7 +20,7 @@ html[data-theme="dark"] {
 
 .skeleton-line { height:12px; border-radius:9999px; }
 .skeleton-heading { width:96px; height:16px; align-self:center; }
-.skeleton-count { width:112px; height:var(--ui-control-compact); align-self:center; justify-self:start; --sq-r:14.72px; }
+.skeleton-count { width:112px; height:var(--ui-control-compact); align-self:center; justify-self:start; --sq-r:calc(var(--ui-control-compact) * var(--ui-control-radius-ratio)); }
 .skeleton-toggle { width:72px; height:28px; align-self:center; --sq-r:12px; }
 .skeleton-identity { width:176px; height:var(--ui-control-height); --sq-r:calc(var(--ui-control-height) * .46); }
 .skeleton-tabs { display:flex; align-items:center; gap:12px; min-width:0; min-height:var(--ui-control-compact); overflow:hidden; }
@@ -28,7 +28,7 @@ html[data-theme="dark"] {
 .skeleton-tab { width:56px; }
 .skeleton-rows { display:flex; flex-direction:column; flex:1; }
 .skeleton-row { display:flex; align-items:center; justify-content:space-between; gap:24px; height:32px; margin-bottom:4px; }
-.skeleton-more { width:96px; height:var(--ui-control-compact); --sq-r:14.72px; }
+.skeleton-more { width:96px; height:var(--ui-control-compact); --sq-r:calc(var(--ui-control-compact) * var(--ui-control-radius-ratio)); }
 .skeleton-label { width:46%; }
 .skeleton-value { width:48px; }
 .skeleton-row:nth-child(3n+2) .skeleton-label { width:34%; }

@@ -91,9 +91,7 @@ func publicFaviconHost(value string) (string, bool) {
 
 func faviconPlaceholder(w http.ResponseWriter, svg string) {
 	w.Header().Set("Content-Type", "image/svg+xml")
-	if w.Header().Get("Cache-Control") == "" {
-		w.Header().Set("Cache-Control", "public, max-age=86400")
-	}
+	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	_, _ = w.Write([]byte(svg))
 }

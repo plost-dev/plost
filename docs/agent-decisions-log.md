@@ -260,7 +260,14 @@
 - 安装代码只出现一次（原来卡片顶部和文档里各一份）。文档内容以 `web/script.js` 和 `collect.go` 的实际行为为准，改这两处的行为时同步改 `TrackingDocs.tsx`。
 - 文案不点名存储引擎（原文写死「提交到 SQLite」，而程序支持 SQLite / PostgreSQL / OpenDB），统一写「写入数据库」。
 - 深色主题的灰阶变量本身会反转，这一页的样式不再写 `html.dark` 覆盖。
+
+- 2026-12-07 站点设置「危险操作」页按用户要求重写（`$domain.settings.danger-zone.tsx`、`management.css` 的 `.settings-danger-row`）：去掉顶部红色提示块，只留一行红边卡片（标题、一句后果、右侧删除按钮）。危险按钮（`data-variant="danger"`）悬浮和键盘焦点都用红色边框，不再出现紫色强调色（`app.css`）。删除确认框在输入框上方显示完整域名和复制按钮（`.settings-confirm-target`），复制成功后图标变绿色对号 2 秒；输入的域名去掉首尾空格后比较，方便粘贴。
+- 2026-12-07 用户要求页脚永远显示，内容在页头和页脚之间上下滚动，避免内容高度变化时页脚出现/消失带来的抖动。做法：宽屏（≥1024px）`.site-footer` 用 `position: sticky; bottom: 0`，仍由整页滚动，不另建内部滚动容器（滚动条见下一条）；设置侧边栏的最大高度相应减去 `--site-footer-height`（62px）。窄屏页脚是两行，仍留在页面末尾，未固定（这是实现时的取舍，用户尚未表态）。
+- 2026-12-07 用户要求整页滚动条只画在页头和页脚之间，不压住两者：登录后的页面隐藏系统滚动条，由 `components/PageScrollbar.tsx` 自绘（`Shell` 挂载，样式 `.page-scrollbar`）。平时 3px 细线；鼠标离右边缘 40px 以内时变成 8px，并在滑块旁显示深色数字标，数字是当前位置 0–100；滑块和数字标都能拖动，点空白轨道跳到该处。只在鼠标设备启用，触屏保留系统滚动条；页面仍是原生滚动，键盘和滚轮不受影响。登录、初始化页不挂载。
 - 2026-12-07 用户要求页面不能因滚动条左右抖动：`html` 固定 `overflow-y: scroll` 加 `scrollbar-gutter: stable`，长短页面等宽；弹窗锁滚动改设在 `<html>` 上（`ReportDialog`、`SettingsForm`），不要再设 `body.style.overflow`，否则锁不住。
+- 2026-12-07 用户要求站点图标操作不刷新页面：「重新获取图标」「上传图标」「恢复默认」进行中按钮宽度不变、文字换成转圈（`.ui-action.is-spinning`，`ActionUpload` 新增 `loading`），不再显示「正在获取图标…」；新图先预加载再原地替换（`preloadFavicon`），错误留在卡片内。同日要求图标落到本地并按域名命名：每个站点当前图标（上传的或获取的）另存为数据目录 `site-icons/<域名>.<扩展名>`（`site_icon_files.go`），上传、获取、恢复默认、改域名时同步；删除站点时删掉这个文件和该域名的 favicon-cache 条目。页面仍由数据库（上传）和 favicon-cache（获取）提供图标，备份内容不变。
+- 2026-12-07 用户在三个方案里选了 B：页面顶部统一为「卡片内标题栏」，避免切换页面时标题、按钮和卡片上沿跳动。设置（`routes/settings.tsx`）和活动日志（`$domain.activity.tsx`）都套上站点设置已有的 `site-settings-workspace` 卡片：顶部是标题栏（图标、标题、右侧返回按钮），下面接各自的第一块内容（活动日志是站点和时间范围那一行，`is-stacked`）。站点统计页的工具栏（`.dash-toolbar`）改成同位置、同高度的独立卡片（距页头 28px、高 81px），分享页的只读工具栏随之相同。新增管理页照此用 `site-settings-workspace` + `SettingsHeader`/`ManagementHeader`，不要再把标题放在卡片外。站点列表首页（`OverviewHero`）不在这次范围内。
+- 2026-12-07 用户确认：窄屏和手机上的页脚保持在页面末尾，不固定（取代上面页脚一条里「用户尚未表态」的说法）。
 - 2026-12-07 用户要求深色模式下站点卡片走势图保持原来的紫色，不要变成淡紫：删掉 `html[data-theme="dark"] .site-sparkline { color:var(--accent-text) }`，走势图在深色下和浅色用同一个强调色（与 2026-11-03「紫色填充在深色下保持不变」一致）。这取代 2026-11-10 记录里「仅深色 sparkline 使用 --accent-text 绘图色」那一句；同一条里的透明度调整（涨跌柱 0.6、热力格 0.5–1、峰值外圈 0.28）保留。
 - 2026-12-07 用户指定深色模式底色：页面背景 `#0a0a0a`（`--color-gray-50`，页头 `--header-surface` 跟随），卡片 `#141414`（`--surface`）。卡片上的两级填充随卡片一起上移，否则悬停行和小标签在新卡片上看不出来：`--color-gray-100` `#171717 → #1f1f1f`，`--color-gray-150` `#202020 → #282828`；首页地球球体 `#050506 → #0d0d0e`，仍比卡片略深。边框（`--color-gray-200`）和页脚（深色下 `#000`）未改。
 
@@ -271,3 +278,76 @@
 - 安装向导加入 opendb 并作为多数安装的推荐项，可保存 `PLOST_OPENDB_LIBRARY`；大库或高并发仍推荐 postgres。
 - `plost.Open` 直接收到空引擎时仍按 SQLite 处理，自动测试因此默认跑 SQLite，不需要原生库。
 - 代价：克隆后只装 Go 不能直接跑默认配置，要先构建 OpenDB 库或加 `-database sqlite`；README 的快速上手已写明两种方式。
+
+## 2026-12-07 站点卡片悬停与走势图（方案 A）
+
+- 用户确认采用方案 A，消除站点卡片悬停反馈与走势图重播之间的样式及节奏冲突：
+  - 取消站点卡片（含卡片视图、紧凑视图及设置页走势图预览）的悬停折线重播动效，移除 `sparkline-replay.ts`、对应单测 `tests/sparkline-replay.test.ts` 和重播关键帧。
+  - 取消卡片视图（`grid`）的 `scale(1.02)` 悬停放大；卡片与紧凑两种布局统一在外层 `.management-site-item` 上做 `160ms` 平滑边框微亮与极轻底色过渡（浅色不再退回页面底色 `--color-gray-50`，深色由 `#141414` 轻微提亮，同时消除内层 `.management-site-row` 的 `--sq-r: 19px` 优先级冲突，并让 `peak` 末端空心圆点通过 `--sparkline-surface` 跟随卡片底色）；减少动态效果或拖拽排序时不触发。
+- 此条取代 2026-11-10 关于卡片内容放大与悬停重播走势图的记录。
+
+## 2026-12-08 添加网站页白卡居中与页脚等高
+
+- 桌面端（`>=1024px`）页脚高度与顶部导航栏统一为 `69px`（`--site-footer-height: 69px`，`.site-footer-inner` 设为 `min-height: 4.25rem` 加上 1px 顶边框）。
+- `/sites/new` 改为三行对称 CSS Grid（`minmax(min-content, 1fr) auto minmax(52px, 1fr)`）：以白色表单卡片（`.new-site-card`）及左右十字准星作为主居中对象置于顶栏与底栏中间区域的几何中心；标题与步骤条（`.new-site-head`）贴底对齐在卡片上方（短屏保留 `44px` / `52px` 上下缓冲以避开工程线框边界），窄屏（`<=940px`）恢复自然顶部流式排版。
+- `.setup-card` 遵循站内无阴影描边规范：移除 `bg-white shadow-sm`，改用 `border: 1px solid var(--color-gray-200)` 与 `background: var(--surface)`（兼容浅/深色主题）。
+- 第一步表单三个字段复用 `.login-input` / `.login-input-icon`（`UIIcon`）：站点名称用 `browser`、域名用 `globe`、时区用 `clock`，并在 `:focus-within` 或下拉框展开（`[aria-expanded="true"]`）时切换为主题强调色；「站点检查」开关行保持纯文字。
+
+## 2026-12-08 单机版性能优化与 P0 功能（第一阶段）
+
+- **核心性能优化**：
+  - [collect_perf.go](internal/plost/collect_perf.go)：新增独立的采集限流器 `collectLimiter`（按严格 `clientIP` 每分钟 1200 次、上限 65536 条，与后台登录限流 `a.limits` 隔离）；新增 30 秒 / epoch 驱动的内存站点与规则缓存 `siteCache`（热路径跳过唯一写连接查 `sites` 表）；新增 30 分钟有界活跃会话缓存 `sessionCache`（16384 条，`persistBatch` 仅在 `tx.Commit()` 成功后写入，乱序/跨天仍回退精确 SQL）；新增无锁原子诊断计数 `ingestMetrics`。
+  - [http.go](internal/plost/http.go) 与 [http_gzip.go](internal/plost/http_gzip.go)：`GET /api/sites?ui=1` 对多站点改为并发查询（走只读池且在 `30d` 走势模式下跳过冗余 `24h` 序列计算）；`/api/` 的 GET/HEAD 响应（>=1024 字节，排除 SSE `/api/changes` 与备份下载流）自动启用池化 gzip 压缩。
+  - 前端打包优化：`OverviewGlobe` / `WorldMap` / `world-countries` / `world-regions` 改用 `d3` 具名按需导入，`@simplewebauthn/browser`、`qrcode` 与 ZIP 导出改为按需动态导入；`index-*.min.js` gzip 体积降至 324.99 kB（首屏 JS 降至 408,852 B，保留在 `hashedJS=9 <= 10` 预算内）。
+- **单机版新功能（P0 + 子域聚合）**：
+  - 站长防自刷与排除规则：[script.js](frontend/public/script.js) 新增 `?plost_ignore=1|0` 浏览器自排除（写入 `localStorage["plost:ignore"]` 并清理 URL 参数，保持原有 `complete` 触发时机）；[site_traffic.go](internal/plost/site_traffic.go) 提供 `GET/PUT /api/sites/{domain}/traffic-rules` 支持排除 IP/CIDR（仅在内存匹配、不落库原始 IP）、排除路径前缀、排除引荐域名（含子域）以及允许子域名/别名（含 `*.domain`）聚合与跨子域站内来源归为 `Direct`。
+  - 数据生命周期：[data_lifecycle.go](internal/plost/data_lifecycle.go) 新增 `POST /api/sites/{domain}/clear`（需输入完整域名确认，500 条/批清理并清理实时与计算缓存、保留站点/分享/配置）与 `GET/PUT /api/retention`（支持永久/90/180/365/730 天，后台每小时分批清理过期事件）。
+  - 告警增强：[notifications.go](internal/plost/notifications.go) 增加通用 Webhook 通道（支持可选 `X-Plost-Signature` HMAC-SHA256、URL 与密钥仅存 env 文件并走 SSRF 防护）、SSL 证书与域名到期阶段提醒，以及可配置的“近 7 天有访问但连续 N 小时零流量”异常告警。
+  - 概览地图模式持久化：[OverviewMap.tsx](frontend/src/components/OverviewMap.tsx) 与 `GET/PUT /api/overview/map`（[ui.go](internal/plost/ui.go)）同步记住用户选定的 `globe`（地球）或 `map`（平面地图），同时写入 `localStorage`（`litestats:overview-map-mode`）防刷新闪回与跨标签同步。
+
+## 2026-12-08 单机版功能扩展与多语言补齐（第二、三阶段）
+
+- **第二阶段功能**：
+  - 只读 `/api/v1` 扩展与 OpenAPI：[api_v1.go](internal/plost/api_v1.go) 新增 `GET /api/v1/pages`（单页统计与热门页面排行）、`GET /api/v1/top`（多维度排行）与 `GET /api/v1/badge.svg`（支持公开站点 `?site=` 或私有站点 Bearer 鉴权与标签 HTML 转义）；[report.go](internal/plost/report.go) 补全 `openapi.json` 文档；[TrackingDocs.tsx](frontend/src/components/TrackingDocs.tsx) 更新接口列表。
+  - 轻量只读 MCP 端点：[mcp_api.go](internal/plost/mcp_api.go) 新增 `POST /api/v1/mcp`（JSON-RPC 2.0，严格使用单站点 Bearer API Key 鉴权并豁免浏览器 Cookie CSRF 头），提供 `plost_get_summary`、`plost_get_top`、`plost_get_health` 三个只读工具并限制跨站传参。
+  - 系统状态与诊断页：[system_status.go](internal/plost/system_status.go) 新增 `GET /api/system/status`（版本、存储引擎、Go 运行时、运行时长、内存、协程、数据库/磁盘空间、写入缓冲队列、采集拦截计数、GeoIP 与保留策略）；新增设置路由 [settings.system.tsx](frontend/src/routes/settings.system.tsx) 并同步加入 [http.go](internal/plost/http.go) 页面白名单与 [settings.tsx](frontend/src/routes/settings.tsx) 系统菜单。
+  - 趋势图表备注与事件属性下钻：[annotations.go](internal/plost/annotations.go) 将站点日期备注存入 `settings` 键 `site_annotations:<siteID>`（删站时同步清理，公开/分享只读可读）；[TrendChart.tsx](frontend/src/components/TrendChart.tsx) 与 [VisitorGraph.tsx](frontend/src/components/VisitorGraph.tsx) 支持画虚线标记、Tooltip 展示及所有者增删；[PageReport.tsx](frontend/src/components/PageReport.tsx) 支持点击事件行直接下钻筛选该事件属性并可一键返回或清除筛选。
+  - CSV / Plausible 历史导入：[import_csv.go](internal/plost/import_csv.go) 新增 `POST /api/import/csv`（支持 JSON 与 Multipart 上传、Plost 与 Plausible 常见列名及多种时间格式，500 行分批事务写入并生成确定性 `csv:` 去重标识）；新增 [CsvImportPanel.tsx](frontend/src/components/CsvImportPanel.tsx) 挂载至 [settings.import.tsx](frontend/src/routes/settings.import.tsx)。
+- **第三阶段多语言补齐**：
+  - 补齐 `de`、`es`、`fr`、`id`、`th`、`vi` 六个此前仅翻译 47 条的语言包至全部 1,194 条（保留原有品牌词与占位符），并将 [i18n.tsx](frontend/src/lib/i18n.tsx) 中的 `PARTIAL_LOCALES` 清空；全站 12 种语言现均通过 `check-locales` 零缺漏校验。
+- **站点信息卡片 `who.ga` 品牌署名**：
+  - 将 [SiteHealthPanel.tsx](frontend/src/components/SiteHealthPanel.tsx) 的 `WhoGaCredit` 从标题旁文字链接改为卡片标题右侧（`Tile actions`）的 `Powered by` + [whoga.svg](frontend/public/brands/whoga.svg) 绿色方圆 `W` 图标与 `who.ga` 标识。
+
+## 2026-12-09 全栈代码梳理、主题修复与组件统一
+
+- **Go 后端并发安全、性能与清理**：
+  - 修复锁序与停机阻塞：[favicon_cache.go](internal/plost/favicon_cache.go) 在 `c.writeMu` 释放后再回调 `c.saved(host)`，为 `refreshSiteIcon` 补上限流；[notifications.go](internal/plost/notifications.go) 移除整个周期的 `a.mu.RLock()`，仅围绕数据库读写短暂加锁，并修复 `expiryStage` 顺序、`expiry_host` 校验与 `"2006-01-02"` 日期解析；[store.go](internal/plost/store.go) 与 [main.go](cmd/plost/main.go) 新增 `BeginShutdown()` 注册到 `srv.RegisterOnShutdown` 立即关闭 SSE 长连接；[report_cache.go](internal/plost/report_cache.go) 将 `fillReport` 纳入 `startJob` 生命周期。
+  - 修复凭证与状态边界：[backup_settings.go](internal/plost/backup_settings.go) 修正修改备份去向时的凭据继承绕过并脱敏报错；[collect.go](internal/plost/collect.go) 的 `persistBatchResults` 按条目检查 `epoch`，避免恢复切换影响同批有效事件；[data_lifecycle.go](internal/plost/data_lifecycle.go) 改为短 `RLock` + `epoch` 校验与 `opendb` 64 行批量上限；[import_csv.go](internal/plost/import_csv.go) 去除 `\x00` 并在出错时确保按实际导入数量刷新缓存；[mcp_api.go](internal/plost/mcp_api.go) 严格校验参数类型并脱敏内部错误；[geoip_update.go](internal/plost/geoip_update.go)、[http.go](internal/plost/http.go) 与 [http_gzip.go](internal/plost/http_gzip.go) 修复 `apiOpen`、404 响应头顺序及 `HEAD` 压缩。
+  - 查询优化与代码去重：历史对比与 `yesterday`/`previous` 改用 `rangeOverview` 免除多余 `onlineNow`（[report.go](internal/plost/report.go)、[http.go](internal/plost/http.go)、[overview_charts.go](internal/plost/overview_charts.go)）；[http.go](internal/plost/http.go) 的 `deleteSite`/`updateSite` 同步清理告警投递状态、`site_order`、`live` 与计算缓存；只读查询统一走 `a.rdb` 并保护 [annotations.go](internal/plost/annotations.go) 并发读写及 OpenDB 工具 stderr 输出；提取 `setSetting` 与 `backupContextReader` 并清理死代码，新增 [audit_fixes_test.go](internal/plost/audit_fixes_test.go)。
+- **深色模式、4 套主题色、按钮/卡片与多语言**：
+  - [accent-colors.css](frontend/src/styles/accent-colors.css) 为深色模式补全默认 `purple` 地图渐变；修复 `black`+深色下 [SuccessCheck.tsx](frontend/src/components/SuccessCheck.tsx) 勾选框、[app.css](frontend/src/styles/app.css) 空站点按钮图标、`TrendChart` Tooltip 反转及错误/危险控件作用域；统一栅格与紧凑视图 Sparkline 色彩、表单错误红色层级、全站主要/次要按钮与模态框边框。
+  - 将 [RestoreForm.tsx](frontend/src/components/RestoreForm.tsx) 原生文件选择、[$domain.activity.tsx](frontend/src/routes/sites/$domain.activity.tsx) 复选框、[$domain.settings.notifications.tsx](frontend/src/routes/settings.notifications.tsx) 时区输入替换为 `ActionUpload`、`Toggle`、`Select`，修复 `Field` 嵌套 `<label>`、[RetentionPanel](frontend/src/components/BackupPanel.tsx) 读取失败保护与 [DangerZone](frontend/src/routes/sites/$domain.settings.danger-zone.tsx) 弹窗锁定态，更新地图交互文案并补齐全 12 种语言词条。
+  - 清理 `.input.input` 覆盖规则与 `skeleton.css` 遗留小数圆角，合并 `formatBytes`/`isChinese`/剪贴板复用，精简并重编 [UIIcon.tsx](frontend/src/components/UIIcon.tsx) 字体图标集。
+
+
+## 2026-12-09 架构清理、后端分包与前后端性能优化
+
+- **静态资源瘦身与 HTTP 缓存协商**：清理未使用的 `public/flags/` 矩形国旗、`public/images/flags/4x3/` 及 4 个未引用的 FontAwesome `.woff2` 字体变体（保留全量 FontAwesome 核心字体与 `1x1` 方形国旗）；在 `internal/plost/http.go` 为内嵌静态资源增加弱 `ETag`（支持 `304 Not Modified`）与 `Vary: Accept-Encoding`，仅对超过 512 字节的可压缩文本资源启用 gzip（跳过 WOFF2/PNG/BIN 等已压缩格式）。
+- **Go 热路径与 SQLite 性能调优**：抽离 `internal/plost/engine.go` 统一引擎判定与分片删除批量大小；开启 SQLite `temp_store=MEMORY`、自适应只读连接 `readerPragmas()`（`query_only` + 动态 `cache_size`/`mmap_size`）及定期/关闭 `PRAGMA optimize`；将 `monthIndex` 日历索引扩展至 SQLite 与 PostgreSQL 并在汇总清理时显式失效；采集热路径采用 16 分片 `recentEvents` 与 256 事件批量聚合，并于 `persistBatchResults` 事务内懒加载并复用预处理语句。
+- **Go 内部子包拆分与内聚化**：将强边界与高内聚模块从 `internal/plost` 拆分为 `internal/{netguard,ingest,s3,favicon,sitecheck,geoip}` 六个独立子包，`internal/plost` 保留薄适配层与原有行为兼容；通过 `go vet ./...` 与全量 `go test -race ./internal/... ./cmd/...`。
+- **前端原语解耦、路由按需分包与 CSS 模块化**：
+  - 将 `CountryFlag`、`Tile`、`traffic-metrics`、`browser-names`、`map-usage-actions` (`loadMapServices`) 与 `api-docs` 移出重型组件，切断入口、设置与统计页之间的静态交叉耦合；保留地图引擎、`opencc-js` 简繁转换、`UIIcon` 与 `1x1` 国旗系统不变。
+  - 引入 `frontend/src/components/analytics-chunk.ts` 与 `frontend/src/components/settings-chunk.ts` 粗粒度域桶，在分析页、活动页、骨架工具栏及设置子路由按 `React.lazy` + `Suspense` 按需加载，并将散落的组件级 CSS 统一合入 `app.css`、按原有层叠顺序拆分为 `base.css`、`chrome.css`、`settings-forms.css`、`wizard.css`、`analytics.css`、`settings.css`、`auth.css`、`activity.css` 八个样式模块。
+  - 从 `TrendChart.tsx` 抽离纯几何/刻度计算至 `lib/trend-chart-math.ts`，从 `Shell.tsx` 拆分 `SiteFooter.tsx`；首屏 `jsGzip` 由 `413,470` 字节降至 `211,055` 字节（仅保留 `theme`、`rolldown-runtime`、`vendor`、`index` 4 个启动脚本），`check:assets` 与 `audit:css`（22 个文件、0 重复规则）全部通过。
+
+## 2026-12-09 本地预览单一端口准则
+
+- 本机预览始终只保留一个监听端口（固定 `127.0.0.1:3313`，不再同时开 Vite `3313` 与 Go `3311` 双端口），直接使用内嵌最新版前端构建产物的单二进制 `plost-dev` 监听该唯一端口。
+- 每次修改前端或后端后，统一构建前端并重编 `plost-dev` 原地重启 `127.0.0.1:3313`，保证浏览器刷新同一个地址永远是最新版本。
+
+## 2026-12-09 渠道归因、AI 映射、UTM 访客口径与下钻筛选修复
+
+- **渠道分类结合 `utm_medium`**：扩展 `internal/ingest/channels.go` 的 `ClassifyChannel(source, utmMedium)` 与可移植 ANSI SQL `ChannelExpression`（全引擎统一采用 `lower(referrer_source)`、`LIKE` 与 `lower(trim(utm_medium))`），打通 `paid_search`、`paid_social`、`email`、`display`、`affiliate` 等渠道分类（保持 AI 域名优先级与 `direct`/`referral` 兜底），并同步更新 OpenDB `nativeChannels` 读取 `utm_medium`。
+- **补全 AI 简写与大小写 UTM 解析**：在 `taggedSites` 补充 `kimi`、`doubao`、`qwen`、`yuanbao`、`mistral`、`poe`、`phind`、`you`、`notebooklm`、`yiyan`、`chatglm`、`metaso`、`pplx` 等常见 AI 标记；在 `collect.go` 为 `utm_source`/`utm_medium`/`utm_campaign` 增加大小写不敏感参数提取（真引荐域名仍不被 `utm_source` 覆盖）。
+- **统一 UTM 卡片为独立访客口径**：修复 `internal/plost/ui.go` 中 `utm`、`utmMediums`、`campaigns` 漏传访客去重开关导致的 `count(*)` 重复计数问题，统一按 `count(DISTINCT visitor)` 统计。
+- **打通渠道 / AI / UTM 点击下钻与筛选**：后端 `report.go` / `summary.go` / `opendb_month_dimensions.go` 支持 `channel`、`utm_source`、`utm_medium`、`utm_campaign` 过滤并在涉及 `channel`/UTM 筛选时自动回退精确查询；前端 `range.ts`、`actions.ts`、`report-parts.ts`、`DashTopBar.tsx`、`AnalyticsDashboard.tsx` 支持从 `渠道`、`AI`、`UTM` 列表点击筛选及筛选器弹窗过滤。

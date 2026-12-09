@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { ActionButton } from "./ActionButton"
+import { ActionButton, ActionUpload } from "./ActionButton"
 import { Field, SettingsForm } from "./SettingsForm"
 import { useT } from "~/lib/i18n"
 import { restoreValidatedBackup, validateBackup } from "~/lib/backup-transfer"
@@ -43,7 +43,12 @@ export function RestoreForm({ source, label, onCancel, onPendingChange }: { sour
         <p className="full-backup-filename">{label}</p>
       </>
       : <>
-        <Field label={t("上传备份文件")}><input className="squircle input" type="file" accept=".plostbk" required onChange={e => { setFile(e.target.files?.[0] || null); stale() }} /></Field>
+        <Field as="div" label={t("上传备份文件")}>
+          <div className="flex flex-wrap items-center gap-3">
+            <ActionUpload className="btn btn-secondary" accept=".plostbk" onChange={e => { setFile(e.target.files?.[0] || null); stale() }}>{t("选择文件")}</ActionUpload>
+            <span className="text-sm text-gray-500 [overflow-wrap:anywhere]">{file ? file.name : t("尚未选择文件")}</span>
+          </div>
+        </Field>
       </>}
     <Field label={t("当前管理员密码")}><PasswordInput className="squircle input" required autoComplete="current-password" value={current} onChange={e => { setCurrent(e.target.value); stale() }} /></Field>
     <Field label={t("备份密码")}><PasswordInput className="squircle input" required minLength={12} autoComplete="off" value={password} onChange={e => { setPassword(e.target.value); stale() }} /></Field>

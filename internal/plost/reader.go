@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"runtime"
+	"runtime/debug"
 	"sync"
 	"time"
 )
@@ -17,8 +18,20 @@ func readerConns() int {
 	return min(max(runtime.NumCPU(), 2), 6)
 }
 
+func readerPragmas() []string {
+	limit := debug.SetMemoryLimit(-1)
+	switch {
+	case limit <= 0 || limit >= 256<<20:
+		return []string{"query_only(ON)", "cache_size(-16384)", "mmap_size(134217728)"}
+	case limit >= 128<<20:
+		return []string{"query_only(ON)", "cache_size(-8192)", "mmap_size(67108864)"}
+	default:
+		return []string{"query_only(ON)", "cache_size(-4096)", "mmap_size(33554432)"}
+	}
+}
+
 func openReader(path string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", sqliteURL(path, "query_only(ON)"))
+	db, err := sql.Open("sqlite", sqliteURL(path, readerPragmas()...))
 	if err != nil {
 		return nil, err
 	}

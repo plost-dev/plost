@@ -1,0 +1,106 @@
+/* Settings share one column rhythm and one responsive navigation layout. */
+.settings-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; align-items: start; margin-top: 24px; }
+.settings-sidebar { position: sticky; top: 88px; min-width: 0; }
+.settings-nav { display: flex; flex-direction: column; gap: 4px; }
+.settings-nav-link { display: flex; align-items: center; padding: 10px 12px; --sq-r:15px; color: var(--color-gray-600); font-size: 14px; line-height: 20px; }
+.settings-nav-link:hover { background: var(--color-gray-100); }
+/* Each sub-tab carries a small hollow superellipse that fills in on hover and on the current tab (2026-11-03). */
+.settings-nav-link:not(:has(.ui-icon, .brand-icon))::before { content: ""; flex: none; width: 7px; height: 7px; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 35%; opacity: .55; transition: background-color 140ms, border-color 140ms, opacity 140ms, transform 140ms; }
+.settings-nav-link:hover::before { background: var(--accent-color); border-color: var(--accent-color); opacity: 1; transform: scale(1.15); }
+.settings-nav-link.is-active::before { background: currentColor; border-color: currentColor; opacity: 1; }
+@media(prefers-reduced-motion:reduce) { .settings-nav-link::before { transition: none; } .settings-nav-link:hover::before { transform: none; } }
+.settings-content { min-width: 0; }
+.settings-content > * + *, .settings-card + .settings-card { margin-top: 24px; }
+.settings-card { min-width: 0; border: 1px solid var(--color-gray-200); }
+.settings-card > header { padding:var(--ui-card-padding) var(--ui-card-padding) var(--ui-gap-lg); }
+.settings-card .input { min-width: 0; }
+.settings-card pre { max-width: 100%; }
+.settings-card form > fieldset.contents { min-width: 0; }
+.settings-card .settings-actions { padding-top: 16px; border-top: 1px solid var(--color-gray-100); }
+@media (max-width: 1023px) {
+  .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .settings-sidebar { position: static; }
+  .settings-nav { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
+  .settings-nav-link { flex-shrink: 0; white-space: nowrap; }
+}
+@media (max-width: 639px) {
+  .settings-card > header { padding: 16px; }
+  .settings-card > .mx-6 { margin-inline: 16px; }
+  .settings-avatar-row { flex-wrap: wrap; }
+}
+
+.settings-form + .settings-card { margin-top: 24px; }
+
+/* Shared settings design system: icons, tabs, forms, links and actions. */
+@layer components {
+  .ui-icon { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; flex:0 0 auto; vertical-align:middle; }
+}
+/* Keep utility sizing/visibility above Font Awesome's fixed-width defaults. */
+.ui-icon { display:revert-layer; width:revert-layer; container-type:size; line-height:1; font-style:normal; }
+/* Scale font glyphs with button, list and watermark boxes. */
+.ui-icon::before { font-size:16px; font-size:100cqmin; }
+.brand-icon { display: inline-block; width: 20px; height: 20px; flex: 0 0 20px; object-fit: contain; vertical-align: middle; }
+.settings-nav-link { min-height: var(--ui-input-height); gap: 10px; border: 1px solid transparent; transition: background 140ms, color 140ms, border-color 140ms; }
+
+.settings-card-heading { display:flex; align-items:flex-start; gap:var(--ui-gap-md); padding:var(--ui-card-padding); }
+.settings-card-icon { display: inline-flex; flex: 0 0 38px; align-items: center; justify-content: center; width: 38px; height: 38px; --sq-r:15px; background: var(--analytics-tint); color: var(--analytics-accent); }
+.settings-card-heading h2 { font-size: var(--ui-text-card); font-weight: 600; line-height: 24px; }
+.settings-card-heading h2 + div { margin-top: 4px; font-size: 12px; line-height: 1.7; }
+.settings-heading-title-row { display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; }
+.settings-brand-logo { display:block; height:24px; background:currentColor; mask:center / contain no-repeat; -webkit-mask:center / contain no-repeat; }
+/* A logo in its own colours: the light-theme file, swapped for its dark variant on dark surfaces. */
+.settings-brand-logo-color { display:block; height:24px; object-fit:contain; object-position:left center; }
+.settings-brand-logo-color.is-dark, html[data-theme="dark"] .settings-brand-logo-color:not(.is-dark) { display:none; }
+html[data-theme="dark"] .settings-brand-logo-color.is-dark { display:block; }
+.settings-heading-link { font-size:var(--ui-text-body); line-height:24px; font-weight:500; }
+.settings-heading-actions { display:flex; align-items:center; flex:none; margin-inline-start:auto; align-self:center; }
+@media(max-width:639px) { .settings-card-heading:has(.settings-heading-actions) { flex-wrap:wrap; } .settings-heading-actions { margin-inline-start:36px; } }
+.settings-field { max-width: 100%; margin-top: var(--ui-section-gap); }
+.settings-form { width: 100%; }
+.settings-form .input { min-height: var(--ui-input-height); }
+.settings-form input[type="checkbox"], .settings-form input[type="radio"] { width: 16px; height: 16px; accent-color: var(--color-indigo-600); flex-shrink: 0; }
+.settings-label { font-size: var(--ui-text-body); font-weight: 500; color: var(--color-gray-700); }
+.settings-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--color-gray-200); }
+.ui-action { display: inline-flex; align-items: center; justify-content: center; gap:var(--ui-action-gap); --sq-r:8px; border: 1px solid var(--color-gray-200); background: var(--surface); color: var(--color-gray-700); font-size:var(--ui-text-control); font-weight:500; line-height: 20px; cursor: pointer; transition: background 140ms, border-color 140ms, box-shadow 140ms; }
+.ui-action[data-variant="primary"] { color: var(--accent-on-solid); background: var(--accent-color); border-color: var(--accent-color); }
+.ui-action[data-variant="danger"] { color: var(--color-red-600); background: var(--color-red-50); border-color: color-mix(in srgb, var(--color-red-600) 22%, transparent); }
+.ui-action[data-variant="ghost"] { background: transparent; border-color: transparent; }
+.ui-action:hover:not(:disabled) { background: var(--color-gray-100); color: var(--color-gray-900); border-color: var(--analytics-accent); box-shadow: 0 1px 3px rgb(0 0 0 / .06); }
+.ui-action[data-variant="primary"]:hover:not(:disabled) { background: var(--accent-hover); color: var(--accent-on-solid); }
+/* A destructive action keeps its red edge on hover; the accent ring is for neutral actions. */
+.ui-action[data-variant="danger"]:hover:not(:disabled) { background: var(--color-red-50); color: var(--color-red-600); border-color: color-mix(in srgb, var(--color-red-600) 45%, transparent); }
+.ui-action:disabled, fieldset:disabled .ui-action { opacity: .45; cursor: not-allowed; box-shadow: none; }
+.ui-action[aria-busy="true"]:disabled { opacity:1; cursor:wait; }
+.button-spinner { flex:none; width:16px; height:16px; animation:button-spin .75s linear infinite; }
+@keyframes button-spin { to { transform:rotate(360deg); } }
+/* The label keeps its width and the spinner takes its place. */
+.ui-action.is-spinning { position:relative; color:transparent; cursor:wait; }
+.ui-action.is-spinning > .button-spinner { position:absolute; inset:0; margin:auto; color:var(--color-gray-600); }
+label.ui-action.is-spinning { pointer-events:none; }
+.ui-action:focus-visible, .settings-nav-link:focus-visible, .settings-content a:focus-visible { outline: 3px solid color-mix(in srgb, var(--analytics-accent) 35%, transparent); outline-offset: 3px; }
+.ui-action[data-variant="danger"]:focus-visible { outline-color: color-mix(in srgb, var(--color-red-600) 30%, transparent); }
+.settings-content a:not(.btn) { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-text); font-weight: 500; text-underline-offset: 4px; }
+.settings-content a:hover { text-decoration: underline; }
+.settings-content a.btn { min-height: var(--ui-control-height); font-size:var(--ui-text-body); gap: 8px; }
+.settings-empty { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 100px; color: var(--color-gray-500); font-size:var(--ui-text-body); }
+@media(max-width:639px) {
+  .settings-actions .ui-action { flex: 1 1 auto; }
+  .settings-card-icon { width: 32px; height: 32px; flex-basis: 32px; }
+}
+@media(prefers-reduced-motion:reduce) { .ui-action,.settings-nav-link { transition: none; } }
+
+/* Settings content groups keep controls, feedback and help visually separate. */
+.backup-result-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0; overflow-wrap: anywhere; }
+.backup-result-row > div { flex: 1 1 180px; min-width: 0; }
+.settings-feedback { margin-top: 16px; padding: 12px 14px; background: var(--analytics-tint); color: var(--accent-text); --sq-r:15px; font-size:var(--ui-text-body); overflow-wrap: anywhere; }
+.settings-feedback.is-error { color: var(--color-red-600); background: var(--color-red-50); }
+html[data-theme="dark"] :is(.ui-action[data-variant="danger"], .btn-danger, .settings-feedback.is-error) {
+  background: color-mix(in srgb, var(--color-red-500) 14%, var(--surface));
+  color: #fca5a5;
+  border-color: color-mix(in srgb, var(--color-red-500) 32%, transparent);
+}
+html[data-theme="dark"] :is(.ui-action[data-variant="danger"], .btn-danger):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-red-500) 20%, var(--surface));
+  color: #fecaca;
+}
+.settings-content label.btn { min-height: var(--ui-control-height); padding: 9px 14px; font-size:var(--ui-text-body); }

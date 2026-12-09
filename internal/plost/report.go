@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	eventingest "github.com/plost-dev/plost/internal/ingest"
 	"github.com/plost-dev/plost/internal/reportquery"
 )
 
@@ -158,7 +159,23 @@ func parseRangeAt(q url.Values, zone string, now time.Time) (Range, error) {
 	return r, nil
 }
 
-var filterColumns = map[string]string{"source": "referrer_source", "page": "pathname", "country": "country_code", "region": "region", "browser": "browser", "os": "os", "device": "device", "language": "language", "screen": "screen", "hostname": "hostname"}
+var filterColumns = map[string]string{
+	"source":       "referrer_source",
+	"utm_source":   "utm_source",
+	"utm_medium":   "utm_medium",
+	"utm_campaign": "utm_campaign",
+	"page":         "pathname",
+	"country":      "country_code",
+	"region":       "region",
+	"city":         "city",
+	"browser":      "browser",
+	"os":           "os",
+	"device":       "device",
+	"language":     "language",
+	"screen":       "screen",
+	"hostname":     "hostname",
+	"title":        "title",
+}
 
 func where(site int64, r Range, q url.Values) (string, []any) {
 	w := "site_id=? AND timestamp>=? AND timestamp<?"
@@ -171,11 +188,15 @@ func where(site int64, r Range, q url.Values) (string, []any) {
 		w += " AND events_v2.id<=?"
 		args = append(args, *r.maxEventID)
 	}
-	for _, k := range []string{"source", "page", "country", "region", "browser", "os", "device", "language", "screen", "hostname"} {
+	for _, k := range []string{"source", "utm_source", "utm_medium", "utm_campaign", "page", "country", "region", "city", "browser", "os", "device", "language", "screen", "hostname", "title"} {
 		if values, ok := q[k]; ok && len(values) > 0 {
 			w += " AND " + filterColumns[k] + "=?"
 			args = append(args, short(values[0], 2048))
 		}
+	}
+	if values, ok := q["channel"]; ok && len(values) > 0 && values[0] != "" {
+		w += " AND (" + channelSQL + ")=?"
+		args = append(args, short(values[0], 64))
 	}
 	return w, args
 }
@@ -313,7 +334,7 @@ func (a *App) series(ctx context.Context, site int64, r Range, q url.Values) ([]
 		t := time.Unix(earliest.Int64, 0).In(start.Location())
 		start = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
 	}
-	bounds, hourly, err := seriesBounds(start, r.To, q.Get("interval"))
+	bounds, _, err := seriesBounds(start, r.To, q.Get("interval"))
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +346,7 @@ func (a *App) series(ctx context.Context, site int64, r Range, q url.Values) ([]
 		return points, nil
 	}
 	if a.cfg.DatabaseEngine == "opendb" {
-		return a.nativeSeries(ctx, site, r, q, bounds, hourly)
+		return a.nativeSeries(ctx, site, r, q, bounds)
 	}
 	// Explicit calendar boundaries keep daily grouping correct across DST and non-hour timezones.
 	caseSQL := "CASE"
@@ -447,7 +468,7 @@ func (a *App) computeReport(ctx context.Context, site Site, rng Range, q url.Val
 	if rng.Period != "all" {
 		prev := previousReportRange(rng)
 		tasks = append(tasks, func(ctx context.Context) (err error) {
-			result.Previous, err = a.overview(ctx, site.ID, prev, q)
+			result.Previous, err = a.rangeOverview(ctx, site.ID, prev, q)
 			return
 		})
 	}
@@ -514,7 +535,7 @@ func (a *App) activity(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	where, args := where(s.ID, rng, r.URL.Query())
-	rows, err := a.rdb.QueryContext(r.Context(), "SELECT timestamp,name,pathname,referrer_source,country_code,browser,os,device,screen FROM events_v2 WHERE "+where+" ORDER BY timestamp DESC,id DESC LIMIT 201", args...)
+	rows, err := a.rdb.QueryContext(r.Context(), "SELECT timestamp,name,pathname,referrer_source,country_code,region,city,city_zh,browser,os,device,screen,utm_source,utm_medium,utm_campaign FROM events_v2 WHERE "+where+" ORDER BY timestamp DESC,id DESC LIMIT 201", args...)
 	if err != nil {
 		return err
 	}
@@ -522,11 +543,28 @@ func (a *App) activity(w http.ResponseWriter, r *http.Request) error {
 	result := []map[string]any{}
 	for rows.Next() {
 		var at int64
-		var name, page, source, country, browser, osName, device, screen string
-		if err := rows.Scan(&at, &name, &page, &source, &country, &browser, &osName, &device, &screen); err != nil {
+		var name, page, source, country, region, city, cityZh, browser, osName, device, screen, utmSource, utmMedium, utmCampaign string
+		if err := rows.Scan(&at, &name, &page, &source, &country, &region, &city, &cityZh, &browser, &osName, &device, &screen, &utmSource, &utmMedium, &utmCampaign); err != nil {
 			return err
 		}
-		result = append(result, map[string]any{"at": at, "name": name, "page": page, "source": source, "country": country, "browser": browser, "os": osName, "device": device, "screen": screen})
+		result = append(result, map[string]any{
+			"at":          at,
+			"name":        name,
+			"page":        page,
+			"source":      source,
+			"country":     country,
+			"region":      region,
+			"city":        city,
+			"cityLabel":   cityZh,
+			"browser":     browser,
+			"os":          osName,
+			"device":      device,
+			"screen":      screen,
+			"utmSource":   utmSource,
+			"utmMedium":   utmMedium,
+			"utmCampaign": utmCampaign,
+			"channel":     eventingest.ClassifyChannel(source, utmMedium),
+		})
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -535,8 +573,9 @@ func (a *App) activity(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a *App) statsAPI(w http.ResponseWriter, r *http.Request) error {
-	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if token == r.Header.Get("Authorization") {
+	authHeader := r.Header.Get("Authorization")
+	token := strings.TrimPrefix(authHeader, "Bearer ")
+	if token == authHeader || token == "" {
 		return failure(401, "需要 Bearer API Key")
 	}
 	// An API key, or a share link's credential as before API keys existed.
@@ -566,26 +605,60 @@ func (a *App) statsAPI(w http.ResponseWriter, r *http.Request) error {
 	if period != "summary" && period != "live" && period != "today" && period != "yesterday" {
 		return failure(400, "不支持的统计时间范围")
 	}
-	today, _ := parseRange(url.Values{"period": {"today"}}, s.Timezone)
-	yesterday, _ := parseRange(url.Values{"period": {"yesterday"}}, s.Timezone)
-	t, err := a.overview(r.Context(), s.ID, today, nil)
-	if err != nil {
-		return err
+	statsOverview := func(rng Range, o Overview) map[string]any {
+		return map[string]any{"date": rng.From.Format("2006-01-02"), "visitors": o.Visitors, "visits": o.Visits, "pageviews": o.Pageviews}
 	}
-	y, err := a.overview(r.Context(), s.ID, yesterday, nil)
-	if err != nil {
-		return err
-	}
-	todayData := map[string]any{"date": today.From.Format("2006-01-02"), "visitors": t.Visitors, "visits": t.Visits, "pageviews": t.Pageviews}
-	yesterdayData := map[string]any{"date": yesterday.From.Format("2006-01-02"), "visitors": y.Visitors, "visits": y.Visits, "pageviews": y.Pageviews}
-	var data any = map[string]any{"online": t.Online, "today": todayData, "yesterday": yesterdayData}
+	var data any
 	switch period {
 	case "live":
-		data = map[string]int64{"online": t.Online}
+		online, err := a.onlineNow(r.Context(), s.ID, nil)
+		if err != nil {
+			return err
+		}
+		data = map[string]int64{"online": online}
 	case "today":
-		data = todayData
+		today, err := parseRange(url.Values{"period": {"today"}}, s.Timezone)
+		if err != nil {
+			return err
+		}
+		t, err := a.rangeOverview(r.Context(), s.ID, today, nil)
+		if err != nil {
+			return err
+		}
+		data = statsOverview(today, t)
 	case "yesterday":
-		data = yesterdayData
+		yesterday, err := parseRange(url.Values{"period": {"yesterday"}}, s.Timezone)
+		if err != nil {
+			return err
+		}
+		y, err := a.rangeOverview(r.Context(), s.ID, yesterday, nil)
+		if err != nil {
+			return err
+		}
+		data = statsOverview(yesterday, y)
+	case "summary":
+		today, err := parseRange(url.Values{"period": {"today"}}, s.Timezone)
+		if err != nil {
+			return err
+		}
+		yesterday, err := parseRange(url.Values{"period": {"yesterday"}}, s.Timezone)
+		if err != nil {
+			return err
+		}
+		var online int64
+		var t, y Overview
+		if err := parallel(r.Context(),
+			func(ctx context.Context) (err error) { online, err = a.onlineNow(ctx, s.ID, nil); return },
+			func(ctx context.Context) (err error) { t, err = a.rangeOverview(ctx, s.ID, today, nil); return },
+			func(ctx context.Context) (err error) { y, err = a.rangeOverview(ctx, s.ID, yesterday, nil); return },
+		); err != nil {
+			return err
+		}
+		data = map[string]any{
+			"online":    online,
+			"today":     statsOverview(today, t),
+			"yesterday": statsOverview(yesterday, y),
+		}
 	}
 	return jsonResponse(w, map[string]any{"apiVersion": "1", "site": map[string]string{"domain": s.Domain, "timezone": s.Timezone}, "period": period, "generatedAt": time.Now().UTC().Format(time.RFC3339), "onlineWindowSeconds": 300, "data": data})
 }
@@ -599,6 +672,16 @@ func (a *App) exportCSV(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	extra, err := a.selectedReportDetails(r.Context(), s, report.Range, r.URL.Query(), map[string]bool{
+		"channels": true, "aiSources": true, "utm": true, "utmMediums": true, "campaigns": true,
+	}, time.Now(), nil)
+	if err != nil {
+		return err
+	}
+	detailRows := func(key string) []Row {
+		rows, _ := extra[key].([]Row)
+		return rows
+	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="plost-report.csv"`)
 	c := csv.NewWriter(w)
@@ -607,7 +690,22 @@ func (a *App) exportCSV(w http.ResponseWriter, r *http.Request) error {
 	for _, section := range []struct {
 		name string
 		rows []Row
-	}{{"sources", report.Sources}, {"pages", report.Pages}, {"countries", report.Countries}, {"browsers", report.Browsers}, {"os", report.OS}, {"devices", report.Devices}, {"languages", report.Languages}, {"screens", report.Screens}} {
+	}{
+		{"sources", report.Sources},
+		{"channels", detailRows("channels")},
+		{"ai_sources", detailRows("aiSources")},
+		{"utm_sources", detailRows("utm")},
+		{"utm_mediums", detailRows("utmMediums")},
+		{"utm_campaigns", detailRows("campaigns")},
+		{"pages", report.Pages},
+		{"countries", report.Countries},
+		{"browsers", report.Browsers},
+		{"os", report.OS},
+		{"devices", report.Devices},
+		{"languages", report.Languages},
+		{"screens", report.Screens},
+		{"events", report.Events},
+	} {
 		for _, row := range section.rows {
 			name := row.Name
 			if strings.HasPrefix(name, "=") || strings.HasPrefix(name, "+") || strings.HasPrefix(name, "-") || strings.HasPrefix(name, "@") || strings.HasPrefix(name, "\t") || strings.HasPrefix(name, "\r") {
@@ -622,8 +720,282 @@ func (a *App) exportCSV(w http.ResponseWriter, r *http.Request) error {
 	return c.Error()
 }
 
+func escapeCSVCell(value string) string {
+	if strings.HasPrefix(value, "=") || strings.HasPrefix(value, "+") || strings.HasPrefix(value, "-") || strings.HasPrefix(value, "@") || strings.HasPrefix(value, "\t") || strings.HasPrefix(value, "\r") {
+		return "'" + value
+	}
+	return value
+}
+
+func (a *App) exportRawEventsCSV(w http.ResponseWriter, r *http.Request) error {
+	s, err := readSite(r.Context(), a.db, r.PathValue("domain"))
+	if err != nil {
+		return failure(404, "网站不存在")
+	}
+	rng, err := parseRange(r.URL.Query(), s.Timezone)
+	if err != nil {
+		return err
+	}
+	whereSQL, args := where(s.ID, rng, r.URL.Query())
+	rows, err := a.rdb.QueryContext(r.Context(),
+		"SELECT timestamp,name,hostname,pathname,referrer,referrer_source,country_code,region,city,city_zh,browser,os,device,language,screen,title,utm_source,utm_medium,utm_campaign,"+visitorSQL+",session_id FROM events_v2 WHERE "+whereSQL+" ORDER BY timestamp ASC,id ASC LIMIT 100000",
+		args...,
+	)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="plost-events.csv"`)
+	c := csv.NewWriter(w)
+	defer c.Flush()
+	_ = c.Write([]string{
+		"timestamp", "name", "hostname", "pathname", "referrer", "referrer_source",
+		"country", "region", "city", "city_zh", "browser", "os", "device",
+		"language", "screen", "title", "utm_source", "utm_medium", "utm_campaign",
+		"visitor", "session",
+	})
+	for rows.Next() {
+		var ts int64
+		var name, host, page, ref, src, country, region, city, cityZh, browser, osName, device, lang, screen, title, uSrc, uMed, uCmp, visitor, session string
+		if err := rows.Scan(&ts, &name, &host, &page, &ref, &src, &country, &region, &city, &cityZh, &browser, &osName, &device, &lang, &screen, &title, &uSrc, &uMed, &uCmp, &visitor, &session); err != nil {
+			return err
+		}
+		record := []string{
+			time.Unix(ts, 0).UTC().Format(time.RFC3339),
+			escapeCSVCell(name),
+			escapeCSVCell(host),
+			escapeCSVCell(page),
+			escapeCSVCell(ref),
+			escapeCSVCell(src),
+			escapeCSVCell(country),
+			escapeCSVCell(region),
+			escapeCSVCell(city),
+			escapeCSVCell(cityZh),
+			escapeCSVCell(browser),
+			escapeCSVCell(osName),
+			escapeCSVCell(device),
+			escapeCSVCell(lang),
+			escapeCSVCell(screen),
+			escapeCSVCell(title),
+			escapeCSVCell(uSrc),
+			escapeCSVCell(uMed),
+			escapeCSVCell(uCmp),
+			escapeCSVCell(visitor),
+			escapeCSVCell(session),
+		}
+		if err := c.Write(record); err != nil {
+			return err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	c.Flush()
+	return c.Error()
+}
+
 func (a *App) openapi(w http.ResponseWriter, r *http.Request) {
-	_ = jsonResponse(w, map[string]any{"openapi": "3.1.0", "info": map[string]string{"title": "Plost Go statistics API", "version": "0.1.0"}, "paths": map[string]any{"/api/v1/stats": map[string]any{"get": map[string]any{"summary": "Online, today and yesterday metrics for the API key's site", "security": []any{map[string]any{"bearerAuth": []string{}}}, "responses": map[string]any{"200": map[string]any{"description": "Site statistics"}, "401": map[string]any{"description": "Missing, invalid or deleted API key"}}}}}, "components": map[string]any{"securitySchemes": map[string]any{"bearerAuth": map[string]string{"type": "http", "scheme": "bearer"}}}})
+	sec := []any{map[string]any{"bearerAuth": []string{}}}
+	domainParam := map[string]any{
+		"name":        "domain",
+		"in":          "query",
+		"required":    false,
+		"description": "Optional verification against the API key's scoped domain.",
+		"schema":      map[string]any{"type": "string"},
+	}
+	periodParam := func(def string) map[string]any {
+		return map[string]any{
+			"name":     "period",
+			"in":       "query",
+			"required": false,
+			"schema":   map[string]any{"type": "string", "enum": []string{"today", "yesterday", "24h", "7d", "30d", "all"}, "default": def},
+		}
+	}
+	limitParam := map[string]any{
+		"name":     "limit",
+		"in":       "query",
+		"required": false,
+		"schema":   map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
+	}
+	topParams := []map[string]any{
+		{
+			"name":     "dimension",
+			"in":       "query",
+			"required": false,
+			"schema":   map[string]any{"type": "string", "enum": v1TopDimensionNames, "default": "pages"},
+		},
+		periodParam("30d"),
+		limitParam,
+		domainParam,
+	}
+	for _, key := range v1TopFilterKeys {
+		topParams = append(topParams, map[string]any{
+			"name":     key,
+			"in":       "query",
+			"required": false,
+			"schema":   map[string]any{"type": "string"},
+		})
+	}
+	_ = jsonResponse(w, map[string]any{
+		"openapi": "3.1.0",
+		"info":    map[string]string{"title": "Plost Go statistics API", "version": "0.3.0"},
+		"paths": map[string]any{
+			"/api/v1/stats": map[string]any{
+				"get": map[string]any{
+					"summary":  "Online, today and yesterday metrics for the API key's site",
+					"security": sec,
+					"parameters": []map[string]any{
+						{
+							"name":     "period",
+							"in":       "query",
+							"required": false,
+							"schema":   map[string]any{"type": "string", "enum": []string{"summary", "live", "today", "yesterday"}, "default": "summary"},
+						},
+						domainParam,
+					},
+					"responses": map[string]any{
+						"200": map[string]any{"description": "Site statistics"},
+						"400": map[string]any{"description": "Invalid query parameter or period"},
+						"401": map[string]any{"description": "Missing, invalid or deleted API key"},
+						"403": map[string]any{"description": "Domain does not match API key scope"},
+						"429": map[string]any{"description": "Rate limit exceeded"},
+					},
+				},
+			},
+			"/api/v1/metrics": map[string]any{
+				"get": map[string]any{
+					"summary":  "Exact metrics within a Unix-second window [from, to)",
+					"security": sec,
+					"parameters": []map[string]any{
+						{"name": "from", "in": "query", "required": true, "schema": map[string]any{"type": "integer", "minimum": 0}},
+						{"name": "to", "in": "query", "required": true, "schema": map[string]any{"type": "integer", "minimum": 0}},
+						domainParam,
+					},
+					"responses": map[string]any{
+						"200": map[string]any{"description": "Window metrics"},
+						"400": map[string]any{"description": "Invalid parameters or time window"},
+						"401": map[string]any{"description": "Missing, invalid or deleted API key"},
+						"403": map[string]any{"description": "Domain does not match API key scope"},
+						"429": map[string]any{"description": "Rate limit exceeded"},
+					},
+				},
+			},
+			"/api/v1/pages": map[string]any{
+				"get": map[string]any{
+					"summary":  "Single-page counters (?path=...) or top pages ranking",
+					"security": sec,
+					"parameters": []map[string]any{
+						{"name": "path", "in": "query", "required": false, "schema": map[string]any{"type": "string", "minLength": 1, "maxLength": 2048}},
+						periodParam("30d"),
+						limitParam,
+						domainParam,
+					},
+					"responses": map[string]any{
+						"200": map[string]any{"description": "Page counters or top pages list"},
+						"400": map[string]any{"description": "Invalid query parameter"},
+						"401": map[string]any{"description": "Missing, invalid or deleted API key"},
+						"403": map[string]any{"description": "Domain does not match API key scope"},
+						"429": map[string]any{"description": "Rate limit exceeded"},
+					},
+				},
+			},
+			"/api/v1/top": map[string]any{
+				"get": map[string]any{
+					"summary":    "Top rankings by dimension with optional report filters",
+					"security":   sec,
+					"parameters": topParams,
+					"responses": map[string]any{
+						"200": map[string]any{"description": "Dimension ranking rows"},
+						"400": map[string]any{"description": "Unsupported dimension, period or filter parameter"},
+						"401": map[string]any{"description": "Missing, invalid or deleted API key"},
+						"403": map[string]any{"description": "Domain does not match API key scope"},
+						"429": map[string]any{"description": "Rate limit exceeded"},
+					},
+				},
+			},
+			"/api/v1/badge.svg": map[string]any{
+				"get": map[string]any{
+					"summary":  "Embeddable SVG badge (public site via ?site= or private site via Bearer API key)",
+					"security": []any{map[string]any{}, map[string]any{"bearerAuth": []string{}}},
+					"parameters": []map[string]any{
+						{"name": "site", "in": "query", "required": false, "schema": map[string]any{"type": "string"}},
+						{"name": "metric", "in": "query", "required": false, "schema": map[string]any{"type": "string", "enum": []string{"online", "visitors", "pageviews"}, "default": "visitors"}},
+						periodParam("today"),
+						{"name": "color", "in": "query", "required": false, "schema": map[string]any{"type": "string", "default": "6d5dfc"}},
+						{"name": "label", "in": "query", "required": false, "schema": map[string]any{"type": "string", "maxLength": 40}},
+					},
+					"responses": map[string]any{
+						"200": map[string]any{"description": "SVG badge image"},
+						"400": map[string]any{"description": "Invalid metric or period"},
+						"401": map[string]any{"description": "Authentication or public site parameter required"},
+						"403": map[string]any{"description": "Domain does not match API key scope"},
+						"404": map[string]any{"description": "Site not found or private"},
+						"429": map[string]any{"description": "Rate limit exceeded"},
+					},
+				},
+			},
+			"/api/v1/bot-hit": map[string]any{
+				"post": map[string]any{
+					"summary":  "Push AI crawler & agent requests from reverse proxy or edge middleware",
+					"security": sec,
+					"responses": map[string]any{
+						"200": map[string]any{"description": "Recorded/ignored hit summary"},
+						"400": map[string]any{"description": "Invalid payload"},
+						"401": map[string]any{"description": "Missing, invalid or deleted API key"},
+						"429": map[string]any{"description": "Rate limit exceeded"},
+					},
+				},
+			},
+			"/api/v1/revenue": map[string]any{
+				"post": map[string]any{
+					"summary":  "Record revenue conversion events or Stripe checkout.session.completed webhooks",
+					"security": sec,
+					"responses": map[string]any{
+						"200": map[string]any{"description": "Recorded or deduplicated confirmation"},
+						"400": map[string]any{"description": "Invalid amount or payload"},
+						"401": map[string]any{"description": "Missing, invalid or deleted API key"},
+						"429": map[string]any{"description": "Rate limit exceeded"},
+					},
+				},
+			},
+			"/api/v1/mcp": map[string]any{
+				"post": map[string]any{
+					"summary":  "Read-only JSON-RPC 2.0 MCP endpoint scoped to the Bearer API key's site",
+					"security": sec,
+					"requestBody": map[string]any{
+						"required": true,
+						"content": map[string]any{
+							"application/json": map[string]any{
+								"schema": map[string]any{
+									"type":     "object",
+									"required": []string{"jsonrpc", "method"},
+									"properties": map[string]any{
+										"jsonrpc": map[string]any{"type": "string", "const": "2.0"},
+										"id":      map[string]any{},
+										"method":  map[string]any{"type": "string"},
+										"params":  map[string]any{"type": "object"},
+									},
+								},
+							},
+						},
+					},
+					"responses": map[string]any{
+						"200": map[string]any{"description": "JSON-RPC 2.0 response"},
+						"202": map[string]any{"description": "JSON-RPC 2.0 notification accepted"},
+						"401": map[string]any{"description": "Missing, invalid or deleted API key"},
+						"429": map[string]any{"description": "Rate limit exceeded"},
+					},
+				},
+			},
+		},
+		"components": map[string]any{
+			"securitySchemes": map[string]any{
+				"bearerAuth": map[string]string{"type": "http", "scheme": "bearer"},
+			},
+		},
+	})
 }
 
 // regions counts the visitors of each province or state with a recorded one. The busiest come first; the map only

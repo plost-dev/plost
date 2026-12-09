@@ -1,6 +1,7 @@
 package plost
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 )
@@ -31,6 +32,35 @@ func (a *App) overviewCharts(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	type siteSummary struct {
+		over Overview
+		old  Overview
+	}
+	parts := make([]siteSummary, len(sites))
+	tasks := make([]func(context.Context) error, len(sites))
+	for i := range sites {
+		idx := i
+		s := sites[idx]
+		tasks[idx] = func(ctx context.Context) error {
+			day, err := parseRange(url.Values{"period": {"24h"}}, s.Timezone)
+			if err != nil {
+				return err
+			}
+			over, err := a.overview(ctx, s.ID, day, nil)
+			if err != nil {
+				return err
+			}
+			old, err := a.rangeOverview(ctx, s.ID, previousReportRange(day), nil)
+			if err != nil {
+				return err
+			}
+			parts[idx] = siteSummary{over: over, old: old}
+			return nil
+		}
+	}
+	if err := parallel(r.Context(), tasks...); err != nil {
+		return err
+	}
 	out := OverviewCharts{}
 	add := func(to *Overview, o Overview) {
 		to.Visitors += o.Visitors
@@ -38,21 +68,9 @@ func (a *App) overviewCharts(w http.ResponseWriter, r *http.Request) error {
 		to.Pageviews += o.Pageviews
 		to.Online += o.Online
 	}
-	for _, s := range sites {
-		day, err := parseRange(url.Values{"period": {"24h"}}, s.Timezone)
-		if err != nil {
-			return err
-		}
-		over, err := a.overview(r.Context(), s.ID, day, nil)
-		if err != nil {
-			return err
-		}
-		old, err := a.overview(r.Context(), s.ID, Range{From: day.From.Add(-day.To.Sub(day.From)), To: day.From}, nil)
-		if err != nil {
-			return err
-		}
-		add(&out.Totals, over)
-		add(&out.Previous, old)
+	for _, part := range parts {
+		add(&out.Totals, part.over)
+		add(&out.Previous, part.old)
 	}
 	return jsonResponse(w, out)
 }

@@ -1,0 +1,195 @@
+/* Add a website (2026-12-06): one centred 680px column (title, steps, card), over
+   blueprint lines drawn a shade darker than the page: dashed guides, accent corner marks, crosshairs and edge ticks. */
+.management-shell:has(.new-site-page) { overflow-x:clip; }
+.management-shell > main:has(> .new-site-page) { display:grid; padding-bottom:0; }
+/* Center the form card + crosshairs vertically in the middle viewport area between header and footer while keeping
+   the title and step bar anchored cleanly above it across all wizard steps. */
+.new-site-page { position:relative; isolation:isolate; display:grid; justify-items:center; padding:0; }
+.new-site-wizard { display:grid; grid-template-columns:minmax(0, 1fr); grid-template-rows:minmax(min-content, 1fr) auto minmax(52px, 1fr); max-width:680px; }
+.new-site-head { grid-row:1; align-self:end; padding-top:44px; }
+/* Inputs 42px, step buttons 46px (2026-12-07); 1px borderless-shadow card surface (2026-12-08). */
+.new-site-wizard .setup-card { --ui-input-height:42px; border:1px solid var(--color-gray-200); background:var(--surface); }
+.wizard-toggle-row { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.new-site-wizard .wizard-actions .ui-action { --control-size:46px; }
+/* The way back (返回站点 / 上一步) sits at the left edge; the way forward stays on the right. */
+.new-site-wizard .wizard-actions:not(.is-complete) > :first-child:not(:only-child) { margin-inline-end:auto; }
+.new-site-title { margin-bottom:22px; text-align:center; font-size:24px; line-height:32px; font-weight:700; color:var(--color-gray-900); }
+.new-site-blueprint { --bp-line:var(--color-gray-200); --bp-half:430px; --bp-edge:36px; position:absolute; z-index:-1; inset-block:0; inset-inline:calc(50% - 50vw); pointer-events:none; }
+/* Ruler ticks along the bottom and the left edge: a short one every 20px, a longer one every 100px. */
+.new-site-blueprint::before, .new-site-blueprint::after { content:""; position:absolute; }
+.new-site-blueprint::before { inset-inline:0; bottom:0; height:14px;
+  background:repeating-linear-gradient(90deg, var(--bp-line) 0 1px, transparent 1px 100px), repeating-linear-gradient(90deg, var(--bp-line) 0 1px, transparent 1px 20px) bottom / 100% 7px no-repeat; }
+.new-site-blueprint::after { inset-block:0; left:0; width:14px;
+  background:repeating-linear-gradient(var(--bp-line) 0 1px, transparent 1px 100px), repeating-linear-gradient(var(--bp-line) 0 1px, transparent 1px 20px) left / 7px 100% no-repeat; }
+.new-site-blueprint > :is(i, b) { position:absolute; display:block; }
+/* Dashed guides: two vertical beside the column, two horizontal above and below it. */
+.new-site-blueprint > i { background:repeating-linear-gradient(var(--bp-dir, 180deg), var(--bp-line) 0 4px, transparent 4px 12px); }
+.new-site-blueprint > i:nth-of-type(1), .new-site-blueprint > i:nth-of-type(2) { inset-block:0; width:1px; }
+.new-site-blueprint > i:nth-of-type(1) { left:calc(50% - var(--bp-half)); }
+.new-site-blueprint > i:nth-of-type(2) { left:calc(50% + var(--bp-half)); }
+.new-site-blueprint > i:nth-of-type(3), .new-site-blueprint > i:nth-of-type(4) { --bp-dir:90deg; inset-inline:0; height:1px; }
+.new-site-blueprint > i:nth-of-type(3) { top:var(--bp-edge); }
+.new-site-blueprint > i:nth-of-type(4) { bottom:var(--bp-edge); }
+/* Accent corner marks where the guides cross. */
+.new-site-blueprint > b { width:26px; height:26px; border:0 solid color-mix(in srgb, var(--accent-color) 55%, transparent); }
+.new-site-blueprint > b:nth-of-type(1) { left:calc(50% - var(--bp-half)); top:var(--bp-edge); border-width:1.5px 0 0 1.5px; }
+.new-site-blueprint > b:nth-of-type(2) { left:calc(50% + var(--bp-half) - 25px); top:var(--bp-edge); border-width:1.5px 1.5px 0 0; }
+.new-site-blueprint > b:nth-of-type(3) { left:calc(50% - var(--bp-half)); bottom:var(--bp-edge); border-width:0 0 1.5px 1.5px; }
+.new-site-blueprint > b:nth-of-type(4) { left:calc(50% + var(--bp-half) - 25px); bottom:var(--bp-edge); border-width:0 1.5px 1.5px 0; }
+/* Crosshairs outside the guides. */
+/* Crosshairs sit on the card's own middle, whatever its height. */
+.new-site-card { position:relative; grid-row:2; align-self:center; }
+.new-site-cross { position:absolute; z-index:-1; top:calc(50% - 46px); width:92px; height:92px; border:1px dashed var(--color-gray-300); border-radius:50%; pointer-events:none;
+  background:linear-gradient(var(--color-gray-300), var(--color-gray-300)) center / 32px 1px no-repeat, linear-gradient(var(--color-gray-300), var(--color-gray-300)) center / 1px 32px no-repeat; }
+.new-site-cross:nth-of-type(1) { left:calc(50% - 430px - 156px); }
+.new-site-cross:nth-of-type(2) { left:calc(50% + 430px + 64px); }
+.new-site-title { display:flex; align-items:center; justify-content:center; gap:10px; }
+.new-site-title-mark { --sq-r:8px; display:grid; place-items:center; width:28px; height:28px; background:color-mix(in srgb, var(--accent-color) 12%, transparent); color:var(--accent-text); font-size:13px; }
+.wizard-step-icon { margin-inline-end:6px; font-size:.85em; opacity:.7; }
+@media(max-width:1260px) { .new-site-cross { display:none; } }
+@media(max-width:940px) { .new-site-blueprint { display:none; } .new-site-page { padding:24px 0 40px; align-items:start; } .new-site-wizard { display:block; } .new-site-head { padding-top:0; } .new-site-title { justify-content:flex-start; } }
+.wizard-review { display:grid; border:1px solid var(--color-gray-200); border-radius:14px; font-size:var(--ui-text-body); line-height:var(--ui-line-body); }
+.wizard-review > div { display:grid; grid-template-columns:120px minmax(0,1fr); align-items:center; gap:var(--ui-gap-lg); min-height:52px; padding:12px 18px; }
+.wizard-review > div + div { border-top:1px solid var(--color-gray-200); }
+.wizard-review dt { color:var(--color-gray-500); }
+.wizard-review dd { margin:0; color:var(--color-gray-900); font-weight:500; text-align:end; overflow-wrap:anywhere; }
+@media(max-width:639px) { .wizard-review > div { grid-template-columns:minmax(0,1fr); gap:var(--ui-gap-xs); } .wizard-review dd { text-align:start; } }
+.wizard-steps {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.wizard-step {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  color: var(--color-gray-500);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.wizard-step.is-active {
+  color: var(--color-gray-900);
+  font-weight: 600;
+}
+
+.wizard-step.is-done {
+  color: var(--accent-text);
+}
+
+.wizard-index {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--color-gray-150);
+  font-size: 14px;
+  transition:background 500ms cubic-bezier(.22,1,.36,1), color 500ms cubic-bezier(.22,1,.36,1);
+}
+
+.wizard-step.is-active .wizard-index {
+  background: var(--accent-color);
+  color: var(--accent-on-solid);
+}
+.wizard-step.is-done .wizard-index { background:transparent; }
+.wizard-success-check { display:inline-flex; }
+.wizard-success-check svg { display:block; width:32px; height:32px; }
+.site-success-card { position:relative; overflow:hidden; }
+.wizard-complete { display:flex; flex-direction:column; align-items:center; gap:16px; padding:24px 0; text-align:center; }
+.wizard-complete-check svg { display:block; width:64px; height:64px; }
+.wizard-complete h2 { font-size:20px; font-weight:600; }
+.site-success-celebration { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.wizard-actions.is-complete { position:relative; z-index:1; justify-content:center; }
+
+.wizard-line {
+  flex: 1;
+  height: 2px;
+  background: var(--color-gray-200);
+  overflow:hidden;
+}
+.wizard-line > span { display:block; width:100%; height:100%; background:var(--accent-color); transform:scaleX(0); transform-origin:0 50%; transition:transform 500ms cubic-bezier(.22,1,.36,1); }
+.wizard-line.is-done > span { transform:scaleX(1); }
+/* Arriving at a step (2026-12-06): the line fills (500ms), then a ring is drawn round the number, then the accent
+   colour rises inside it and the number turns white. Steps shown without arriving (first load, going back) are solid at once. */
+.wizard-index { position:relative; isolation:isolate; }
+.wizard-ring { position:absolute; inset:0; width:100%; height:100%; transform:rotate(-90deg); pointer-events:none; opacity:0; }
+.wizard-ring circle { fill:none; stroke:var(--accent-color); stroke-width:2; stroke-linecap:round; stroke-dasharray:1; stroke-dashoffset:1; }
+.wizard-step.is-entering .wizard-index { background:var(--color-gray-150); color:var(--color-gray-500); transition:none; animation:wizard-number 220ms ease 1000ms both; }
+.wizard-step.is-entering .wizard-index::before { content:""; position:absolute; inset:0; z-index:-1; border-radius:inherit; background:var(--accent-color); clip-path:inset(100% 0 0 0); animation:wizard-fill 460ms cubic-bezier(.22,1,.36,1) 820ms both; }
+.wizard-step.is-entering .wizard-ring { opacity:1; }
+.wizard-step.is-entering .wizard-ring circle { animation:wizard-ring 480ms cubic-bezier(.65,0,.35,1) 380ms both; }
+@keyframes wizard-ring { to { stroke-dashoffset:0; } }
+@keyframes wizard-fill { to { clip-path:inset(0); } }
+@keyframes wizard-number { to { color:var(--accent-on-solid); } }
+@media(prefers-reduced-motion:reduce) {
+  .wizard-index, .wizard-line > span { transition:none; }
+  .wizard-step.is-entering .wizard-index { background:var(--accent-color); color:var(--accent-on-solid); animation:none; }
+  .wizard-step.is-entering .wizard-index::before, .wizard-step.is-entering .wizard-ring { display:none; }
+}
+
+.recovery-codes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem 0;
+  margin-top: 1.5rem;
+  padding: 0.85rem 0.5rem;
+  border: 2px dotted var(--color-gray-200);
+  --sq-r:8px;
+  background: var(--color-gray-50);
+  font-family: var(--ui-font-mono);
+  font-size: 1rem;
+  color: var(--color-gray-600);
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .settings-field {
+    width: 100%;
+  }
+}
+
+/* Shared surfaces keep navigation, dialogs, reports and forms in the same theme. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  /* Page #0a0a0a, cards #141414 (2026-12-07). The header matches the page; the two fills that sit on cards
+     (hover rows, chips) moved up with the card so they still show against it. */
+  --surface: #141414;
+  --header-surface: #0a0a0a;
+  --color-gray-50: #0a0a0a;
+  --color-gray-100: #1f1f1f;
+  --color-gray-150: #282828;
+  --color-gray-200: #2c2c2c;
+  --color-gray-300: #414141;
+  --color-gray-400: #929292;
+  --color-gray-500: #a6a6a6;
+  --color-gray-600: #b8b8b8;
+  --color-gray-700: #d0d0d0;
+  --color-gray-800: #e4e4e4;
+  --color-gray-900: #f5f5f5;
+}
+html[data-theme="dark"] .bg-white { background-color: var(--surface); }
+html[data-theme="dark"] .text-indigo-600 { color: var(--accent-text); }
+html[data-theme="dark"] :is(.text-red-600, .text-red-700) { color: #fda4af; }
+html[data-theme="dark"] .text-green-600 { color: #6ee7b7; }
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-focus);
+  outline-offset: 3px;
+}
+button:disabled { cursor: not-allowed; }
+.settings-modal-card { max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior:contain; }
+@media (max-width: 639px) {
+  .settings-modal { padding: 0.75rem; }
+  .settings-modal-body { padding: 1rem; }
+  .settings-modal-foot { padding: 0.75rem 1rem 1rem; flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+}
+
+html[data-theme="dark"] .bg-white\/90 { background-color: var(--surface); }
+@media (max-width: 639px) { .site-header-bar { grid-template-columns: auto 1fr; gap: 0.5rem; } }

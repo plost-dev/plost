@@ -1,6 +1,8 @@
 import { createFileRoute, getRouteApi, useRouter } from "@tanstack/react-router"
-import { AccountSecurity } from "~/components/AccountSecurity"
-import { PasskeyPanel } from "~/components/PasskeyPanel"
+import { Suspense, lazy } from "react"
+
+const LazyAccountSecurity = lazy(() => import("~/components/settings-chunk").then(m => ({ default: m.AccountSecurity })))
+const LazyPasskeyPanel = lazy(() => import("~/components/settings-chunk").then(m => ({ default: m.PasskeyPanel })))
 
 const settings = getRouteApi("/settings")
 
@@ -9,5 +11,5 @@ export const Route = createFileRoute("/settings/security")({ component: Security
 function SecurityPage() {
   const { data } = settings.useLoaderData()
   const router = useRouter()
-  return <><AccountSecurity user={data.user} onSaved={() => router.invalidate()} /><PasskeyPanel /></>
+  return <Suspense fallback={null}><LazyAccountSecurity user={data.user} onSaved={() => router.invalidate()} /><LazyPasskeyPanel /></Suspense>
 }

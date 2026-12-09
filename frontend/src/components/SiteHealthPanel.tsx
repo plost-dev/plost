@@ -4,7 +4,6 @@ import { useT, intlLocale } from "~/lib/i18n"
 import { expiryState } from "~/lib/site-check-view"
 import { formatTimestamp } from "~/lib/format"
 import type { SiteCheckReport } from "~/lib/site-checks"
-import "~/styles/site-health.css"
 
 function ExpiryCard({kind, date, error, stale, lastSuccessAt, now, registeredAt, registrar, validation}: {
   kind: "domain" | "certificate"; date?: string | null; error?: string | null; stale?: boolean; lastSuccessAt?: string; now: string;
@@ -71,6 +70,13 @@ export function SiteInfoPanel({report}: {report: SiteCheckReport}) {
 
 /** who.ga fills in domain expiry when the registry has none, so the settings heading credits it. */
 export function WhoGaCredit() {
-  const {t} = useT()
-  return <a className="settings-heading-link" href="https://who.ga" target="_blank" rel="noreferrer">{t("域名查询由 {0} 赞助", {0: "who.ga"})}</a>
+  return (
+    <a className="whoga-credit" href="https://who.ga" target="_blank" rel="noreferrer" aria-label="Powered by who.ga">
+      <span>Powered by</span>
+      <span className="whoga-credit-brand">
+        <img src="/brands/whoga.svg" width={18} height={18} alt="" aria-hidden="true" />
+        <span>who.ga</span>
+      </span>
+    </a>
+  )
 }

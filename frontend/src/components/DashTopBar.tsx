@@ -6,10 +6,11 @@ import { useT } from "~/lib/i18n"
 import { useEffect, useState, type ReactNode } from "react"
 import { SiteSwitcher } from "~/components/SiteSwitcher"
 import { ReportFilter } from "./ReportFilter"
-import { ActionLink } from "./ActionButton"
+import { ActionButton, ActionLink } from "./ActionButton"
+import { rawEventsCsvUrl } from "~/lib/actions"
 import type { SiteCheckReport } from "~/lib/site-checks"
 import { CHART_TYPES, CHART_TYPE_LABEL, type ChartType } from "~/lib/chart-type-preference"
-import { TRAFFIC_METRICS, type TrafficMetric } from "~/components/TrendChart"
+import { TRAFFIC_METRICS, type TrafficMetric } from "~/lib/traffic-metrics"
 import { INTERVAL_LABEL, PERIOD_LABEL, availableIntervals, intervalStorageKey, periodLabel, type DashSearch, type Interval, type Period } from "~/lib/range"
 
 const GROUPS: Period[][] = [
@@ -38,9 +39,19 @@ const HINT: Partial<Record<Period, string>> = {
 
 const FILTERS: Array<{ key: keyof DashSearch, label: string }> = [
   { key: "page", label: "页面" },
+  { key: "hostname", label: "主机名" },
+  { key: "title", label: "标题" },
   { key: "source", label: "来源" },
+  { key: "channel", label: "渠道" },
+  { key: "utm_source", label: "UTM 来源" },
+  { key: "utm_medium", label: "UTM 媒介" },
+  { key: "utm_campaign", label: "UTM 活动" },
   { key: "country", label: "国家/地区" },
+  { key: "region", label: "地区" },
+  { key: "city", label: "城市" },
+  { key: "language", label: "语言" },
   { key: "device", label: "设备" },
+  { key: "screen", label: "屏幕" },
   { key: "browser", label: "浏览器" },
   { key: "os", label: "操作系统" },
 ]
@@ -69,7 +80,7 @@ export function DashTopBar({
   onPeriod: (next: Partial<DashSearch>) => void
   readonly?: boolean
   canManage?: boolean
-  filterOptions?: Partial<Record<keyof DashSearch, Array<{name:string;label?:string}>>>
+  filterOptions?: Partial<Record<keyof DashSearch, Array<{name:string;label?:string;code?:string}>>>
   exporting?: boolean
   onFilterOption?: (key:keyof DashSearch|null) => void
   filterStatus?: ReactNode
@@ -136,7 +147,7 @@ export function DashTopBar({
   const httpLabel = !health?.enabled ? t("已暂停") : fresh ? (health?.content && latest?.status === 200 ? t(latest.ok ? "页面正常" : "页面异常") : `HTTP ${latest?.status ?? "—"}`) : t("等待检查")
 
   return (
-    <div className="dash-toolbar col-span-full flex w-full min-w-0 flex-wrap items-center gap-x-1 gap-y-2 py-1 md:gap-x-2.5">
+    <div className="squircle dash-toolbar col-span-full flex w-full min-w-0 flex-wrap items-center gap-x-1 gap-y-2 md:gap-x-2.5">
       <div className="dash-identity">
         <SiteSwitcher domain={domain} readonly={readonly} />
         {filters}
@@ -197,7 +208,7 @@ export function DashTopBar({
                   <label className="block text-xs">{t("开始日期")}<input required aria-label={t("开始日期")} className="squircle input mt-1" type="date" value={customFrom} onInput={e=>setCustomFrom(e.currentTarget.value)} onChange={e=>setCustomFrom(e.target.value)} /></label>
                   <label className="block text-xs">{t("结束日期")}<input required aria-label={t("结束日期")} className="squircle input mt-1" type="date" min={customFrom || undefined} value={customTo} onInput={e=>setCustomTo(e.currentTarget.value)} onChange={e=>setCustomTo(e.target.value)} /></label>
                   {customFrom && customTo && customFrom>customTo ? <p role="alert" className="text-xs text-red-600">{t("结束日期不能早于开始日期")}</p> : null}
-                  <button type="submit" className="squircle btn btn-primary w-full" disabled={!isDateRange(customFrom,customTo)}>{t("应用日期")}</button>
+                  <ActionButton type="submit" className="btn btn-primary w-full" disabled={!isDateRange(customFrom,customTo)}>{t("应用日期")}</ActionButton>
                 </form>
               ) : GROUPS.map((group, i) => (
                 <div key={i}>
@@ -317,6 +328,18 @@ export function DashTopBar({
                   <span className="text-sm">{t(exporting ? "加载中…" : "导出统计")}</span>
                   
                 </button>
+                {!readonly ? (
+                  <button
+                    type="button"
+                    className="squircle control-menu-item flex w-full items-center justify-between rounded-md px-4 py-2.5 text-sm leading-tight hover:bg-gray-100 hover:text-gray-900"
+                    onClick={() => {
+                      setOpen(null)
+                      window.location.assign(rawEventsCsvUrl(domain, search))
+                    }}
+                  >
+                    <span className="text-sm">{t("导出原始事件 CSV")}</span>
+                  </button>
+                ) : null}
               </DropdownPanel>
           </div>
         )}

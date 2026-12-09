@@ -1,0 +1,229 @@
+import { DropdownPanel, useOutsidePress } from "~/components/DropdownPanel"
+import { Link, useRouter, type AnyRouter } from "@tanstack/react-router"
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
+import { BrandMark } from "./BrandMark"
+import { CountryFlag } from "./CountryFlag"
+import { GithubGlyph, LanguageGlyph, MoonGlyph, SunGlyph } from "./FooterGlyphs"
+import { SuccessCheck } from "./SuccessCheck"
+import { TooltipGroup } from "./TooltipGroup"
+import { trafficPulseFn, updateProfileFn } from "~/lib/actions"
+import { numberShort } from "~/lib/format"
+import { LOCALES, useT, type Locale } from "~/lib/i18n"
+import { createThemeUpdate } from "~/lib/theme-update"
+import { showToast } from "~/lib/toast"
+
+export type ShellUser = {
+  isAdmin?: boolean
+  name: string
+  email: string
+  avatar?: string | null
+  gravatarUrl?: string
+  theme?: string
+  locale?: string
+} | null | undefined
+
+type TrafficPulse = {
+  sites: { count: number, visitors: number, visits: number, pageviews: number }
+}
+
+function fill(template: string, n: number) {
+  return template.replace("{n}", numberShort(n))
+}
+
+function FooterPulse({ user, visible }: { user?: ShellUser, visible: boolean }) {
+  const { t } = useT()
+  const [pulse, setPulse] = useState<TrafficPulse | null>(null)
+  const signedIn = Boolean(user)
+
+  useEffect(() => {
+    if (!signedIn || !visible) return
+    let alive = true
+    const load = () => {
+      void trafficPulseFn().then((data) => {
+        if (alive && data) setPulse(data)
+      }).catch(() => {})
+    }
+    load()
+    const timer = window.setInterval(load, 30_000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [signedIn, visible])
+
+  if (!user || !pulse) return <span />
+
+  return (
+    <Link to="/dashboard" className="site-footer-pulse">
+      <span>{fill(t("footer.sites"), pulse.sites.count)}</span>
+      <span className="site-footer-pulse-dot" aria-hidden="true">·</span>
+      <span>{fill(t("footer.today_visitors"), pulse.sites.visitors)}</span>
+      <span className="site-footer-pulse-dot" aria-hidden="true">·</span>
+      <span>{fill(t("footer.today_visits"), pulse.sites.visits)}</span>
+      <span className="site-footer-pulse-dot" aria-hidden="true">·</span>
+      <span>{fill(t("footer.today_views"), pulse.sites.pageviews)}</span>
+    </Link>
+  )
+}
+
+export function SiteFooter({ user }: { user?: ShellUser }) {
+  const { t } = useT()
+  const footer = useRef<HTMLElement>(null)
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    if (!footer.current) return
+    if (!("IntersectionObserver" in window)) {
+      setVisible(true)
+      return
+    }
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting))
+    observer.observe(footer.current)
+    return () => observer.disconnect()
+  }, [])
+  return (
+    <footer className="site-footer" ref={footer}>
+      <div className="container-ls site-footer-inner">
+        <p className="site-footer-meta">
+          <span className="footer-copyright">© {new Date().getFullYear()} Plost</span>
+          <span aria-hidden="true">·</span>
+          <span>{t("footer.own")}</span>
+        </p>
+        <FooterPulse user={user} visible={visible} />
+        <TooltipGroup className="site-footer-links" anchorSelector=".site-footer">
+          <FooterLanguage user={user} />
+          {user ? <FooterTheme user={user} /> : null}
+          <a href="https://github.com/plost-dev/plost" target="_blank" rel="noopener noreferrer" className="squircle site-footer-tool site-footer-github" aria-label={t("GitHub 仓库")} data-tooltip={t("GitHub 仓库")}>
+            <GithubGlyph />
+          </a>
+          <a href="https://plo.st" target="_blank" rel="noopener noreferrer" className="squircle site-footer-tool site-footer-brand" aria-label={t("Plost 官网")} data-tooltip={t("Plost 官网")}>
+            <BrandMark />
+          </a>
+        </TooltipGroup>
+      </div>
+    </footer>
+  )
+}
+
+/** Opens on hover with a mouse and on click or tap otherwise; signed in, the choice is saved to the account,
+ *  signed out it is kept on this device (plost:locale, read by rootPreferencesFn). */
+function FooterLanguage({ user }: { user?: ShellUser }) {
+  const { locale, setLocale, t } = useT()
+  const router = useRouter()
+  const [open, setOpen] = useState(false)
+  // Set synchronously: a click can arrive before React re-renders after the pointerenter that opened the menu.
+  const openedByHover = useRef(false)
+  const [focusChecked, setFocusChecked] = useState(false)
+  // Closing because the pointer went to a neighbouring control skips the slide-away.
+  const [instant, setInstant] = useState(false)
+  const [pending, setPending] = useState(false)
+  const close = () => setOpen(false)
+  const boxRef = useOutsidePress(open, close)
+  const checked = useRef<HTMLButtonElement>(null)
+  const leaveTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), [])
+  const choose = async (next: Locale) => {
+    setOpen(false)
+    if (next === locale) return
+    setPending(true)
+    try {
+      if (user) await updateProfileFn({ data: { locale: next } })
+      else localStorage.setItem("plost:locale", next)
+      await setLocale(next)
+      if (user) await router.invalidate()
+    } catch {
+      showToast("保存失败", "error")
+    } finally {
+      setPending(false)
+    }
+  }
+  const label = t("语言")
+  return <div className="site-footer-language" ref={boxRef}
+    onPointerEnter={event => { if (event.pointerType !== "mouse") return; window.clearTimeout(leaveTimer.current); if (!open) { openedByHover.current = true; setFocusChecked(false) } setInstant(false); setOpen(true) }}
+    onPointerLeave={event => {
+      if (event.pointerType !== "mouse") return
+      // Straight onto a neighbouring footer control: close at once. Otherwise wait, so the pointer can cross the
+      // gap up to the card.
+      const to = event.relatedTarget instanceof Element ? event.relatedTarget.closest(".site-footer-tool") : null
+      if (to) { window.clearTimeout(leaveTimer.current); setInstant(true); close(); return }
+      leaveTimer.current = window.setTimeout(close, 180)
+    }}>
+    <button type="button" className="squircle site-footer-tool" disabled={pending} aria-label={label}
+      aria-haspopup="menu" aria-expanded={open} onClick={event => {
+        // The first mouse click after hovering keeps the menu the hover opened; later clicks and keys toggle it.
+        const keep = openedByHover.current && event.detail > 0
+        openedByHover.current = false
+        setFocusChecked(true)
+        setInstant(false)
+        if (!keep) setOpen(value => !value)
+      }}>
+      <LanguageGlyph />
+    </button>
+    <DropdownPanel open={open} initialFocusRef={focusChecked ? checked : undefined} onClose={close} motion="panel" className={`language-menu-panel${instant ? " is-instant" : ""}`} surfaceClassName="squircle choice-menu language-menu"><div role="menu" aria-label={label} className="language-menu-grid">
+      {LOCALES.map(item => <button key={item.code} ref={item.code === locale ? checked : undefined} type="button" role="menuitemradio" aria-checked={item.code === locale}
+        className={`squircle choice-menu-item language-menu-item${item.code === locale ? " is-active" : ""}`} onClick={() => void choose(item.code)}>
+        <CountryFlag code={item.flag} shape="square" className="language-menu-flag" />
+        <span className="choice-menu-name" lang={item.code}>{item.name}</span>
+        {item.code === locale ? <SuccessCheck key={String(open)} tone="accent" animate={open} className="language-menu-check" /> : null}
+      </button>)}
+    </div></DropdownPanel>
+  </div>
+}
+
+function subscribeSystemTheme(onChange: () => void) {
+  const media = window.matchMedia("(prefers-color-scheme: dark)")
+  media.addEventListener("change", onChange)
+  return () => media.removeEventListener("change", onChange)
+}
+
+function systemIsDark() {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches
+}
+
+function ThemeSwitch({ dark, onChange, disabled }: { dark: boolean, disabled?: boolean, onChange: (next: string) => void }) {
+  const { t } = useT()
+  return <button type="button" className={`squircle site-footer-tool theme-toggle${dark ? " is-dark" : ""}`} disabled={disabled}
+    aria-label={t(dark ? "切换到浅色模式" : "切换到深色模式")}
+    data-tooltip={t(dark ? "切换到浅色模式" : "切换到深色模式")}
+    onClick={() => onChange(dark ? "light" : "dark")}>
+    <SunGlyph className="theme-toggle-sun"/>
+    <MoonGlyph className="theme-toggle-moon"/>
+  </button>
+}
+
+const themeUpdates = new WeakMap<AnyRouter, ReturnType<typeof createThemeUpdate>>()
+function themeUpdateFor(router: AnyRouter) {
+  let update = themeUpdates.get(router)
+  if (!update) {
+    update = createThemeUpdate(
+      theme => updateProfileFn({data: {theme}}),
+      async () => { router.clearCache(); await router.invalidate({sync: true}) },
+    )
+    themeUpdates.set(router, update)
+  }
+  return update
+}
+
+// A failed appearance save is reported once, even if the page is remounted while the failure is still the current state.
+const reportedFailures = new WeakSet<object>()
+
+function FooterTheme({ user }: { user: NonNullable<ShellUser> }) {
+  const update = themeUpdateFor(useRouter())
+  const snapshot = useSyncExternalStore(update.subscribe, update.getSnapshot, () => undefined)
+  const change = snapshot?.email === user.email ? snapshot : undefined
+  const theme = change?.theme || user.theme || "system"
+  const systemDark = useSyncExternalStore(subscribeSystemTheme, systemIsDark, () => false)
+  const dark = theme === "dark" || (theme === "system" && systemDark)
+  // Applied before the first paint, and remembered for public/theme.js, so a reload opens in the account's theme
+  // instead of flashing the browser's last one first.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light"
+    if (!change?.pending) try { localStorage.setItem("plost:theme", theme) } catch {}
+  }, [dark, theme, change?.pending])
+  useEffect(() => {
+    if (change?.failed && !reportedFailures.has(change)) {
+      reportedFailures.add(change)
+      showToast("外观保存失败，请重试", "error")
+    }
+  }, [change])
+  return <ThemeSwitch dark={dark} disabled={change?.pending} onChange={next => { void update.change(user.email, theme, next) }} />
+}

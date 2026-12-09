@@ -93,7 +93,7 @@ function LoginPage() {
                     <input className="squircle input" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} required autoFocus />
                   </span>
                 </label>
-                {error ? <p role="alert" className="text-sm text-red-500">{t(error || "")}</p> : null}
+                {error ? <p role="alert" className="text-sm text-red-600">{t(error || "")}</p> : null}
                 <div className="login-actions">
                   <ActionButton className="btn btn-primary w-full" loading={pending} type="submit">
                     {pending ? t("login.verifying") : t("login.2fa_submit")}
@@ -136,7 +136,7 @@ function LoginPage() {
                     <PasswordInput className="squircle input" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
                   </span>
                 </label>
-                {error ? <p role="alert" className="text-sm text-red-500">{t(error || "")}</p> : null}
+                {error ? <p role="alert" className="text-sm text-red-600">{t(error || "")}</p> : null}
                 <div className="login-actions">
                   <ActionButton className="btn btn-primary w-full" loading={pending} type="submit">
                     {pending ? t("login.pending") : t("login.submit")}

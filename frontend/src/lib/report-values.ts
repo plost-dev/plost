@@ -3,22 +3,11 @@ import { isChinese, toTraditionalFor, translate, type Locale } from "./i18n"
 import { languageCode, languageName } from "./languages"
 import { campaignTag, isDirectSource } from "./source-icons"
 import { geographyLabel } from "./geography"
+import { browserDisplayName } from "./browser-names"
+
+export { browserDisplayName }
 
 type ReportValue = { name: string; label?: string; code?: string }
-
-const BROWSER_NAMES: Record<string, string> = {
-  "edge-chromium": "Edge",
-  "chromium-webview": "Chromium WebView",
-  "edge-ios": "Edge iOS",
-  yandexbrowser: "Yandex Browser",
-  fxios: "Firefox iOS",
-  android: "Android Browser",
-  ie: "Internet Explorer",
-  silk: "Amazon Silk",
-  instagram: "Instagram",
-  facebook: "Facebook",
-  pie: "Android Browser",
-}
 
 const CHANNEL_NAMES: Record<string, string> = {
   direct: "直接访问",
@@ -82,11 +71,6 @@ const BROWSER_LABELS: Record<string, string> = {
   "Chromium WebView": "Chrome Android",
   "iOS WebView": "Safari iOS",
   "macOS WebView": "Safari macOS",
-}
-
-export function browserDisplayName(name: string): string {
-  const value = name.trim()
-  return BROWSER_NAMES[value.toLowerCase()] || value
 }
 
 /** Resolve display text at render time so changing locale cannot leave stale labels. */

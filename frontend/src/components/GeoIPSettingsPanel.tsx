@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react"
-import "~/styles/backup-settings.css"
 import { readSettings, useCachedState } from "~/lib/settings-cache"
 import { geoipSettingsFn, saveGeoIPSettingsFn, updateGeoIPFn, type GeoIPSettings } from "~/lib/geoip-actions"
 import { formatTimestamp } from "~/lib/format"
 import { useT, intlLocale } from "~/lib/i18n"
 import { showToast } from "~/lib/toast"
 import { ActionButton } from "./ActionButton"
-import { Tile } from "./ui"
+import { Tile } from "./Tile"
 
 /** MaxMind's build date, 20261103, written as 2026-11-03. */
 function versionLabel(version?: string) {

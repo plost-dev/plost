@@ -1,6 +1,8 @@
-import { TrackingDocs } from "~/components/TrackingDocs"
 import { createFileRoute, getRouteApi } from "@tanstack/react-router"
-import { Tile } from "~/components/ui"
+import { Suspense, lazy } from "react"
+import { Tile } from "~/components/Tile"
+
+const LazyTrackingDocs = lazy(() => import("~/components/settings-chunk").then(m => ({ default: m.TrackingDocs })))
 
 const settings = getRouteApi("/sites/$domain/settings")
 
@@ -11,7 +13,9 @@ function InstallationPage() {
   return (
     <div>
       <Tile icon="code" title="埋点脚本">
-        <TrackingDocs domain={domain} />
+        <Suspense fallback={null}>
+          <LazyTrackingDocs domain={domain} />
+        </Suspense>
       </Tile>
     </div>
   )

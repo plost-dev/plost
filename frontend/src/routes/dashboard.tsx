@@ -106,7 +106,7 @@ function DashboardPage() {
                       </div>
                       <div className="management-site-data">
                         {layout === "compact" ? <CompactMetrics site={site}/> : <>
-                          <span className="h-12 max-w-sm text-indigo-500 sm:max-w-none">
+                          <span className="h-12 max-w-sm management-grid-spark sm:max-w-none">
                             <SiteSparkline values={site.sparkline || []} />
                           </span>
                           <div className="management-site-summary">

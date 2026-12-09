@@ -20,7 +20,7 @@ func (w *reportResponseRecorder) SetWriteDeadline(deadline time.Time) error {
 
 func TestHistoricalPanelDeadlineAndCancellation(t *testing.T) {
 	x := newTestApp(t)
-	for _, path := range []string{"/api/sites/example.test/parts", "/api/share/test/parts", "/api/sites/example.test/summary?period=91d&interval=day", "/api/share/test/summary?period=91d&interval=day"} {
+	for _, path := range []string{"/api/sites/example.test/parts", "/api/share/test/parts", "/api/sites/example.test/summary?period=91d&interval=day", "/api/share/test/summary?period=91d&interval=day", "/api/sites/example.test/report?period=91d", "/api/share/test?period=91d", "/api/export/example.test?period=91d", "/api/v1/stats"} {
 		w := &reportResponseRecorder{ResponseRecorder: httptest.NewRecorder()}
 		start := time.Now()
 		x.app.Handler().ServeHTTP(w, httptest.NewRequest("GET", path, nil))

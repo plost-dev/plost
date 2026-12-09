@@ -101,8 +101,8 @@ func (a *App) computeReportParts(ctx context.Context, site Site, rng Range, q ur
 	}
 
 	indexedDetails := make(map[string]any)
-	if a.cfg.DatabaseEngine == "opendb" && rng.To.Sub(rng.From) > 26*time.Hour && wantsMonthPanels(selected) {
-		frozen, err := a.nativeFrozenRange(ctx, rng)
+	if rng.To.Sub(rng.From) > 26*time.Hour && wantsMonthPanels(selected) {
+		frozen, err := a.frozenRange(ctx, rng)
 		if err != nil {
 			return nil, err
 		}

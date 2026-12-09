@@ -1,12 +1,14 @@
 import { ActionButton } from "~/components/ActionButton"
 import { createFileRoute, getRouteApi, useRouter } from "@tanstack/react-router"
-import { useState } from "react"
+import { Suspense, lazy, useState } from "react"
 import { useClipboardFeedback } from "~/lib/use-clipboard-feedback"
 import { Toggle } from "~/components/Toggle"
-import { Tile } from "~/components/ui"
+import { Tile } from "~/components/Tile"
 import { useT } from "~/lib/i18n"
 import { showToast } from "~/lib/toast"
 import { saveSettingsFn, setShareFn } from "~/lib/actions"
+
+const LazyBadgeGenerator = lazy(() => import("~/components/settings-chunk").then(m => ({ default: m.BadgeGenerator })))
 
 const settings = getRouteApi("/sites/$domain/settings")
 
@@ -51,6 +53,9 @@ function VisibilityPage() {
         onChange={next => void flip(next, setShared, () => setShareFn({ data: { domain, enabled: next } }))}>{t("开启共享链接")}</Toggle>}>
         {share ? <LinkRow url={`${origin}/share/${share.slug}`} enabled={shared} /> : null}
       </Tile>
+      <Suspense fallback={null}>
+        <LazyBadgeGenerator domain={domain} isPublic={isPublic} />
+      </Suspense>
     </div>
   )
 }

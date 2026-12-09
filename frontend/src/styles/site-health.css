@@ -26,4 +26,8 @@
 .health-uptime-days .health-tone-good,.health-chart-legend .health-tone-good { --health-tone:#22c55e; }
 html[data-theme="dark"] :is(.health-uptime-days,.health-chart-legend) .health-tone-good { --health-tone:#4ade80; }
 .health-chart-legend .health-check-count { margin-inline-start:auto; }
+.whoga-credit { display:inline-flex; align-items:center; gap:6px; font-size:12px; line-height:18px; color:var(--color-gray-500); text-decoration:none; white-space:nowrap; transition:color .15s; }
+.settings-content a.whoga-credit:hover, .whoga-credit:hover { color:var(--color-gray-900); text-decoration:none; }
+.whoga-credit-brand { display:inline-flex; align-items:center; gap:5px; font-weight:600; color:var(--color-gray-900); }
+.whoga-credit-brand img { display:block; width:18px; height:18px; flex:none; }
 @media(max-width:700px) { .health-cards { --health-value-height:40px; grid-template-columns:1fr; } .health-card-value { margin-top:16px; font-size:34px; } .health-uptime-days { gap:1px; } .health-uptime-days span { height:22px; --sq-r:2px; } }

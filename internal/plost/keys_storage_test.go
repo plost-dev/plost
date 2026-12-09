@@ -2,6 +2,10 @@ package plost
 
 import (
 	"bytes"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -43,8 +47,58 @@ func TestKeysLiveOnlyInEnvFile(t *testing.T) {
 
 	c, _ := decodeNotifications("")
 	c.SMTPPassword, c.ResendKey, c.BotToken = "smtp-secret-only-env", "resend-secret-only-env", "bot-secret-only-env"
+	c.Webhook, c.WebhookURL, c.WebhookSecret = true, "https://hooks.example.com/secret-token-path", "webhook-secret-only-env"
+	c.AIEnabled, c.AIBaseURL, c.AIModel, c.AIAPIKey = true, "https://llm.example.com/v1", "gpt-4o-mini", "sk-ai-secret-only-env"
 	x.call(t, "PUT", "/api/notifications", c, 200)
-	secrets := []string{mapbox, google, "abcdefghijklmnop_mmk", c.SMTPPassword, c.ResendKey, c.BotToken, x.app.cfg.NotificationConfig}
+
+	x.addSite(t, "seo-keys.example")
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkcs8, err := x509.MarshalPKCS8PrivateKey(rsaKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemBlock := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}))
+	x.call(t, "PUT", "/api/sites/seo-keys.example/seo/settings", map[string]any{
+		"provider":    "google",
+		"siteUrl":     "sc-domain:seo-keys.example",
+		"clientEmail": "seo-sa@project.iam.gserviceaccount.com",
+		"privateKey":  pemBlock,
+	}, 200)
+	x.call(t, "PUT", "/api/sites/seo-keys.example/seo/settings", map[string]any{
+		"provider": "bing",
+		"siteUrl":  "https://seo-keys.example/",
+		"apiKey":   "seo-bing-secret-only-env",
+	}, 200)
+	x.call(t, "PUT", "/api/sites/seo-keys.example/seo/settings", map[string]any{
+		"provider":   "yandex",
+		"oauthToken": "seo-yandex-secret-only-env",
+	}, 200)
+	x.call(t, "PUT", "/api/sites/seo-keys.example/seo/settings", map[string]any{
+		"provider": "indexnow",
+		"key":      "seo-indexnow-key-only-env-1234",
+	}, 200)
+	x.call(t, "PUT", "/api/sites/seo-keys.example/seo/settings", map[string]any{
+		"provider": "baidu",
+		"siteUrl":  "https://seo-keys.example",
+		"token":    "seo-baidu-secret-only-env",
+	}, 200)
+	gotEnv, err := os.ReadFile(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(gotEnv), EnvSEOConfig+"="+x.app.cfg.SEOConfig+"\n") {
+		t.Fatalf("env file missing PLOST_SEO_CONFIG")
+	}
+
+	pemBody := strings.Split(strings.TrimSpace(pemBlock), "\n")[1]
+	secrets := []string{
+		mapbox, google, "abcdefghijklmnop_mmk",
+		c.SMTPPassword, c.ResendKey, c.BotToken, c.WebhookURL, c.WebhookSecret, c.AIAPIKey, x.app.cfg.NotificationConfig,
+		pemBody, "seo-bing-secret-only-env", "seo-yandex-secret-only-env", "seo-indexnow-key-only-env-1234", "seo-baidu-secret-only-env", x.app.cfg.SEOConfig,
+	}
 	catalog := "SELECT name FROM sqlite_master WHERE type='table'"
 	if x.app.cfg.DatabaseEngine == "opendb" {
 		catalog = "SELECT name FROM opendb_tables()"

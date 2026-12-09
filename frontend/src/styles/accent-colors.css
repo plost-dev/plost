@@ -44,6 +44,12 @@ html[data-theme="dark"] {
   --accent-soft:#30304c;
   --accent-text:#a5b4fc;
   --analytics-tint:#2a2d44;
+  --analytics-guide:#434678;
+  --map-accent-1:#2e3154;
+  --map-accent-2:#464b82;
+  --map-accent-3:#6970c4;
+  --map-accent-4:#a5b4fc;
+  --mapbox-accent-high:#a5b4fc;
 }
 
 /* Existing indigo utilities are the interface accent ramp. Override them once

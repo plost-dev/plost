@@ -1,0 +1,214 @@
+/* Analytics controls share the header's height. */
+html { --control-height: var(--ui-control-height); --map-ocean: #f7f8fc; --map-empty: #e3e6ee; --map-border: #f7f8fc; }
+html[data-theme="dark"] { --map-ocean: #242630; --map-empty: #3d4151; --map-border: #242630; }
+/* The statistics toolbar is a card of its own, at the same offset and height as the title bar that opens the
+   settings and activity pages, so switching between them moves nothing (2026-12-07). */
+.dash-toolbar { --sq-r:20px; gap:8px; min-height:81px; margin-top:28px; padding:20px 24px; border:1px solid var(--color-gray-200); background:var(--surface); }
+@media(max-width:639px) { .dash-toolbar { min-height:0; margin-top:20px; padding:18px 16px; } }
+.dash-identity { display:flex; align-items:center; gap:10px; flex:1 1 240px; min-width:0; }
+.dashboard-health-inline { display:flex; align-items:center; flex:none; gap:12px; height:var(--ui-control-height); box-sizing:border-box; margin-inline-start:auto; min-width:0; overflow-x:auto; white-space:nowrap; padding:0 12px; border:1px solid var(--color-gray-200); --sq-r:calc(var(--ui-control-height) * var(--ui-control-radius-ratio)); background:var(--surface); color:var(--color-gray-500); font-size:12px; font-variant-numeric:tabular-nums; scrollbar-width:none; transition:background 140ms,border-color 140ms; }
+.dashboard-health-inline:hover { background:var(--color-gray-50); border-color:var(--color-gray-300); }
+.dashboard-health-inline::-webkit-scrollbar { display:none; }
+.health-inline-state { display:inline-flex; align-items:center; gap:6px; color:var(--color-gray-700); font-weight:500; }
+.health-inline-state i { width:7px; height:7px; border-radius:50%; background:var(--color-gray-400); }
+.health-inline-state.is-good i { background:var(--color-green-500); box-shadow:0 0 0 3px color-mix(in srgb,var(--color-green-500) 12%,transparent); }
+.health-inline-state.is-bad i { background:var(--color-red-500); box-shadow:0 0 0 3px color-mix(in srgb,var(--color-red-500) 12%,transparent); }
+@media(max-width:767px) { .dashboard-health-inline { margin-inline-start:0; max-width:100%; } }
+.dash-identity > :first-child { flex:none; max-width:100%; }
+.dash-identity:has(.dash-active-filters) > :first-child { max-width:50%; }
+.dash-identity .control-trigger { max-width:100%; }
+.dash-active-filters { display:flex; align-items:center; gap:6px; min-width:0; overflow-x:auto; padding-block:3px; scrollbar-width:thin; overscroll-behavior-inline:contain; }
+.dash-active-filters > button { flex:none; white-space:nowrap; }
+.dash-clear-filters { --sq-r:10px; display:grid; place-items:center; width:var(--ui-control-compact); height:var(--ui-control-compact); border:1px solid var(--color-gray-200); background:var(--surface); color:var(--color-gray-500); }
+.dash-clear-filters:hover { color:var(--color-gray-900); background:var(--color-gray-50); }
+.dash-clear-filters .ui-icon { width:14px; height:14px; font-size:var(--ui-text-body); }
+.filter-chip-label { max-width:clamp(100px,18vw,240px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dash-toolbar .control-trigger {
+  height: var(--control-height); min-width: var(--control-height); padding-inline: 12px;
+  border: 1px solid var(--color-gray-200); --sq-r:18px; background: var(--surface);
+  font-size:var(--ui-text-body); font-weight: 500; color: var(--color-gray-700);
+}
+.dash-toolbar .control-trigger:hover { background: var(--color-gray-100); }
+/* Keep every toolbar action reachable on narrow screens. Popovers scroll within
+   the viewport instead of extending below it or widening the document. */
+.dash-actions { min-width:0; max-width:100%; flex-wrap:wrap; justify-content:flex-end; row-gap:8px; }
+.dash-actions > div { min-width:0; max-width:100%; }
+.dash-actions > div > button { max-width:100%; }
+.dashboard-popover { max-width:calc(100vw - 2rem); max-height:calc(100dvh - 12rem); overflow-y:auto; overscroll-behavior:contain; }
+.dash-filter-entry { display:flex; align-items:center; gap:8px; min-width:0; padding:8px; }
+.dash-filter-entry > .input { flex:1 1 0; width:0; min-width:0; }
+.dash-filter-entry > .btn { flex:none; min-width:64px; white-space:nowrap; overflow-wrap:normal; }
+@media(max-width:639px) {
+  .dash-actions { width:100%; }
+  .dashboard-popover { max-height:calc(100dvh - 16rem); }
+  .dash-actions > .relative:has(.dashboard-popover) { position:static; }
+}
+/* Anchor report menus to the available card width, not a tab near its edge. */
+.report-heading { position:relative; gap:8px; align-items:flex-start; padding-bottom:12px; }
+.report-tabs { min-width:0; flex-wrap:wrap; gap:4px; }
+.report-tab-trigger { display:inline-flex; align-items:center; height:var(--ui-control-compact); padding-inline:8px; line-height:20px; font-size:var(--ui-text-control); font-weight:500; color:var(--color-gray-600); }
+.report-tab-trigger:hover { background:var(--color-gray-100); }
+.report-tab-trigger > span { color:inherit; font-size:inherit; font-weight:inherit; letter-spacing:normal; text-transform:none; }
+/* A transparent 1px border, like the bordered analytics panels, so content sits the same distance from every card's edge. */
+.report-card { min-width:0; min-height:460px; padding:var(--ui-card-padding); border:1px solid var(--color-gray-200); }
+/* One tint for every report list, taken from the chosen accent (light and dark are set in accent-colors.css). */
+.report-bar { background:var(--analytics-tint); }
+.group\/row:hover .report-bar { background:color-mix(in srgb, var(--analytics-accent) 16%, var(--analytics-tint)); }
+/* The heading's icon buttons are wider than their 16px glyph: pull them right so the glyph lines up with the
+   numbers below instead of sitting 8px further in. */
+.report-heading > :last-child { margin-inline-end:-8px; }
+/* The vertical ellipsis is a narrow column of dots in the middle of its 18px glyph: pull it further, so the dots
+   end where the numbers do. */
+.report-heading > :last-child > [data-report-menu]:last-child { margin-inline-end:-7px; }
+.report-list-rows { min-height:var(--report-rows-height,0); }
+.report-list-empty { min-height:var(--report-empty-height,160px); }
+.report-tabs [data-report-dropdown] { position:static; }
+.report-menu { width:min(14rem,100%); min-width:0; }
+.report-heading > div:last-child { flex-shrink:0; }
+/* Keep the page/event choices and intelligence hub tabs on one row while reserving space for controls. */
+:is(.page-report, .intelligence-hub) .report-tabs { flex:1 1 0; flex-wrap:nowrap; align-items:center; overflow-x:auto; overscroll-behavior-inline:contain; scrollbar-width:none; }
+:is(.page-report, .intelligence-hub) .report-tabs::-webkit-scrollbar { display:none; }
+:is(.page-report, .intelligence-hub) .report-tabs > * { flex-shrink:0; }
+:is(.page-report, .intelligence-hub) .report-tab-trigger { white-space:nowrap; }
+@media(max-width:767px) {
+  .report-card { min-height:0; }
+  .report-list-rows { min-height:0; }
+  .report-list-empty { min-height:160px; }
+  .report-tabs { flex:1 1 0; flex-wrap:nowrap; align-items:center; overflow-x:auto; overscroll-behavior-inline:contain; }
+  .report-tabs > * { flex-shrink:0; }
+  .report-tab-trigger { white-space:nowrap; }
+}
+.analytics-panel { background: var(--surface); border: 1px solid var(--color-gray-200); --sq-r:20px; padding: var(--ui-card-padding); min-width: 0; }
+.analytics-heading { display: flex; min-height:32px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.analytics-heading h3 { display: inline-flex; align-items: center; gap: 8px; font-size: var(--ui-text-card); line-height:24px; font-weight: 600; color: var(--color-gray-900); }
+.analytics-heading .analytics-title-icon { width:16px; height:16px; flex:none; color:var(--color-gray-500); }
+/* The same quiet line icon as the settings card titles. */
+.analytics-heading > span { font-size: var(--ui-text-caption); color: var(--color-gray-500); }
+.visitor-graph { padding: 8px 0 0; overflow: hidden; }
+.metric-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.metric-grid .metric-item { width: auto; margin: 0; padding: 0; border: 0; min-width: 0; }
+.trend-section { border-top: 1px solid var(--color-gray-100); padding: 16px var(--ui-card-padding) 8px; }
+.geography-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; }
+.geography-map .map-stage { --sq-r:15px; }
+.traffic-grid { display: grid; grid-template-columns: 28px repeat(24, minmax(0, 1fr)); gap: 3px; margin-top: 20px; }
+.traffic-day { display: contents; }
+.traffic-hour { font-size: 10px; color: var(--color-gray-400); height: 18px; }
+.traffic-day-label { font-size: 10px; color: var(--color-gray-500); align-self: center; }
+.traffic-day-label[data-today] { color: var(--color-gray-900); font-weight: 600; }
+.traffic-paired-report .traffic-cell { min-width:0; min-height:0; width:100%; max-width:16px; height:auto; aspect-ratio:1; --sq-r:4px; transition:opacity 120ms; }
+.traffic-cell:hover, .traffic-cell:focus-visible { outline: 2px solid var(--analytics-accent); outline-offset: 1px; }
+.traffic-meta { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 12px; margin-top:12px; }
+.traffic-caption { min-height:20px; font-size: var(--ui-text-caption); line-height: 1.6; color: var(--color-gray-500); }
+.traffic-meta .traffic-legend { display: flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: 10px; color: var(--color-gray-500); }
+.traffic-meta .traffic-legend i { width: 11px; height: 8px; --sq-r:8px; }
+.traffic-hourly { margin-top:18px; padding-top:14px; border-top:1px solid var(--color-gray-100); }
+.traffic-hourly-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.traffic-hourly-heading h4 { font-size:12px; line-height:20px; font-weight:500; color:var(--color-gray-700); }
+.traffic-hourly-heading .select-trigger { --sq-r:calc(var(--ui-control-height) * var(--ui-control-radius-ratio)); min-height:var(--ui-control-height); padding:8px 12px; border:1px solid var(--color-gray-200); background:var(--surface); font-size:var(--ui-text-control); color:var(--color-gray-600); }
+/* The top value label is centred on the top line; the scroll wrapper clips anything above, so leave it room. */
+.traffic-hourly-chart { display:grid; grid-template-columns:28px minmax(0,1fr); column-gap:3px; row-gap:6px; padding-top:6px; }
+.traffic-hourly-axis { position:relative; font-size:10px; line-height:1; color:var(--color-gray-400); }
+.traffic-hourly-axis > span { position:absolute; right:0; transform:translateY(50%); }
+.traffic-hourly-bars { position:relative; display:grid; grid-template-columns:repeat(24,minmax(0,1fr)); gap:3px; height:78px; border-bottom:1px solid var(--color-gray-200); }
+.traffic-hourly-slot { display:flex; align-items:flex-end; min-width:0; height:100%; border-radius:3px 3px 0 0; }
+.traffic-hourly-bar { display:block; width:100%; border-radius:3px 3px 0 0; background:var(--analytics-accent); opacity:.55; }
+.traffic-hourly-slot:is(:hover,:focus-visible,[data-selected="true"]) { background:var(--analytics-tint); }
+.traffic-hourly-slot:is(:hover,:focus-visible,[data-selected="true"]) .traffic-hourly-bar { opacity:1; }
+.traffic-hourly-slot:focus-visible { outline:2px solid var(--analytics-accent); outline-offset:2px; }
+.traffic-hourly-ticks { grid-column:2; display:grid; grid-template-columns:repeat(24,minmax(0,1fr)); gap:3px; font-size:10px; line-height:14px; color:var(--color-gray-400); }
+.traffic-hourly-ticks > span:last-child { text-align:end; }
+.traffic-hourly-empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; font-size:12px; color:var(--color-gray-400); }
+@media (max-width: 1100px) { .metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .geography-grid { grid-template-columns: 1fr; } }
+@media (max-width: 639px) {
+
+  .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 8px; }
+  .analytics-panel { padding: 16px; --sq-r:20px; }
+  .visitor-graph { padding: 8px 0 0; }
+  .traffic-grid { gap: 2px; grid-template-columns: 26px repeat(24, minmax(0, 1fr)); }
+  .traffic-hourly-chart { grid-template-columns:26px minmax(0,1fr); column-gap:2px; }
+  .traffic-hourly-bars, .traffic-hourly-ticks { gap:2px; }
+}
+.geography-with-ranking { grid-template-columns: 1fr; }
+.map-controls { height:var(--ui-control-compact); }
+.map-controls > button { min-width:var(--ui-control-compact); padding-block:0; display:inline-flex; align-items:center; justify-content:center; }
+.map-flag-btn { gap:5px; color:var(--color-gray-600); white-space:nowrap; }
+.map-flag-btn:hover { background:var(--color-gray-50); color:var(--color-gray-900); }
+.map-flag-btn[aria-pressed="true"] { background:color-mix(in srgb, var(--analytics-accent) 14%, transparent); color:var(--accent-text); }
+html[data-theme="dark"] .map-controls { border-color:var(--color-gray-300); }
+html[data-theme="dark"] .map-flag-btn[aria-pressed="true"] { background:color-mix(in srgb, var(--analytics-accent) 22%, transparent); }
+.map-controls > button:focus-visible { outline-offset:-3px; position:relative; z-index:1; }
+.geography-map-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 16px; margin-bottom:12px; }
+.map-heading-title { display:flex; min-width:0; align-items:center; gap:4px; }
+.map-heading-stats { display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px 10px; font-size:12px; line-height:20px; color:var(--color-gray-500); font-variant-numeric:tabular-nums; }
+.map-stat-item { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
+.map-stat-item strong { color:var(--color-gray-900); font-weight:600; }
+.map-stat-sep { opacity:.45; }
+.map-live-count { display:inline-flex; align-items:center; justify-self:start; gap:6px; min-height:var(--ui-control-compact); margin:0; padding:0; border:0; background:transparent; color:var(--color-gray-500); font-size:12px; line-height:20px; font-weight:500; white-space:nowrap; }
+.map-live-count strong { color:var(--color-gray-900); font-weight:600; font-variant-numeric:tabular-nums; }
+button.map-live-count { cursor:pointer; }
+button.map-live-count:hover { color:var(--color-gray-900); }
+button.map-live-count:focus-visible { outline:2px solid var(--analytics-accent); outline-offset:3px; }
+.map-live-dot { display:block; flex:none; width:7px; height:7px; border-radius:50%; background:var(--map-live); }
+.map-stage[data-show-flags="false"] .country-flags { display:none; }
+/* Maps are clicked far more than tabbed through: a click leaves no focus frame, neither the browser's outline round a
+   country or a flag marker nor the border Google Maps draws round its map. Keyboard focus still shows, inside the shape. */
+:is(.map-stage, .overview-map-stage) :focus:not(:focus-visible), .overview-globe:focus:not(:focus-visible) { outline:none; }
+:is(.map-stage, .overview-map-stage) .gm-style iframe + div { border:none !important; }
+.map-viewport path:focus { outline:none; }
+.map-viewport path:focus-visible { stroke:var(--accent-focus); stroke-width:2px; }
+/* An open country on the built-in map: the way back to the world, in the same frosted style as the zoom buttons. */
+.map-back { --sq-r:7px; display:inline-flex; align-items:center; gap:6px; height:var(--ui-control-compact); max-width:calc(100% - 140px); padding:0 10px; border:1px solid rgb(255 255 255 / .7); background:rgb(255 255 255 / .9); box-shadow:0 1px 2px rgb(0 0 0 / .05); backdrop-filter:blur(4px); color:var(--color-gray-500); font-size:12px; white-space:nowrap; cursor:pointer; }
+.map-back strong { overflow:hidden; text-overflow:ellipsis; color:var(--color-gray-900); font-weight:600; }
+.map-back:hover { color:var(--color-gray-900); }
+html[data-theme="dark"] .map-back { border-color:var(--color-gray-300); background:var(--surface); }
+.map-empty-note { padding:4px 8px; border-radius:6px; background:rgb(255 255 255 / .85); color:var(--color-gray-500); font-size:12px; }
+html[data-theme="dark"] .map-empty-note { background:var(--surface); }
+.map-legend { font-variant-numeric:tabular-nums; }
+.map-legend-bar { --sq-r:3px; display:inline-block; width:96px; height:8px; }
+/* Form and map switches share their checked, focus and reduced-motion states. */
+.toggle { display:inline-flex; align-items:center; gap:12px; min-height:var(--ui-control-compact); font-size:14px; line-height:20px; color:var(--color-gray-800); cursor:pointer; }
+.toggle-compact { position:relative; gap:6px; font-size:12px; line-height:inherit; font-weight:500; color:var(--color-gray-500); --toggle-travel:12px; }
+.toggle-track { --sq-r:12px; display:block; position:relative; width:44px; height:24px; flex:none; padding:3px; background:var(--color-gray-400); transition:background-color 120ms; }
+.toggle-thumb { --sq-r:9px; display:block; width:18px; height:18px; background:#fff; transition:transform 120ms; }
+.toggle-compact .toggle-track { --sq-r:9px; width:32px; height:20px; }
+.toggle-compact .toggle-thumb { --sq-r:6px; width:14px; height:14px; }
+.toggle input:checked + .toggle-track { background:var(--ui-selection-bg); }
+.toggle input:checked + .toggle-track .toggle-thumb { transform:translateX(var(--toggle-travel,20px)); background:var(--ui-selection-text); }
+.toggle input:focus-visible + .toggle-track { outline:2px solid var(--accent-text); outline-offset:3px; }
+.toggle.is-label-first .toggle-text { order:-1; color:var(--color-gray-500); }
+.toggle:has(input:disabled) { opacity:.5; cursor:not-allowed; }
+@media(prefers-reduced-motion:reduce) { .toggle-track, .toggle-thumb { transition:none; } }
+/* QR quiet zones must stay white in both themes. */
+.auth-qr { background:#fff; }
+.mapbox-stage { position:relative; overflow:hidden; background:var(--map-ocean); }
+.mapbox-viewport { width:100%; aspect-ratio:16 / 7; min-height:260px; }
+.mapbox-country-marker { width:24px; height:24px; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; cursor:pointer; }
+.mapbox-country-marker:focus-visible { outline:2px solid var(--accent-text); outline-offset:3px; }
+.mapbox-country-marker img { display:block; width:100%; height:100%; object-fit:cover; }
+.google-map-markers { position:absolute; inset:0; }
+.google-country-marker { position:absolute; transform:translate(-50%,-50%); }
+.mapbox-stage[data-show-flags="false"] .mapbox-country-marker:not(.has-live) { display:none; }
+.mapbox-stage[data-show-flags="false"] .mapbox-country-marker img { display:none; }
+.mapbox-stage[data-show-flags="false"] .mapbox-live-dot { top:50%; left:50%; right:auto; transform:translate(-50%,-50%); }
+.mapbox-live-dot { position:absolute; top:-4px; right:-4px; width:10px; height:10px; border:2px solid var(--surface); border-radius:50%; background:var(--map-live); }
+/* A visitor online placed by city (Mapbox and Google Maps), with the same arrival flash and rings as the built-in map.
+   Absolute like the other markers: a relative dot would sit in the overlay's flow and drift down by every dot before it. */
+.map-live-point { position:absolute; display:block; width:var(--point-size,8px); height:var(--point-size,8px); border:2px solid var(--surface); border-radius:50%; background:var(--map-live); box-sizing:content-box; pointer-events:auto; }
+.map-live-point.is-arrival { animation:live-dot-flash 1.6s ease-out 2; }
+.map-live-point.is-arrival::after { content:""; position:absolute; inset:-6px; border:2px solid var(--map-live); border-radius:50%; animation:live-arrival 1.6s ease-out 3 both; }
+@media (prefers-reduced-motion: reduce) { .map-live-point.is-arrival, .map-live-point.is-arrival::after { animation:none; } }
+.mapbox-country-marker.is-arrival .mapbox-live-dot::after { content:""; position:absolute; inset:-4px; border:2px solid var(--map-live); border-radius:50%; animation:live-arrival 1.6s ease-out 3 both; }
+@media (prefers-reduced-motion: reduce) { .mapbox-country-marker.is-arrival .mapbox-live-dot::after { animation:none; opacity:.6; } }
+.mapbox-visitor-tooltip { --sq-r:15px; position:absolute; z-index:11; max-width:176px; padding:10px 12px; pointer-events:none; background:var(--surface); color:var(--color-gray-800); border:1px solid var(--color-gray-200); box-shadow:0 6px 20px #0002; font-size:12px; line-height:1.7; overflow-wrap:anywhere; }
+.mapbox-loading { position:absolute; inset:0; display:grid; place-items:center; pointer-events:none; font-size:12px; color:var(--color-gray-500); }
+.map-fallback-note { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; color:var(--color-gray-500); font-size:12px; }
+.mapbox-stage .mapboxgl-ctrl-attrib { background:var(--surface); color:var(--color-gray-700); }
+.mapbox-stage .mapboxgl-ctrl-attrib a { color:inherit; }
+html[data-theme="dark"] .mapboxgl-ctrl-attrib-button { filter:invert(1); }
+
+.goal-progress-bar { background: var(--analytics-accent); }
+.analytics-dashboard:not(:has(.goals-panel)) > .intelligence-hub { grid-column:1 / -1; }
+:is(.goals-panel, .intelligence-hub) .report-heading { align-items:center; }
+.goals-panel .report-heading > :last-child { margin-inline-end:0; }
+/* Shared Surface component; consumers choose a semantic size. */
+.ui-surface[data-radius="pill"] { border-radius: var(--ui-radius-pill); }

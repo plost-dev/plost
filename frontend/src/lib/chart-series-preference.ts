@@ -1,4 +1,4 @@
-import type { TrafficMetric } from "~/components/TrendChart"
+import type { TrafficMetric } from "~/lib/traffic-metrics"
 
 /**
  * Which trend series are left out of the chart. Visits start hidden: within an hour it is nearly always equal to

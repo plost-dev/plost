@@ -2,16 +2,17 @@ import { Select } from "~/components/Select"
 import { useCallback, useEffect, useState } from "react"
 import { ActionButton } from "./ActionButton"
 import { ConfirmModal, Field, FormActions, SettingsForm } from "./SettingsForm"
-import { Tile } from "./ui"
+import { Tile } from "./Tile"
 import { UIIcon } from "./UIIcon"
+import { API_DOCS_URL } from "~/lib/api-docs"
 import { type Site } from "~/lib/actions"
 import { createApiKeyFn, removeApiKeyFn, type ApiKey } from "~/lib/api-key-actions"
 import { formatTimestamp } from "~/lib/format"
 import { useT } from "~/lib/i18n"
 import { readSettings, useCachedState } from "~/lib/settings-cache"
+import { useClipboardFeedback } from "~/lib/use-clipboard-feedback"
 
-// The full API guide lives on the website, so this page only hands out and revokes keys.
-export const API_DOCS_URL = "https://plo.st/self-hosted-docs.html#api"
+export { API_DOCS_URL }
 
 export function ApiKeyPanel() {
   const { t, locale } = useT()
@@ -21,10 +22,36 @@ export function ApiKeyPanel() {
   const [domain, setDomain] = useState(() => sites[0]?.domain || "")
   const [name, setName] = useState("")
   const [created, setCreated] = useState("")
-  const [copied, setCopied] = useState(false)
+  const { copied, copy } = useClipboardFeedback(2000)
   const [removing, setRemoving] = useState<ApiKey | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
+  const [snippetTab, setSnippetTab] = useState<"claude" | "cursor" | "worker" | "revenue">("claude")
+  const { copied: copiedSnippet, copy: copySnippet } = useClipboardFeedback(2000)
+
+  const origin = typeof window === "undefined" ? "https://your-plost.example" : window.location.origin
+  const activeDomain = sites[0]?.domain || "example.com"
+  const snippetCode = snippetTab === "claude"
+    ? JSON.stringify({
+        mcpServers: {
+          plost: {
+            command: "npx",
+            args: ["-y", "mcp-remote", `${origin}/api/v1/mcp`, "--header", "Authorization:Bearer YOUR_PLOST_API_KEY"],
+          },
+        },
+      }, null, 2)
+    : snippetTab === "cursor"
+      ? JSON.stringify({
+          mcpServers: {
+            plost: {
+              url: `${origin}/api/v1/mcp`,
+              headers: { Authorization: "Bearer YOUR_PLOST_API_KEY" },
+            },
+          },
+        }, null, 2)
+      : snippetTab === "worker"
+        ? `// Cloudflare Worker snippet: forward AI crawler hits cleanly to Plost\nexport default {\n  async fetch(req, env, ctx) {\n    const res = await fetch(req);\n    const ua = req.headers.get("user-agent") || "";\n    if (/GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-User|Perplexity|Google-Extended|Bytespider/i.test(ua)) {\n      ctx.waitUntil(fetch("${origin}/api/v1/bot-hit", {\n        method: "POST",\n        headers: { "Authorization": "Bearer YOUR_PLOST_API_KEY", "Content-Type": "application/json" },\n        body: JSON.stringify({ ua, path: new URL(req.url).pathname, status: res.status, ip: req.headers.get("cf-connecting-ip") || "" }),\n      }));\n    }\n    return res;\n  }\n};`
+        : `curl -X POST ${origin}/api/v1/revenue \\\n  -H "Authorization: Bearer YOUR_PLOST_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"amount":29,"currency":"USD","order_id":"ord_1001","pathname":"/${activeDomain === "example.com" ? "pricing" : "checkout"}","referrer":"https://chatgpt.com/"}'`
 
   const load = useCallback(() => readSettings<{ keys: ApiKey[] }>("apiKeys").then(setListed, err => setError(err instanceof Error ? err.message : "加载失败，请刷新页面重试")), [setListed])
   useEffect(() => {
@@ -39,14 +66,12 @@ export function ApiKeyPanel() {
         <p role="status" className="text-sm font-medium text-gray-900">{t("API Key 已创建，请现在复制保存，关闭后无法再次查看。")}</p>
         <input className="squircle input font-mono" type="text" value={created} readOnly autoComplete="off" spellCheck={false} aria-label="API Key" onFocus={e => e.currentTarget.select()} />
         <FormActions>
-          <ActionButton className="btn btn-primary" icon="copy" onClick={async () => {
-            try { await navigator.clipboard.writeText(created); setCopied(true) } catch { setError("无法复制，请选中上面的 Key 手动复制。") }
-          }}>{t(copied ? "已复制" : "复制 API Key")}</ActionButton>
-          <ActionButton className="btn btn-secondary" onClick={() => { setCreated(""); setCopied(false); setError("") }}>{t("完成")}</ActionButton>
+          <ActionButton className="btn btn-primary" icon="copy" onClick={() => void copy(created, () => setError("无法复制，请选中上面的 Key 手动复制。"))}>{t(copied ? "已复制" : "复制 API Key")}</ActionButton>
+          <ActionButton className="btn btn-secondary" onClick={() => { setCreated(""); setError("") }}>{t("完成")}</ActionButton>
         </FormActions>
       </div> : sites.length ? <SettingsForm onSubmit={async () => {
         const result = await createApiKeyFn({ domain, name: name.trim() })
-        setCreated(result.key); setCopied(false); setName("")
+        setCreated(result.key); setName("")
         await load()
       }}>
         <Field label="站点"><Select aria-label={t("站点")}  className="squircle input" value={domain} onValueChange={value => setDomain(value)}>
@@ -78,5 +103,37 @@ export function ApiKeyPanel() {
     }}>
       <p>{t("删除后，使用 {0} 的程序会立即无法读取统计。", { 0: removing?.name || "" })}</p>
     </ConfirmModal>
+    <Tile icon="sparkles" title={t("AI 助手与开发者集成")} subtitle={t("一键复制 Claude Desktop / Cursor MCP 配置、AI 爬虫边缘推送脚本与收入回调示例。")}>
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="report-tabs flex flex-wrap gap-1">
+            {[
+              { id: "claude", label: "Claude MCP" },
+              { id: "cursor", label: "Cursor MCP" },
+              { id: "worker", label: "Cloudflare Worker (AI Bot)" },
+              { id: "revenue", label: "Revenue API" },
+            ].map(item => (
+              <button
+                key={item.id}
+                type="button"
+                className={`squircle report-tab-trigger rounded-md ${snippetTab === item.id ? "bg-gray-100 text-gray-900" : ""}`}
+                onClick={() => setSnippetTab(item.id as typeof snippetTab)}
+              >
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+          <ActionButton
+            type="button"
+            className="btn btn-secondary"
+            icon={copiedSnippet ? "check" : "copy"}
+            onClick={() => void copySnippet(snippetCode, () => setError("无法复制，请选中上面的 Key 手动复制。"))}
+          >
+            {t(copiedSnippet ? "已复制" : "复制代码")}
+          </ActionButton>
+        </div>
+        <pre className="squircle overflow-x-auto rounded-xl border border-gray-200 bg-gray-50 p-3 font-mono text-xs text-gray-800">{snippetCode}</pre>
+      </div>
+    </Tile>
   </>
 }

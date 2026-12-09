@@ -5,11 +5,11 @@ import { Surface } from "~/components/Surface"
 import { WizardSteps } from "~/components/WizardSteps"
 import { UIIcon } from "~/components/UIIcon"
 import { Toggle } from "~/components/Toggle"
-import { Navigate } from "@tanstack/react-router"
-import { Link, createFileRoute } from "@tanstack/react-router"
+import { Navigate, createFileRoute } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Shell } from "~/components/Shell"
 import { cancelSiteDraftFn, commitSiteDraftFn, meFn, prepareSiteDraftFn, siteDraftReadyFn } from "~/lib/actions"
+import { clearSettingsCache } from "~/lib/settings-cache"
 import { useT } from "~/lib/i18n"
 import { timezoneOptions } from "~/lib/timezones"
 import { cleanDomainInput } from "~/lib/domain-input"
@@ -52,10 +52,12 @@ function NewSitePage() {
       <div className="new-site-page">
       <div className="new-site-blueprint" aria-hidden="true"><i /><i /><i /><i /><b /><b /><b /><b /></div>
       <div className="new-site-wizard min-w-0 w-full">
-        <h1 className="new-site-title"><span className="squircle new-site-title-mark" aria-hidden="true"><UIIcon name="plus" /></span>{t("site.new_title")}</h1>
-        <WizardSteps step={created ? 4 : step} />
+        <div className="new-site-head">
+          <h1 className="new-site-title"><span className="squircle new-site-title-mark" aria-hidden="true"><UIIcon name="plus" /></span>{t("site.new_title")}</h1>
+          <WizardSteps step={created ? 4 : step} />
+        </div>
         <div className="new-site-card"><span className="new-site-cross" aria-hidden="true" /><span className="new-site-cross" aria-hidden="true" />
-        <Surface className={`setup-card bg-white shadow-sm${created ? " site-success-card" : ""}`}>
+        <Surface className={`setup-card${created ? " site-success-card" : ""}`}>
         {step === 1 ? (
           <form
             className="space-y-6"
@@ -81,24 +83,33 @@ function NewSitePage() {
           >
             <label className="block text-sm font-medium text-gray-900">
               {t("站点名称")}
-              <input className="squircle input mt-2" title={t("在站点列表中显示，留空则默认使用域名。")} placeholder={t("如：我的博客")} value={name} onChange={(e) => setName(e.target.value)} />
+              <span className="login-input mt-2">
+                <UIIcon name="browser" className="login-input-icon" />
+                <input className="squircle input" title={t("在站点列表中显示，留空则默认使用域名。")} placeholder={t("如：我的博客")} value={name} onChange={(e) => setName(e.target.value)} />
+              </span>
             </label>
             <label className="block text-sm font-medium text-gray-900">
               {t("site.domain")}
               <span className="mt-1 block text-xs font-normal text-gray-500">{t("site.domain_hint")}</span>
-              <input className="squircle input mt-2" autoFocus autoCapitalize="none" spellCheck={false} placeholder="example.com" value={domain} onChange={(e) => setDomain(e.target.value)}
-                // A pasted address shows as its bare host at once; anything typed is tidied on leaving the field.
-                onPaste={(e) => { e.preventDefault(); setDomain(cleanDomainInput(e.clipboardData.getData("text"))) }}
-                onBlur={() => setDomain(cleanDomainInput(domain))} required />
+              <span className="login-input mt-2">
+                <UIIcon name="globe" className="login-input-icon" />
+                <input className="squircle input" autoFocus autoCapitalize="none" spellCheck={false} placeholder="example.com" value={domain} onChange={(e) => setDomain(e.target.value)}
+                  // A pasted address shows as its bare host at once; anything typed is tidied on leaving the field.
+                  onPaste={(e) => { e.preventDefault(); setDomain(cleanDomainInput(e.clipboardData.getData("text"))) }}
+                  onBlur={() => setDomain(cleanDomainInput(domain))} required />
+              </span>
             </label>
             <label className="block text-sm font-medium text-gray-900">
               {t("site.timezone")}
-              <Select aria-label={t("报表时区")} className="squircle input mt-2" value={timezone} onValueChange={setTimezone}>
-                {ZONES.map((zone) => <option key={zone.value} value={zone.value}>{t(zone.label)}</option>)}
-              </Select>
+              <span className="login-input mt-2">
+                <UIIcon name="clock" className="login-input-icon" />
+                <Select aria-label={t("报表时区")} className="squircle input" value={timezone} onValueChange={setTimezone}>
+                  {ZONES.map((zone) => <option key={zone.value} value={zone.value}>{t(zone.label)}</option>)}
+                </Select>
+              </span>
             </label>
             <div className="wizard-toggle-row text-sm font-medium text-gray-900"><span>{t("站点检查")}</span><Toggle checked={check} onChange={setCheck} hideLabel>{t("开启检查")}</Toggle></div>
-            {error ? <p role="alert" className="min-w-0 break-words text-sm text-red-500">{t(error || "")}</p> : null}
+            {error ? <p role="alert" className="min-w-0 break-words text-sm text-red-600">{t(error || "")}</p> : null}
             <div className="wizard-actions flex min-w-0 flex-wrap justify-end gap-2">
               <ActionLink to="/dashboard" className="btn btn-secondary">{t("settings.back_sites")}</ActionLink>
               <ActionButton className="btn btn-primary" disabled={pending} type="submit">{pending ? t("检查中…") : t("site.next")}</ActionButton>
@@ -110,7 +121,7 @@ function NewSitePage() {
             <p className="text-sm text-gray-600">{t("site.snippet")}</p>
             <TrackingSnippet code={snippet} />
             <p className="text-xs text-gray-500">{t("确认添加后开始统计访问；现在只检查代码是否安装。")}</p>
-            {error ? <p role="alert" className="min-w-0 break-words text-sm text-red-500">{t(error || "")}</p> : null}
+            {error ? <p role="alert" className="min-w-0 break-words text-sm text-red-600">{t(error || "")}</p> : null}
             <div className="wizard-actions flex min-w-0 flex-wrap justify-end gap-2">
               <ActionButton type="button" className="btn btn-secondary" disabled={pending} onClick={() => back(1)}>{t("上一步")}</ActionButton>
               <ActionButton type="button" className="btn btn-secondary" disabled={pending} onClick={() => { setReady(false); setError(""); setStep(3) }}>{t("site.skip")}</ActionButton>
@@ -156,12 +167,12 @@ function NewSitePage() {
             </>}
             {error ? <p role="alert" className="text-sm text-red-600">{t(error)}</p> : null}
             <div className={`wizard-actions flex min-w-0 flex-wrap justify-end gap-2${created ? " is-complete" : ""}`}>
-              {created ? <Link to="/sites/$domain" params={{ domain: created }} className="squircle btn btn-primary">{t("site.done_go")}</Link> : <>
+              {created ? <ActionLink to="/sites/$domain" params={{ domain: created }} className="btn btn-primary">{t("site.done_go")}</ActionLink> : <>
                 <ActionButton type="button" className="btn btn-secondary" disabled={pending} onClick={() => back(2)}>{t("上一步")}</ActionButton>
                 <ActionButton type="button" className="btn btn-primary" disabled={pending} onClick={async () => {
                   if (pending) return
                   setPending(true); setError("")
-                  try { const result = await commitSiteDraftFn(draft); setCreated(result.domain); draftRef.current = "" }
+                  try { const result = await commitSiteDraftFn(draft); clearSettingsCache(); setCreated(result.domain); draftRef.current = "" }
                   catch (error) { setError(error instanceof Error ? error.message : "无法创建站点") }
                   finally { setPending(false) }
                 }}>{t(pending ? "添加中…" : "确认添加网站")}</ActionButton>

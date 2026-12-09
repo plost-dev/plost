@@ -1,6 +1,6 @@
 import { useT } from "~/lib/i18n"
 import { saveGoogleMapsSettingsFn, type GoogleMapsSettings } from "~/lib/google-maps-actions"
-import { Tile } from "./ui"
+import { Tile } from "./Tile"
 import { Toggle } from "./Toggle"
 import { GoogleMapStylePicker } from "./MapStylePicker"
 import { MapKeyForm } from "./MapKeyForm"

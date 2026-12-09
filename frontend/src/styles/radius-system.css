@@ -19,7 +19,7 @@
 
 /* Control radii follow the shared size, including compact variants. */
 .squircle:is(.btn, .ui-action, .ui-icon-button) { --sq-r: calc(var(--control-size) * var(--ui-control-radius-ratio)); }
-.squircle.input.input { --sq-r: calc(var(--ui-input-height) * var(--ui-control-radius-ratio)); }
+.squircle.input { --sq-r: calc(var(--ui-input-height) * var(--ui-control-radius-ratio)); }
 .squircle.rounded-sm, .squircle.rounded { --sq-r: 8px; }
 .squircle.rounded-md { --sq-r: 15px; }
 .squircle.ui-icon-button { --sq-r: calc(var(--control-size) * var(--ui-control-radius-ratio)); }

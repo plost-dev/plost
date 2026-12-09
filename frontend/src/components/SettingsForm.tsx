@@ -31,20 +31,23 @@ export function Field({
   label,
   hint,
   wide,
+  as = "label",
   children,
 }: {
   label: string
   hint?: string
   wide?: boolean
+  as?: "label" | "div"
   children: ReactNode
 }) {
   const { t } = useT()
+  const Tag = as
   return (
-    <label className={`settings-field min-w-0${wide ? " is-wide" : ""}`}>
+    <Tag className={`settings-field min-w-0${wide ? " is-wide" : ""}`}>
       <span className="settings-label">{t(label || "")}</span>
       {hint ? <span className="settings-hint">{t(hint || "")}</span> : null}
       {children}
-    </label>
+    </Tag>
   )
 }
 
@@ -124,7 +127,7 @@ export function ConfirmModal({
             <div className="mt-3 space-y-3 text-sm text-gray-600">{children}</div>
           </div>
           <div className="squircle settings-modal-foot">
-            <ActionButton type="button" className="btn" onClick={onClose}>{t("取消")}</ActionButton>
+            <ActionButton type="button" className="btn" disabled={pending} onClick={onClose}>{t("取消")}</ActionButton>
             <ActionButton type="submit" className={danger ? "btn btn-danger" : "btn btn-primary"} disabled={pending}>
               {pending ? t("处理中…") : confirmLabel}
             </ActionButton>

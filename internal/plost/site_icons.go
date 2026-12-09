@@ -6,13 +6,15 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+
+	"github.com/plost-dev/plost/internal/favicon"
 )
 
 // A site may have an icon of its own, uploaded on its settings page, in place of the one favicon.la finds for its
 // domain. It is kept in the database with the site and served at the same /favicon/sources/{domain} address, so every
 // place that shows the site's icon picks it up.
 
-const siteIconMax = 256 << 10
+const siteIconMax = favicon.SiteIconMax
 
 // siteIconTypes are the image types an icon may have. SVG is left out: it can carry script.
 var siteIconTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true, "image/x-icon": true}
@@ -34,6 +36,7 @@ func (a *App) putSiteIcon(w http.ResponseWriter, r *http.Request) error {
 	if _, err := a.db.ExecContext(r.Context(), "INSERT INTO site_icons(site_id,type,data,updated_at) VALUES(?,?,?,?) ON CONFLICT(site_id) DO UPDATE SET type=excluded.type,data=excluded.data,updated_at=excluded.updated_at", s.ID, kind, data, at); err != nil {
 		return err
 	}
+	a.syncSiteIconFile(r.Context(), s.ID, s.Domain)
 	return jsonResponse(w, map[string]int64{"iconVersion": at})
 }
 
@@ -45,6 +48,7 @@ func (a *App) deleteSiteIcon(w http.ResponseWriter, r *http.Request) error {
 	if _, err := a.db.ExecContext(r.Context(), "DELETE FROM site_icons WHERE site_id=?", s.ID); err != nil {
 		return err
 	}
+	a.syncSiteIconFile(r.Context(), s.ID, s.Domain)
 	return jsonResponse(w, map[string]int64{"iconVersion": 0})
 }
 
@@ -76,11 +80,10 @@ func (a *App) serveSiteIcon(w http.ResponseWriter, r *http.Request, name string)
 	defer a.mu.RUnlock()
 	var kind string
 	var data []byte
-	var at int64
 	var public bool
 	var shares int
-	err := a.db.QueryRowContext(r.Context(), `SELECT i.type,i.data,i.updated_at,s.public,(SELECT count(*) FROM shared_links l WHERE l.site_id=s.id AND l.enabled=1)
-		FROM site_icons i JOIN sites s ON s.id=i.site_id WHERE s.domain=?`, name).Scan(&kind, &data, &at, &public, &shares)
+	err := a.db.QueryRowContext(r.Context(), `SELECT i.type,i.data,s.public,(SELECT count(*) FROM shared_links l WHERE l.site_id=s.id AND l.enabled=1)
+		FROM site_icons i JOIN sites s ON s.id=i.site_id WHERE s.domain=?`, name).Scan(&kind, &data, &public, &shares)
 	if errors.Is(err, sql.ErrNoRows) || err != nil {
 		return false
 	}

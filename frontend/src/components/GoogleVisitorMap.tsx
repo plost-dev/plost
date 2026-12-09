@@ -20,8 +20,8 @@ function mix(low: string, high: string, weight: number) {
   return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * weight)).join(",")})`
 }
 
-export function GoogleVisitorMap({ apiKey, styleId, rows, live, points = [], showFlags = true, onCountryClick, onFailure }: {
-  apiKey: string; styleId: GoogleMapStyleId; rows: MapRows; live: Array<{ country: string }>; points?: LivePoint[]; showFlags?: boolean
+export function GoogleVisitorMap({ apiKey, styleId, rows, live, points = [], showFlags = true, onToggleFlags, onCountryClick, onFailure }: {
+  apiKey: string; styleId: GoogleMapStyleId; rows: MapRows; live: Array<{ country: string }>; points?: LivePoint[]; showFlags?: boolean; onToggleFlags?: () => void
   onCountryClick?: (code: string) => void; onFailure: () => void
 }) {
   const { t, locale } = useT()
@@ -132,7 +132,7 @@ export function GoogleVisitorMap({ apiKey, styleId, rows, live, points = [], sho
   useEffect(() => { update.current?.() }, [rows, live, arrivals, points, pointArrivals, t])
 
   return <ExternalVisitorMapFrame
-    viewportRef={container} stageClass="google-map-stage" loaded={loaded} showFlags={showFlags} hovered={hovered}
+    viewportRef={container} stageClass="google-map-stage" loaded={loaded} showFlags={showFlags} onToggleFlags={onToggleFlags} hovered={hovered}
     onZoomIn={() => mapRef.current?.setZoom((mapRef.current.getZoom() || 2) + 1)}
     onZoomOut={() => mapRef.current?.setZoom((mapRef.current.getZoom() || 2) - 1)}
     onReset={() => { mapRef.current?.setCenter(HOME.center); mapRef.current?.setZoom(HOME.zoom) }}

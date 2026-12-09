@@ -4,8 +4,9 @@ import (
 	"context"
 	"net/url"
 	"sort"
-	"strings"
 	"time"
+
+	eventingest "github.com/plost-dev/plost/internal/ingest"
 )
 
 // Stream the two necessary fields once rather than externally sorting a wide
@@ -122,7 +123,7 @@ func (a *App) nativeRangeOverview(ctx context.Context, site int64, r Range, q ur
 	}
 	return out, err
 }
-func (a *App) nativeSeries(ctx context.Context, site int64, r Range, q url.Values, bounds []time.Time, hourly bool) ([]Point, error) {
+func (a *App) nativeSeries(ctx context.Context, site int64, r Range, q url.Values, bounds []time.Time) ([]Point, error) {
 	points := make([]Point, len(bounds)-1)
 	bounces, duration := make([]int64, len(points)), make([]int64, len(points))
 	for i := range points {
@@ -351,63 +352,34 @@ func nativeRankedRows(counts map[string]int64, limit int) []Row {
 	}
 	return out
 }
-func nativeChannel(source string) string {
-	if source == "" || source == "Direct" {
-		return "direct"
-	}
-	lower := []byte(source)
-	for i, c := range lower {
-		if c >= 'A' && c <= 'Z' {
-			lower[i] = c + 32
-		}
-	}
-	hostIn := func(domains []string) bool {
-		for _, d := range domains {
-			if source == d || strings.HasSuffix(string(lower), "."+d) {
-				return true
-			}
-		}
-		return false
-	}
-	if hostIn(aiReferrers) {
-		return "ai"
-	}
-	for _, pattern := range searchPatterns {
-		if nativeSourceGlob(pattern, source) {
-			return "organic_search"
-		}
-	}
-	if hostIn(searchReferrers) {
-		return "organic_search"
-	}
-	if hostIn(socialReferrers) {
-		return "organic_social"
-	}
-	return "referral"
+func nativeChannel(source, utmMedium string) string {
+	return eventingest.ClassifyChannel(source, utmMedium)
 }
 func (a *App) nativeChannels(ctx context.Context, site int64, r Range, q url.Values) ([]Row, []Row, error) {
 	w, args := where(site, r, q)
-	rows, err := a.rdb.QueryContext(ctx, "SELECT referrer_source,session_visitor_id,user_id FROM events_v2 WHERE "+w+" AND name='pageview'", args...)
+	rows, err := a.rdb.QueryContext(ctx, "SELECT referrer_source,utm_medium,session_visitor_id,user_id FROM events_v2 WHERE "+w+" AND name='pageview'", args...)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer rows.Close()
 	type pair struct{ name, visitor string }
+	type key struct{ source, medium string }
 	channels, ai := map[pair]struct{}{}, map[pair]struct{}{}
 	counts, sources := map[string]int64{}, map[string]int64{}
-	classified := map[string]string{}
+	classified := map[key]string{}
 	for rows.Next() {
-		var source, hash, user string
-		if err = rows.Scan(&source, &hash, &user); err != nil {
+		var source, medium, hash, user string
+		if err = rows.Scan(&source, &medium, &hash, &user); err != nil {
 			return nil, nil, err
 		}
 		if hash == "" {
 			hash = user
 		}
-		channel, ok := classified[source]
+		k := key{source, medium}
+		channel, ok := classified[k]
 		if !ok {
-			channel = nativeChannel(source)
-			classified[source] = channel
+			channel = nativeChannel(source, medium)
+			classified[k] = channel
 		}
 		p := pair{channel, hash}
 		if _, ok := channels[p]; !ok {
@@ -426,25 +398,6 @@ func (a *App) nativeChannels(ctx context.Context, site int64, r Range, q url.Val
 		return nil, nil, err
 	}
 	return nativeRankedRows(counts, len(counts)), nativeRankedRows(sources, 200), nil
-}
-
-func nativeSourceGlob(pattern, value string) bool {
-	parts := strings.Split(pattern, "*")
-	if len(parts) == 1 {
-		return pattern == value
-	}
-	if !strings.HasPrefix(value, parts[0]) {
-		return false
-	}
-	value = value[len(parts[0]):]
-	for _, part := range parts[1 : len(parts)-1] {
-		i := strings.Index(value, part)
-		if i < 0 {
-			return false
-		}
-		value = value[i+len(part):]
-	}
-	return strings.HasSuffix(value, parts[len(parts)-1])
 }
 
 func (a *App) nativeFrozenRange(ctx context.Context, r Range) (Range, error) {

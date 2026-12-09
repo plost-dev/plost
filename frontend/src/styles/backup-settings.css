@@ -10,7 +10,7 @@
 .backup-fields .settings-hint { order:3; margin:0; font-size:12px; line-height:1.65; color:var(--color-gray-500); overflow-wrap:anywhere; font-weight:400; }
 .backup-fields .input { min-width:0; width:100%; margin:0; }
 .backup-fields input[readonly] { color:var(--color-gray-500); background:var(--color-gray-50); }
-.backup-credentials { padding-top:24px; margin-top:24px; border-top:1px solid var(--color-gray-100); }
+.backup-credentials { padding-top:24px; margin-top:24px; border-top:1px solid var(--color-gray-200); }
 .backup-credentials h3 { font-size:13px; line-height:20px; font-weight:600; color:var(--color-gray-800); }
 .backup-credentials > p { margin:5px 0 18px; font-size:12px; line-height:1.7; color:var(--color-gray-500); }
 .backup-test-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px 16px; margin-top:22px; }

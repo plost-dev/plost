@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	eventingest "github.com/plost-dev/plost/internal/ingest"
 )
 
 const (
@@ -410,9 +412,7 @@ func TestUmamiImportAppliesAndReconciles(t *testing.T) {
 	}
 	site, _ := readSite(context.Background(), app.db, "example.com")
 	browsers := []string{"Chrome", "Chromium WebView", "iOS WebView", "Safari", "Other"}
-	for _, rule := range browserRules {
-		browsers = append(browsers, rule.name)
-	}
+	browsers = append(browsers, eventingest.BrowserRuleNames()...)
 	for column, allowed := range map[string][]string{
 		"browser": browsers,
 		"os":      {"Android", "iOS", "Windows", "Chrome OS", "macOS", "Linux", "Other"},

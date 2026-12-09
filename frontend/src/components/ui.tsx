@@ -1,73 +1,16 @@
 import { DropdownPanel, DropdownChevron, useOutsidePress } from "~/components/DropdownPanel"
-import { UIIcon, BrandIcon, type BrandName } from "./UIIcon"
+import { UIIcon } from "./UIIcon"
+export { Tile } from "./Tile"
 import { Surface } from "~/components/Surface"
 import { useT } from "~/lib/i18n"
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { ReportDialog } from "./ReportDialog"
 import { CountryFlag, type RowIconKind } from "~/components/icons"
 import { numberShort, percentShort } from "~/lib/format"
-import { delta } from "~/lib/range"
 import { ReportValue } from "./ReportValue"
 import { reportSearchText } from "~/lib/report-values"
 
 // Every report list uses the chosen accent's soft tint for its bars, so the cards read as one set.
-
-export { formatDuration } from "~/lib/format"
-
-export function Card({
-  label,
-  value,
-  suffix = "",
-  prev,
-  selected,
-  onSelect,
-  text,
-  index = 0,
-  invertChange = false,
-}: {
-  label: string
-  value: number
-  suffix?: string
-  prev?: number
-  selected?: boolean
-  onSelect?: () => void
-  text?: string
-  index?: number
-  invertChange?: boolean
-}) {
-  const { t } = useT()
-  const d = delta(value, prev)
-  const up = invertChange ? (d ? d.diff < 0 : false) : (d ? d.diff > 0 : false)
-  const down = invertChange ? (d ? d.diff > 0 : false) : (d ? d.diff < 0 : false)
-  return (
-    <div className={`metric-item group my-2 w-1/2 select-none px-4 lg:w-auto lg:flex-1 ${index > 0 ? "lg:border-l border-gray-200" : ""} ${index % 2 === 0 ? "border-r lg:border-r-0" : ""}`}>
-      <button
-        type="button"
-        aria-pressed={selected}
-        disabled={!onSelect}
-        onClick={onSelect}
-        className={`squircle -mx-2 flex w-full flex-col gap-y-1 rounded-md p-2 text-start ${onSelect ? "cursor-pointer hover:bg-gray-100/80" : "cursor-default"}`}
-      >
-        <div className={`flex w-fit text-xs uppercase whitespace-nowrap ${selected ? "font-bold tracking-[-.01em] text-gray-900" : "font-semibold text-gray-500 group-hover:text-gray-900"}`}>
-          {t(label || "")}
-        </div>
-        <span className="metric-value-row flex items-baseline whitespace-nowrap">
-          <p className="metric-value text-[1.2rem] font-semibold text-gray-900">
-            {text ?? `${numberShort(value)}${suffix}`}
-          </p>
-          {d ? (
-            <span className="metric-change ms-2 text-xs font-medium text-gray-500">
-              {d.diff !== 0 ? (
-                <UIIcon name={d.diff > 0 ? "arrow-up-right" : "arrow-down-right"} className={`mb-0.5 me-0.5 inline-block size-2.5 ${up ? "text-green-500" : down ? "text-red-500" : "text-gray-400"}`} />
-              ) : null}
-              {Math.abs(d.pct)}%
-            </span>
-          ) : null}
-        </span>
-      </button>
-    </div>
-  )
-}
 
 const DIM_LABEL: Record<string, string> = {
   source: "来源",
@@ -83,7 +26,6 @@ const DIM_LABEL: Record<string, string> = {
   language: "语言",
   screen: "屏幕",
   title: "标题",
-  query: "查询",
   hostname: "主机名",
   event: "事件",
   property: "事件属性",
@@ -93,7 +35,7 @@ const DIM_LABEL: Record<string, string> = {
   ai: "AI 来源",
 }
 
-type ListKind = RowIconKind | "page" | "channel" | "campaign" | "region" | "city" | "hostname" | "title" | "query" | "language" | "screen" | "event" | "property" | "download" | "outbound" | "notfound" | "ai"
+type ListKind = RowIconKind | "page" | "channel" | "campaign" | "region" | "city" | "hostname" | "title" | "language" | "screen" | "event" | "property" | "download" | "outbound" | "notfound" | "ai"
 
 const MAX_ITEMS = 9
 const ROW_HEIGHT = 32
@@ -125,7 +67,7 @@ export function List({
   /** Column heading; overrides the default label for `kind`. */
   label?: string
   rows: ListRow[]
-  onPick?: (name: string) => void
+  onPick?: (name: string, row?: ListRow) => void
   kind?: ListKind
   maxItems?: number
   expanded?: boolean
@@ -160,14 +102,14 @@ export function List({
           const width = Math.max(2, (r.value / max) * 100)
           const pct = total > 0 ? (r.value / total) * 100 : 0
           return (
-            <div key={r.name} style={{ minHeight: ROW_HEIGHT }}>
+            <div key={r.code ? `${r.code}:${r.name}` : r.name} style={{ minHeight: ROW_HEIGHT }}>
               <div
                 className={`squircle group/row flex w-full items-center rounded-sm hover:bg-gray-100/60 ${onPick ? "cursor-pointer" : ""}`}
                 style={{ marginTop: ROW_GAP }}
-                onClick={onPick ? () => onPick(r.name) : undefined}
+                onClick={onPick ? () => onPick(r.name, r) : undefined}
                 role={onPick ? "button" : undefined}
                 tabIndex={onPick ? 0 : undefined}
-                onKeyDown={onPick ? event => {if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {event.preventDefault();onPick(r.name)}} : undefined}
+                onKeyDown={onPick ? event => {if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {event.preventDefault();onPick(r.name, r)}} : undefined}
               >
                 <div className={`w-full min-w-0 grow ${expanded ? "" : "md:truncate"}`}>
                   <div className="relative h-full w-full">
@@ -213,7 +155,7 @@ export function List({
   )
 }
 
-export type ReportTab = {
+type ReportTab = {
   id: string
   label: string
   dropdown?: Array<{ id: string, label: string }>
@@ -235,7 +177,7 @@ export type DetailsSpec = {
   percentageTotal?: number
   showPercent?: boolean
   emptyMessage?: string
-  onPick?: (name: string) => void
+  onPick?: (name: string, row?: ListRow) => void
 }
 
 function DetailsModal({
@@ -273,7 +215,7 @@ function DetailsModal({
           className="squircle input mb-2 placeholder:text-gray-400"
         />
         <div className="report-details-scroll min-h-0 min-w-0 flex-1 overflow-auto">
-          <List expanded maxItems={0} kind={spec.kind} label={spec.label} rows={filtered} referenceRows={spec.rows} valueLabel={spec.valueLabel} percentageTotal={spec.percentageTotal} showPercent={spec.showPercent} emptyMessage={spec.emptyMessage} onPick={spec.onPick ? (name) => { spec.onPick?.(name); onClose() } : undefined} />
+          <List expanded maxItems={0} kind={spec.kind} label={spec.label} rows={filtered} referenceRows={spec.rows} valueLabel={spec.valueLabel} percentageTotal={spec.percentageTotal} showPercent={spec.showPercent} emptyMessage={spec.emptyMessage} onPick={spec.onPick ? (name, row) => { spec.onPick?.(name, row); onClose() } : undefined} />
         </div>
       </div>
     </ReportDialog>
@@ -455,48 +397,5 @@ export function ReportMenu({
           ))}
         </DropdownPanel>
     </div>
-  )
-}
-
-export function Tile({
-  icon = "settings",
-  brand,
-  id,
-  title,
-  subtitle,
-  titleAddon,
-  actions,
-  logo,
-  children,
-}: {
-  icon?: string
-  brand?: BrandName
-  id?: string
-  title: string
-  subtitle?: string
-  /** Shown right after the title, such as a link. */
-  titleAddon?: React.ReactNode
-  /** Shown at the right end of the heading, such as a switch. */
-  actions?: React.ReactNode
-  /** A brand logo in place of the icon and the title, which stays for screen readers. Drawn in the text colour, or
-   *  in its own colours when `dark` names the variant for the dark theme. */
-  logo?: { src: string; width: number; dark?: string }
-  children: React.ReactNode
-}) {
-  const { t } = useT()
-  return (
-    <Surface id={id} className="settings-card scroll-mt-24 bg-white">
-      <header className="settings-card-heading">
-        {logo ? null : <span className="squircle settings-card-icon">{brand ? <BrandIcon name={brand}/> : <UIIcon name={icon}/>}</span>}
-        <div className="settings-heading-copy min-w-0">{(() => {
-          const heading = <h2 className="text-lg leading-7 font-medium text-gray-900">{logo ? <>{logo.dark ? <><img className="settings-brand-logo-color" src={logo.src} width={logo.width} alt=""/><img className="settings-brand-logo-color is-dark" src={logo.dark} width={logo.width} alt=""/></> : <span className="settings-brand-logo" aria-hidden="true" style={{width: logo.width, maskImage: `url(${logo.src})`, WebkitMaskImage: `url(${logo.src})`}}/>}<span className="sr-only">{t(title || "")}</span></> : t(title || "")}</h2>
-          return titleAddon ? <div className="settings-heading-title-row">{heading}{titleAddon}</div> : heading
-        })()}
-        {subtitle ? <div className="mt-px text-sm leading-5 text-gray-500">{t(subtitle || "")}</div> : null}</div>
-        {actions ? <div className="settings-heading-actions">{actions}</div> : null}
-      </header>
-      <div className="mx-6 border-b border-gray-200" />
-      <div className="relative ui-card-inset">{children}</div>
-    </Surface>
   )
 }

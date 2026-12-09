@@ -32,6 +32,9 @@ func (d *monthDictionary[T]) intern(label T, cost int, retained *int64) uint32 {
 type monthCondition struct{ column, value string }
 
 func (v *monthView) conditions(q url.Values) ([]monthCondition, bool) {
+	if len(q["channel"]) > 0 && q.Get("channel") != "" {
+		return nil, false
+	}
 	var filters []monthCondition
 	for k, col := range filterColumns {
 		values := q[k]
@@ -40,7 +43,7 @@ func (v *monthView) conditions(q url.Values) ([]monthCondition, bool) {
 		}
 		switch col {
 		case "country_code", "region":
-		case "referrer_source", "pathname", "hostname", "browser", "os", "device", "language", "screen":
+		case "referrer_source", "pathname", "hostname", "browser", "os", "device", "language", "screen", "title":
 			if !v.extended {
 				return nil, false
 			}

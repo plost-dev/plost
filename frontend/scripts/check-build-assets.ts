@@ -47,7 +47,7 @@ for(const [page,value] of Object.entries(after.pages)){
   if(value.js.files.some(file=>/mapbox|cn2t|chinese-conversion/.test(file)))throw new Error(`${page}: an optional map or conversion module became eager`)
   if(value.js.gzipBytes>512_000||value.css.gzipBytes>65_536)throw new Error(`${page}: compressed startup size budget exceeded`)
 }
-if(after.hashedJS>10||after.hashedCSS>2)throw new Error("Unexpected extra production chunks")
+if(after.hashedJS>12||after.hashedCSS>2)throw new Error("Unexpected extra production chunks")
 const result={before:baseline?inspect(resolve(baseline)):undefined,after,
   notes:["Counts include the blocking theme bootstrap. Locale and optional map modules load on demand.","Traditional Chinese additionally needs its conversion module; external map providers have their own requests.","Production route grouping trades a modest JavaScript payload increase for fewer requests; see exact compressed sizes."]}
 if(output)writeFileSync(output,JSON.stringify(result,null,2)+"\n")

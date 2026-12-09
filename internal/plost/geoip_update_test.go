@@ -60,12 +60,14 @@ func geoArchive(t *testing.T, dbType, folder, country string) []byte {
 
 // geoMirror serves archives the way ipdata.plost.io does, and counts the archive downloads.
 type geoMirror struct {
-	mu        sync.Mutex
-	files     map[string][]byte     // edition -> archive
-	sums      map[string]string     // edition -> published checksum, when it should differ from the archive's
-	versions  map[string]geoRelease // the Plost mirror's version.json; empty: the mirror has none
-	downloads atomic.Int32
-	srv       *httptest.Server
+	mu               sync.Mutex
+	files            map[string][]byte     // edition -> archive
+	sums             map[string]string     // edition -> published checksum, when it should differ from the archive's
+	versions         map[string]geoRelease // the Plost mirror's version.json; empty: the mirror has none
+	downloads        atomic.Int32
+	versionHits      atomic.Int32
+	lastArchiveQuery atomic.Value
+	srv              *httptest.Server
 }
 
 func newGeoMirror(t *testing.T) *geoMirror {
@@ -75,6 +77,7 @@ func newGeoMirror(t *testing.T) *geoMirror {
 		defer m.mu.Unlock()
 		name := strings.TrimPrefix(r.URL.Path, "/")
 		if name == "version.json" {
+			m.versionHits.Add(1)
 			if len(m.versions) == 0 {
 				http.NotFound(w, r)
 				return
@@ -98,6 +101,7 @@ func newGeoMirror(t *testing.T) *geoMirror {
 			return
 		}
 		m.downloads.Add(1)
+		m.lastArchiveQuery.Store(r.URL.RawQuery)
 		w.Write(body)
 	}))
 	t.Cleanup(m.srv.Close)
@@ -337,5 +341,80 @@ func TestGeoIPFollowsMirrorVersion(t *testing.T) {
 	}
 	if got := a.geo.country(geoTestAddr, time.Now()); got != "IE" {
 		t.Fatalf("country after the new version = %q, want IE", got)
+	}
+}
+
+func TestGeoIPGetChecksMirrorForNewerVersion(t *testing.T) {
+	m := newGeoMirror(t)
+	sum := func(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
+	first := geoArchive(t, "GeoLite2-City", "GeoLite2-City_20261110", "GB")
+	m.set("GeoLite2-City", first, "")
+	m.versions["GeoLite2-City"] = geoRelease{Version: "20261110", SHA256: sum(first), PublishedAt: 1700000000}
+
+	x := geoTestApp(t, m)
+	x.setup(t)
+	a := x.app
+	if _, err := a.updateGeoIP(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	var view geoView
+	json.Unmarshal(x.call(t, "GET", "/api/geoip", nil, 200), &view)
+	if view.State.Version != "20261110" || view.State.Latest != "20261110" {
+		t.Fatalf("initial view = %+v", view.State)
+	}
+
+	// Publish a newer version on the mirror and expire the in-memory cache so GET /api/geoip notices it without downloading.
+	next := geoArchive(t, "GeoLite2-City", "GeoLite2-City_20261113", "IE")
+	m.mu.Lock()
+	m.files["GeoLite2-City"] = next
+	m.versions["GeoLite2-City"] = geoRelease{Version: "20261113", SHA256: sum(next), PublishedAt: 1700300000}
+	m.mu.Unlock()
+	a.geoRelease.mu.Lock()
+	a.geoRelease.until = time.Time{}
+	a.geoRelease.mu.Unlock()
+
+	hitsBefore := m.versionHits.Load()
+	json.Unmarshal(x.call(t, "GET", "/api/geoip", nil, 200), &view)
+	if view.State.Version != "20261110" || view.State.Latest != "20261113" || view.State.LatestAt != 1700300000 || m.downloads.Load() != 1 {
+		t.Fatalf("after publish: state = %+v, downloads = %d", view.State, m.downloads.Load())
+	}
+	hitsAfterFirst := m.versionHits.Load()
+	if hitsAfterFirst != hitsBefore+1 {
+		t.Fatalf("version.json hits = %d, want %d", hitsAfterFirst, hitsBefore+1)
+	}
+
+	// A second GET reuses the cached version.json answer.
+	json.Unmarshal(x.call(t, "GET", "/api/geoip", nil, 200), &view)
+	if m.versionHits.Load() != hitsAfterFirst {
+		t.Fatalf("version.json hits after repeat GET = %d, want %d", m.versionHits.Load(), hitsAfterFirst)
+	}
+
+	// Clicking update downloads the new version with ?v=<version> cache-busting and applies it.
+	json.Unmarshal(x.call(t, "POST", "/api/geoip/update", nil, 200), &view)
+	if q, _ := m.lastArchiveQuery.Load().(string); q != "v=20261113" {
+		t.Fatalf("archive query = %q, want v=20261113", q)
+	}
+	if view.State.Version != "20261113" || view.State.Latest != "20261113" || !view.Loaded || view.State.Error != "" {
+		t.Fatalf("after manual update: view = %+v", view)
+	}
+	if got := a.geo.country(geoTestAddr, time.Now()); got != "IE" {
+		t.Fatalf("country after manual update = %q, want IE", got)
+	}
+
+	// A failed download after discovering a newer release keeps State.Latest alongside the error and old database.
+	bad := geoArchive(t, "GeoLite2-City", "GeoLite2-City_20261120", "FR")
+	m.mu.Lock()
+	m.files["GeoLite2-City"] = bad
+	m.versions["GeoLite2-City"] = geoRelease{Version: "20261120", SHA256: strings.Repeat("0", 64), PublishedAt: 1700600000}
+	m.mu.Unlock()
+	x.call(t, "POST", "/api/geoip/update", nil, 502)
+
+	json.Unmarshal(x.call(t, "GET", "/api/geoip", nil, 200), &view)
+	if view.State.Version != "20261113" || view.State.Latest != "20261120" || view.State.Error == "" {
+		t.Fatalf("after failed update: state = %+v", view.State)
+	}
+	if got := a.geo.country(geoTestAddr, time.Now()); got != "IE" {
+		t.Fatalf("country after failed update = %q, want IE", got)
 	}
 }

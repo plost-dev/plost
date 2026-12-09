@@ -8,9 +8,9 @@ import { mapboxVisitorData, type MapRows, type VisitorCountry } from "~/lib/mapb
 import { DEFAULT_MAPBOX_STYLE, getMapboxStyle, mapboxStyleConfig, type MapboxStyleId } from "~/lib/mapbox-styles"
 import { createMapboxStyleLifecycle } from "~/lib/mapbox-style-lifecycle"
 
-export function MapboxVisitorMap({token, rows, live, points = [], showFlags = true, styleId = DEFAULT_MAPBOX_STYLE, onCountryClick, onFailure}: {
+export function MapboxVisitorMap({token, rows, live, points = [], showFlags = true, onToggleFlags, styleId = DEFAULT_MAPBOX_STYLE, onCountryClick, onFailure}: {
   token: string; rows: MapRows; live: Array<{country: string}>; points?: LivePoint[];
-  showFlags?: boolean; styleId?: MapboxStyleId;
+  showFlags?: boolean; onToggleFlags?: () => void; styleId?: MapboxStyleId;
   onCountryClick?: (code: string) => void; onFailure: () => void
 }) {
   const {t} = useT()
@@ -150,7 +150,7 @@ export function MapboxVisitorMap({token, rows, live, points = [], showFlags = tr
   useEffect(() => {styleLifecycle.current?.setStyle(styleId)}, [styleId])
 
   return <ExternalVisitorMapFrame
-    viewportRef={container} loaded={loaded} showFlags={showFlags} hovered={hovered}
+    viewportRef={container} loaded={loaded} showFlags={showFlags} onToggleFlags={onToggleFlags} hovered={hovered}
     onZoomIn={() => mapRef.current?.zoomIn()}
     onZoomOut={() => mapRef.current?.zoomOut()}
     onReset={() => mapRef.current?.easeTo({ center: [110, 25], zoom: 1.2, bearing: 0, pitch: 0 })}

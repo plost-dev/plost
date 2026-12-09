@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { ActionButton } from "./ActionButton"
 import { ConfirmModal, Field } from "./SettingsForm"
-import { Tile } from "./ui"
+import { Tile } from "./Tile"
 import { UIIcon } from "./UIIcon"
 import { formatTimestamp } from "~/lib/format"
 import { passkeyAddFn, passkeyRemoveFn, type PasskeyItem } from "~/lib/auth-actions"

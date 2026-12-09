@@ -5,6 +5,23 @@
     if (!window.plost) window.plost = window.litestats = { track: function () {} };
     return;
   }
+  try {
+    const q = new URLSearchParams(location.search);
+    const flag = q.get("plost_ignore");
+    if (flag === "1" || flag === "0") {
+      if (flag === "1") localStorage.setItem("plost:ignore", "1");
+      else localStorage.removeItem("plost:ignore");
+      q.delete("plost_ignore");
+      const rest = q.toString();
+      if (typeof history !== "undefined" && typeof history.replaceState === "function") {
+        history.replaceState(history.state, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+      }
+    }
+    if (localStorage.getItem("plost:ignore") === "1") {
+      if (!window.plost) window.plost = window.litestats = { track: function () {} };
+      return;
+    }
+  } catch (e) {}
   const domain = s.getAttribute("data-domain");
   const customApi = s.getAttribute("data-api");
   let endpoint, retryEndpoint;
@@ -18,6 +35,11 @@
   installed[trackerKey] = true;
   const trackOutbound = s.getAttribute("data-outbound") !== "false";
   const trackFiles = s.getAttribute("data-file-downloads") !== "false";
+  const trackVitals = s.getAttribute("data-vitals") !== "false";
+  let vitalEndpoint = "";
+  try {
+    if (!customApi || customApi.charAt(0) === "/") vitalEndpoint = new URL("/api/vital", s.src).href;
+  } catch (e) {}
   const visitor = (function () {
     const key = "litestats:visitor-id";
     try {
@@ -29,7 +51,18 @@
     } catch (e) { return ""; }
   })();
   let pageKey = "";
+  let lastNotFoundKey = "";
   const entryReferrer = document.referrer;
+  function normHost(h) {
+    return String(h || "").toLowerCase().replace(/^www\./, "");
+  }
+  function checkNotFound(key) {
+    if (key === lastNotFoundKey) return;
+    if (document.documentElement && /404|not found/i.test(document.title)) {
+      lastNotFoundKey = key;
+      send({ n: "404", p: { path: location.pathname } });
+    }
+  }
   function beacon(data, url) {
     try { return !!navigator.sendBeacon && navigator.sendBeacon(url, new Blob([JSON.stringify(data)], { type: "text/plain;charset=UTF-8" })); } catch (e) { return false; }
   }
@@ -80,14 +113,20 @@
     const url = location.href;
     const key = url.split("#")[0];
     if (!force && key === pageKey) return;
+    const initial = pageKey === "";
     pageKey = key;
     send({ u: url });
+    if (!initial) {
+      window.setTimeout(function () {
+        if (location.href.split("#")[0] === key) checkNotFound(key);
+      }, 50);
+    }
   }
   function start() {
     if (ready || document.readyState !== "complete") return;
     ready = true;
     pageview();
-    if (document.documentElement && /404|not found/i.test(document.title)) send({ n: "404", p: { path: location.pathname } });
+    checkNotFound(pageKey);
   }
   function begin() {
     if (document.readyState === "complete") start();
@@ -106,8 +145,32 @@
     if (!a || !a.href) return;
     let url;
     try { url = new URL(a.href); } catch (e) { return; }
-    if (trackOutbound && url.host && url.host !== location.host) send({ n: "Outbound Link: Click", p: { url: url.href } });
-    if (trackFiles && /\.(pdf|zip|csv|docx?|xlsx?|pptx?|rar|7z|mp4|mp3)(\?|#|$)/i.test(url.pathname)) send({ n: "File Download", p: { url: url.href } });
+    if (trackOutbound && url.host && normHost(url.host) !== normHost(location.host)) send({ n: "Outbound Link: Click", p: { url: url.href } });
+    if (trackFiles && /\.(pdf|zip|csv|docx?|xlsx?|pptx?|rar|7z|mp4|mp3|dmg|pkg|exe|msi|apk|deb|rpm|tgz|gz|epub)(\?|#|$)/i.test(url.pathname)) send({ n: "File Download", p: { url: url.href } });
   }, true);
+  if (trackVitals && vitalEndpoint && typeof PerformanceObserver === "function") {
+    try {
+      let lcp, inp, cls = 0, clsSeen = false, ttfb, vitalsSent = false;
+      const obs = (type, opts, fn) => { try { const o = new PerformanceObserver(l => l.getEntries().forEach(fn)); o.observe(Object.assign({ type, buffered: true }, opts || {})); return o; } catch (e) {} };
+      obs("largest-contentful-paint", null, e => { lcp = Math.round(e.startTime); });
+      obs("layout-shift", null, e => { if (!e.hadRecentInput) { cls += e.value; clsSeen = true; } });
+      obs("event", { durationThreshold: 40 }, e => { if (e.interactionId && (!inp || e.duration > inp)) inp = Math.round(e.duration); });
+      const flushVitals = function () {
+        if (vitalsSent || document.prerendering) return;
+        try {
+          const nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+          if (nav && nav.responseStart > 0) ttfb = Math.round(nav.responseStart);
+        } catch (e) {}
+        if (lcp === undefined && inp === undefined && !clsSeen && ttfb === undefined) return;
+        vitalsSent = true;
+        const body = JSON.stringify({ d: domain, u: location.href, w: innerWidth, lcp, inp, cls: clsSeen ? Number(cls.toFixed(4)) : undefined, ttfb });
+        if (!beacon(JSON.parse(body), vitalEndpoint) && typeof fetch === "function") {
+          fetch(vitalEndpoint, { method: "POST", body, headers: { "Content-Type": "text/plain;charset=UTF-8" }, credentials: "omit", keepalive: true }).catch(function () {});
+        }
+      };
+      document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") flushVitals(); });
+      window.addEventListener("pagehide", flushVitals);
+    } catch (e) {}
+  }
   window.plost = window.litestats = { track: function (name, props) { send({ n: name, p: props || {} }); } };
 })();

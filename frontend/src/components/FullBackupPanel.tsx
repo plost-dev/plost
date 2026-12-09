@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Tile } from "./ui"
+import { Tile } from "./Tile"
 import { ActionButton } from "./ActionButton"
 import { RestoreForm } from "./RestoreForm"
 import { Field, SettingsForm } from "./SettingsForm"

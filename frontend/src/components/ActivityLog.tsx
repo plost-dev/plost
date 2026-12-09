@@ -19,11 +19,11 @@ export function ActivityLog({rows, timezone, footerStatus}: {rows: RecentEvent[]
   const [kind, setKind] = useState("all")
   const [page, setPage] = useState(0)
   const [order, setOrder] = useState<ActivityOrder>("desc")
-  const types = [{id:"all",label:"全部记录"}, {id:"pageview",label:"页面浏览"}, {id:"session",label:"新会话"}, {id:"custom",label:"自定义事件"}]
-  const matchesKind = (row: RecentEvent, value: string) => value === "all" || (value === "custom" ? !["session","pageview"].includes(row.name) : row.name === value)
+  const types = [{id:"all",label:"全部记录"}, {id:"pageview",label:"页面浏览"}, {id:"custom",label:"自定义事件"}]
+  const matchesKind = (row: RecentEvent, value: string) => value === "all" || (value === "custom" ? row.name !== "pageview" : row.name === value)
   const eventLabel = (name: string) => reportValueLabel("event", name, locale)
   const deviceLabel = (name: string) => name ? reportValueLabel("device", name, locale) : ""
-  const filtered = useMemo(()=>rows.filter(row=>matchesKind(row,kind) && [row.name,eventLabel(row.name),isBuiltInEvent(row.name) ? "" : t("自定义事件"),row.pathname,row.source,isDirectSource(row.source) ? t("直接访问") : "",countryName(row.country,locale),row.browser,row.os,row.device,deviceLabel(row.device)].join(" ").toLowerCase().includes(query.trim().toLowerCase())),[rows,kind,query,locale,t])
+  const filtered = useMemo(()=>rows.filter(row=>matchesKind(row,kind) && [row.name,eventLabel(row.name),isBuiltInEvent(row.name) ? "" : t("自定义事件"),row.pathname,row.source,isDirectSource(row.source) ? t("直接访问") : "",row.channel || "",row.channel ? reportValueLabel("channel", row.channel, locale) : "",countryName(row.country,locale),row.region || "",row.region ? reportValueLabel("region", row.region, locale, undefined, row.country) : "",row.city || "",row.cityLabel || "",row.city ? reportValueLabel("city", row.city, locale, row.cityLabel, row.country) : "",row.utmSource || "",row.utmMedium || "",row.utmCampaign || "",row.browser,row.os,row.device,deviceLabel(row.device),row.screen || ""].join(" ").toLowerCase().includes(query.trim().toLowerCase())),[rows,kind,query,locale,t])
   const lastPage = Math.max(0, Math.ceil(filtered.length/20)-1)
   const currentPage = Math.min(page,lastPage)
   const ordered = useMemo(()=>orderActivityRows(filtered,order),[filtered,order])
@@ -54,10 +54,17 @@ export function ActivityLog({rows, timezone, footerStatus}: {rows: RecentEvent[]
           <div className="squircle is-wide"><dt>{t("页面路径")}</dt><dd><code>{row.pathname || "/"}</code></dd></div>
           <div className="squircle"><dt>{t("来源")}</dt><dd><ReportValue kind="source" name={row.source} wrap interactive={false}/></dd></div>
           <div className="squircle"><dt>{t("时间")}</dt><dd>{time}</dd></div>
+          {row.channel ? <div className="squircle"><dt>{t("渠道")}</dt><dd><ReportValue kind="channel" name={row.channel} wrap interactive={false}/></dd></div> : null}
           {([["国家/地区","country",row.country],["浏览器","browser",row.browser],["操作系统","os",row.os],["设备","device",row.device]] as const).map(([name,kind,value])=><div key={kind} className="squircle">
             <dt>{t(name)}</dt>
             <dd>{value ? <ReportValue kind={kind} name={value} wrap interactive={false}/> : <span className="activity-detail-unknown">{t("未知")}</span>}</dd>
           </div>)}
+          {row.region ? <div className="squircle"><dt>{t("地区")}</dt><dd><ReportValue kind="region" name={row.region} code={row.country} wrap interactive={false}/></dd></div> : null}
+          {row.city ? <div className="squircle"><dt>{t("城市")}</dt><dd><ReportValue kind="city" name={row.city} label={row.cityLabel} code={row.country} wrap interactive={false}/></dd></div> : null}
+          {row.screen ? <div className="squircle"><dt>{t("屏幕分辨率")}</dt><dd><code>{row.screen}</code></dd></div> : null}
+          {row.utmSource ? <div className="squircle"><dt>{t("UTM 来源")}</dt><dd><code>{row.utmSource}</code></dd></div> : null}
+          {row.utmMedium ? <div className="squircle"><dt>{t("UTM 媒介")}</dt><dd><code>{row.utmMedium}</code></dd></div> : null}
+          {row.utmCampaign ? <div className="squircle"><dt>{t("UTM 活动")}</dt><dd><code>{row.utmCampaign}</code></dd></div> : null}
           {custom ? <div className="squircle is-wide"><dt>{t("事件类型")}</dt><dd>{t("自定义事件")} · <code>{row.name}</code></dd></div> : null}
         </dl>
       </details></li>

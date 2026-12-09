@@ -15,6 +15,6 @@ export function SuccessCheck({ className = "", animate = true, tone = "success" 
     wrapper.current.dataset.state = "in"
   }, [play])
   return <span ref={wrapper} className={`${play ? "t-success-check " : ""}${className}`} data-state={play ? "out" : undefined} aria-hidden="true">
-    <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="12" fill={tone === "accent" ? "var(--accent-color)" : "#35ba00"}/><path ref={path} d="M8 12.5L10.8 15.5L16.4 9.5" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="12" fill={tone === "accent" ? "var(--accent-color)" : "#35ba00"}/><path ref={path} d="M8 12.5L10.8 15.5L16.4 9.5" stroke={tone === "accent" ? "var(--accent-on-solid)" : "#ffffff"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
   </span>
 }

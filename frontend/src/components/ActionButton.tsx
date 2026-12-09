@@ -39,8 +39,9 @@ export function ActionLink({icon,className="",children,...props}:ActionLinkProps
   </Link>
 }
 
-export function ActionUpload({icon,className="",children,...props}:InputHTMLAttributes<HTMLInputElement> & {icon?:string}) {
-  return <label data-variant={actionVariant(className)} className={`squircle ui-action ${className}`}>
-    {icon && children == null ? <UIIcon name={icon}/> : null}{children}<input {...props} type="file" className="sr-only"/>
+/** `loading` replaces the label with a spinner of the same width while the chosen file is sent. */
+export function ActionUpload({icon,className="",children,loading=false,disabled,...props}:InputHTMLAttributes<HTMLInputElement> & {icon?:string;loading?:boolean}) {
+  return <label data-variant={actionVariant(className)} aria-busy={loading || undefined} className={`squircle ui-action${loading ? " is-spinning" : ""} ${className}`}>
+    {loading ? <ButtonSpinner/> : icon && children == null ? <UIIcon name={icon}/> : null}{children}<input {...props} disabled={disabled || loading} type="file" className="sr-only"/>
   </label>
 }

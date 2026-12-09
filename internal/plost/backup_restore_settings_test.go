@@ -289,11 +289,11 @@ func TestRestoreGeoIPUnloadWinsOverPendingFileRefresh(t *testing.T) {
 		if err := os.Chtimes(path, changed, changed); err != nil {
 			t.Fatal(err)
 		}
-		g.checked.Store(0)
-		g.refresh(now)
+		g.ResetCheck()
+		g.Refresh(now)
 		// Restoring the off/online source unloads this mapping while the file refresh may still be reading it.
 		g.unload()
-		for deadline := time.Now().Add(5 * time.Second); g.reloading.Load(); time.Sleep(time.Millisecond) {
+		for deadline := time.Now().Add(5 * time.Second); g.Reloading(); time.Sleep(time.Millisecond) {
 			if time.Now().After(deadline) {
 				t.Fatal("the pending GeoIP file refresh did not finish")
 			}

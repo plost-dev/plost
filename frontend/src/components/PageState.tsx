@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router"
+import { ActionLink } from "./ActionButton"
 import { Shell } from "./Shell"
 import { Surface } from "./Surface"
 import { UIIcon } from "./UIIcon"
@@ -10,6 +10,6 @@ export function PageState({ title, description }: { title: string; description?:
     <span className="squircle settings-card-icon"><UIIcon name="warn" /></span>
     <h1 className="page-heading">{t(title)}</h1>
     {description ? <p>{t(description)}</p> : null}
-    <Link to="/dashboard" className="squircle btn btn-primary">{t("返回站点")}</Link>
+    <ActionLink to="/dashboard" className="btn btn-primary">{t("返回站点")}</ActionLink>
   </Surface></Shell>
 }

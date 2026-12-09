@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { UIIcon } from "~/components/UIIcon"
 import { OverviewGlobe, type OverviewMapMode, type OverviewPlace } from "~/components/OverviewGlobe"
 import { OverviewGoogleMap, OverviewMapboxMap } from "~/components/OverviewServiceMap"
-import type { OverviewMapConfig } from "~/lib/map-usage-actions"
+import { OVERVIEW_MAP_MODE_KEY, readOverviewMapMode, saveOverviewMapMode, saveOverviewMapModeFn, type OverviewMapConfig } from "~/lib/map-usage-actions"
 import { useT } from "~/lib/i18n"
 import { DropdownPanel } from "./DropdownPanel"
 
@@ -13,13 +13,29 @@ import { DropdownPanel } from "./DropdownPanel"
  */
 export function OverviewMap({ places, config, replay }: { places: OverviewPlace[], config: OverviewMapConfig | null, replay: number }) {
   const { t } = useT()
-  const [mode, setMode] = useState<OverviewMapMode>("globe")
+  const [mode, setMode] = useState<OverviewMapMode>(readOverviewMapMode)
   const [menu, setMenu] = useState<{ x: number, y: number } | null>(null)
   const [failed, setFailed] = useState(false)
+  const dirtyRef = useRef(false)
   const frameRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const service = !failed && config?.key ? config.service : ""
   const switchable = service !== "google"
+
+  useEffect(() => {
+    if (dirtyRef.current || (config?.mode !== "globe" && config?.mode !== "map")) return
+    setMode(config.mode)
+    saveOverviewMapMode(config.mode)
+  }, [config?.mode])
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== OVERVIEW_MAP_MODE_KEY) return
+      if (event.newValue === "globe" || event.newValue === "map") setMode(event.newValue)
+    }
+    window.addEventListener("storage", onStorage)
+    return () => window.removeEventListener("storage", onStorage)
+  }, [])
 
   useEffect(() => {
     if (!menu) return
@@ -53,7 +69,10 @@ export function OverviewMap({ places, config, replay }: { places: OverviewPlace[
         setMenu({ x: Math.max(8, Math.min(event.clientX - rect.left, rect.width - 136)), y: Math.max(8, Math.min(event.clientY - rect.top, rect.height - 104)) })
       }}
       onKeyDown={(event) => {
-        if (!switchable || (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10"))) return
+        if (!switchable) return
+        const isContext = event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")
+        const isTrigger = event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")
+        if (!isContext && !isTrigger) return
         event.preventDefault()
         setMenu({ x: event.currentTarget.clientWidth / 2, y: event.currentTarget.clientHeight / 2 })
       }}>
@@ -64,7 +83,14 @@ export function OverviewMap({ places, config, replay }: { places: OverviewPlace[
           <DropdownPanel open={!!menu} surfaceClassName="squircle"><div role="menu" aria-label={t("地图样式")}>
           {(["globe", "map"] as const).map((value) => (
             <button key={value} type="button" role="menuitemradio" aria-checked={mode === value} className="squircle"
-              onClick={() => { setMode(value); setMenu(null); frameRef.current?.focus() }}>
+              onClick={() => {
+                dirtyRef.current = true
+                setMode(value)
+                saveOverviewMapMode(value)
+                setMenu(null)
+                frameRef.current?.focus()
+                void saveOverviewMapModeFn(value).catch(() => {})
+              }}>
               {t(value === "globe" ? "地球" : "平面")}
               {mode === value ? <UIIcon name="check" /> : null}
             </button>

@@ -1,23 +1,25 @@
 import { Select } from "~/components/Select"
-import { createFileRoute } from "@tanstack/react-router"
-import { useState } from "react"
+import { createFileRoute, Link } from "@tanstack/react-router"
+import { useMemo, useState } from "react"
 import { ActionButton } from "~/components/ActionButton"
 import { SettingsForm, Field, FormActions } from "~/components/SettingsForm"
 import { PasswordInput } from "~/components/PasswordInput"
 import { Toggle } from "~/components/Toggle"
-import { Tile } from "~/components/ui"
+import { Tile } from "~/components/Tile"
 import { useT } from "~/lib/i18n"
 import { rpc } from "~/lib/rpc"
+import { timezoneOptions } from "~/lib/timezones"
 import { showToast } from "~/lib/toast"
 
-type Settings = {daily:boolean;provider:string;from:string;to:string;hour:number;timezone:string;smtpHost:string;smtpPort:number;smtpUser:string;smtpPassword:string;resendKey:string;telegram:boolean;botToken:string;chatId:string;downMinutes:number}
-type Config = {settings:Settings;hasSMTPPassword:boolean;hasResendKey:boolean;hasBotToken:boolean;editable:boolean;lastError:string}
+type Settings = {daily:boolean;provider:string;from:string;to:string;hour:number;timezone:string;smtpHost:string;smtpPort:number;smtpUser:string;smtpPassword:string;resendKey:string;telegram:boolean;botToken:string;chatId:string;downMinutes:number;webhook:boolean;webhookUrl:string;webhookSecret:string;expiryAlerts:boolean;certWarnDays:number;domainWarnDays:number;zeroTrafficHours:number;dailyTelegram:boolean;dailyWebhook:boolean;spikeMultiplier:number;aiEnabled?:boolean;aiBaseUrl?:string;aiModel?:string;aiApiKey?:string}
+type Config = {settings:Settings;hasSMTPPassword:boolean;hasResendKey:boolean;hasBotToken:boolean;hasWebhookUrl:boolean;hasWebhookSecret:boolean;hasAIKey?:boolean;editable:boolean;lastError:string}
 export const Route = createFileRoute("/settings/notifications")({loader:()=>rpc<Config>("/api/notifications"),component:Notifications})
 function Notifications() {
  const initial=Route.useLoaderData()
  const [config,setConfig]=useState(initial)
  const [s,set]=useState(initial.settings)
  const {t}=useT()
+ const ZONES=useMemo(()=>timezoneOptions(s.timezone),[s.timezone])
  const update=<K extends keyof Settings>(key:K,value:Settings[K])=>set(old=>({...old,[key]:value}))
  const save=async()=>{await rpc("/api/notifications","PUT",s);const next=await rpc<Config>("/api/notifications");setConfig(next);set(next.settings);showToast("设置已保存")}
  const test=async(channel:string)=>{await rpc("/api/notifications/test","POST",{channel});showToast("测试通知已发送")}
@@ -39,23 +41,45 @@ function Notifications() {
        <Field label={t("SMTP 用户名")}><input autoComplete="off" className="squircle input" value={s.smtpUser} onChange={e=>update("smtpUser",e.target.value)}/></Field>
        <Field label={t("SMTP 密码")}><PasswordInput autoComplete="new-password" className="squircle input" placeholder={config.hasSMTPPassword?savedHint:""} value={s.smtpPassword} onChange={e=>update("smtpPassword",e.target.value)}/></Field>
       </>:<Field label="Resend API Key"><PasswordInput autoComplete="new-password" required={!config.hasResendKey} className="squircle input" placeholder={config.hasResendKey?savedHint:"re_…"} value={s.resendKey} onChange={e=>update("resendKey",e.target.value)}/></Field>}
-      <Field label={t("汇总时区")} hint={t("每天汇总该时区的前一天数据")}><input required className="squircle input" value={s.timezone} placeholder="Asia/Shanghai" onChange={e=>update("timezone",e.target.value)}/></Field>
-      <Field label={t("发送时间")}><Select aria-label={t("发送时间")}  className="squircle input" value={s.hour} onValueChange={value =>update("hour",+value)}>{Array.from({length:24},(_,hour)=><option key={hour} value={hour}>{String(hour).padStart(2,"0")}:00</option>)}</Select></Field>
      </>:null}
      <div className="settings-field"><span className="settings-label">{t("Telegram 离线告警")}</span><Toggle checked={s.telegram} onChange={v=>update("telegram",v)} hideLabel>{t("Telegram 离线告警")}</Toggle></div>
-     {s.telegram?<>
+     <div className="settings-field"><span className="settings-label">{t("Telegram 每日汇总")}</span><Toggle checked={!!s.dailyTelegram} onChange={v=>update("dailyTelegram",v)} hideLabel>{t("Telegram 每日汇总")}</Toggle></div>
+     {(s.telegram||s.dailyTelegram)?<>
       <Field label="Bot Token"><PasswordInput autoComplete="new-password" required={!config.hasBotToken} className="squircle input" placeholder={config.hasBotToken?savedHint:""} value={s.botToken} onChange={e=>update("botToken",e.target.value)}/></Field>
       <Field label="Chat ID" hint={t("先在 Telegram 中向机器人发送 /start，或将其加入群组")}><input required className="squircle input" value={s.chatId} onChange={e=>update("chatId",e.target.value)}/></Field>
-      <Field label={t("异常持续分钟数")} hint={t("每分钟检查；持续异常后告警，恢复后再通知一次")}><input required type="number" min={1} max={120} className="squircle input" value={s.downMinutes} onChange={e=>update("downMinutes",+e.target.value)}/></Field>
      </>:null}
+     <div className="settings-field"><span className="settings-label">{t("Webhook 通知")}</span><Toggle checked={s.webhook} onChange={v=>update("webhook",v)} hideLabel>{t("Webhook 通知")}</Toggle></div>
+     <div className="settings-field"><span className="settings-label">{t("Webhook 每日汇总")}</span><Toggle checked={!!s.dailyWebhook} onChange={v=>update("dailyWebhook",v)} hideLabel>{t("Webhook 每日汇总")}</Toggle></div>
+     {(s.webhook||s.dailyWebhook)?<>
+      <Field label="Webhook URL" hint={t("自动适配飞书、钉钉、Discord、Bark（支持 /push）及自定义 JSON POST 接口")}><PasswordInput autoComplete="new-password" required={!config.hasWebhookUrl} className="squircle input" placeholder={config.hasWebhookUrl?savedHint:"https://…"} value={s.webhookUrl} onChange={e=>update("webhookUrl",e.target.value)}/></Field>
+      <Field label={t("Webhook 签名密钥")} hint={t("可选；设置后将附带 X-Plost-Signature HMAC-SHA256 请求头")}><PasswordInput autoComplete="new-password" className="squircle input" placeholder={config.hasWebhookSecret?savedHint:""} value={s.webhookSecret} onChange={e=>update("webhookSecret",e.target.value)}/></Field>
+     </>:null}
+     {(s.daily||s.dailyTelegram||s.dailyWebhook)?<>
+      <Field label={t("汇总时区")} hint={t("每天汇总该时区的前一天数据")}><Select aria-label={t("汇总时区")} className="squircle input" value={s.timezone} onValueChange={value =>update("timezone",value)}>{ZONES.map(zone => <option key={zone.value} value={zone.value}>{t(zone.label)}</option>)}</Select></Field>
+      <Field label={t("发送时间")}><Select aria-label={t("发送时间")}  className="squircle input" value={s.hour} onValueChange={value =>update("hour",+value)}>{Array.from({length:24},(_,hour)=><option key={hour} value={hour}>{String(hour).padStart(2,"0")}:00</option>)}</Select></Field>
+     </>:null}
+     {(s.telegram||s.webhook)?<Field label={t("异常持续分钟数")} hint={t("每分钟检查；持续异常后告警，恢复后再通知一次")}><input required type="number" min={1} max={120} className="squircle input" value={s.downMinutes} onChange={e=>update("downMinutes",+e.target.value)}/></Field>:null}
+     <div className="settings-field"><span className="settings-label">{t("证书与域名到期提醒")}</span><Toggle checked={s.expiryAlerts} onChange={v=>update("expiryAlerts",v)} hideLabel>{t("证书与域名到期提醒")}</Toggle></div>
+     {s.expiryAlerts?<>
+      <Field label={t("证书提前提醒天数")} hint={t("当 HTTPS 证书剩余天数达到阈值（如 14、7、3、1 天）时通过已开启渠道通知")}><input required type="number" min={1} max={90} className="squircle input" value={s.certWarnDays} onChange={e=>update("certWarnDays",+e.target.value)}/></Field>
+      <Field label={t("域名提前提醒天数")} hint={t("当域名注册剩余天数达到阈值（如 30、14、7、3 天）时通过已开启渠道通知")}><input required type="number" min={1} max={180} className="squircle input" value={s.domainWarnDays} onChange={e=>update("domainWarnDays",+e.target.value)}/></Field>
+     </>:null}
+     <Field label={t("无流量异常告警（小时）")} hint={t("近 7 天有访问但连续超过指定小时数为零流量时告警，设为 0 关闭")}><input required type="number" min={0} max={168} className="squircle input" value={s.zeroTrafficHours} onChange={e=>update("zeroTrafficHours",+e.target.value)}/></Field>
+     <Field label={t("流量突增告警（倍数）")} hint={t("最近 1 小时访客达到近 7 天小时均值指定倍数时告警，设为 0 关闭")}><Select aria-label={t("流量突增告警（倍数）")} className="squircle input" value={s.spikeMultiplier||0} onValueChange={value=>update("spikeMultiplier",+value)}>{([0,2,3,5,8,10,15,20].includes(s.spikeMultiplier||0)?[0,2,3,5,8,10,15,20]:[0,2,3,5,8,10,15,20,s.spikeMultiplier].sort((a,b)=>a-b)).map(n=><option key={n} value={n}>{n===0?t("关闭"):t("{0} 倍",{0:n})}</option>)}</Select></Field>
+     <div className="settings-field">
+      <span className="settings-label">{t("每日简报 AI 总结")}</span>
+      <p className="settings-hint">
+       {t("模型与 API Key 已统一收口至「")}<Link to="/settings/ai" className="text-indigo-600 hover:underline">{t("系统设置 → AI 模型")}</Link>{t("」，配置一次全站共用。")}
+      </p>
+     </div>
      <FormActions><ActionButton className="btn btn-primary" type="submit">{t("保存设置")}</ActionButton></FormActions>
     </fieldset>
    </SettingsForm>
   </Tile>
   <Tile icon="shield" title={t("测试通知")}>
    <p className="settings-hint mb-4">{t("测试使用已保存的配置")}</p>
-   <SettingsForm onSubmit={async e=>{const submitter=(e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement;await test(submitter.value)}}>
-    <FormActions><ActionButton type="submit" value="email" className="btn btn-secondary" disabled={!config.settings.daily}>{t("发送测试邮件")}</ActionButton><ActionButton type="submit" value="telegram" className="btn btn-secondary" disabled={!config.settings.telegram}>{t("测试 Telegram")}</ActionButton></FormActions>
+   <SettingsForm onSubmit={async e=>{const submitter=(e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;if(submitter?.value)await test(submitter.value)}}>
+    <FormActions><ActionButton type="submit" value="email" className="btn btn-secondary" disabled={!config.settings.daily}>{t("发送测试邮件")}</ActionButton><ActionButton type="submit" value="telegram" className="btn btn-secondary" disabled={!config.settings.telegram&&!config.settings.dailyTelegram}>{t("测试 Telegram")}</ActionButton><ActionButton type="submit" value="webhook" className="btn btn-secondary" disabled={!config.settings.webhook&&!config.settings.dailyWebhook}>{t("测试 Webhook")}</ActionButton></FormActions>
    </SettingsForm>
   </Tile>
  </>

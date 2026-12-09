@@ -1,26 +1,15 @@
 import { useEffect, useState } from "react"
-import { mapboxSettingsFn, saveMapboxSettingsFn, type MapboxSettings } from "~/lib/mapbox-actions"
-import { googleMapsSettingsFn, saveGoogleMapsSettingsFn, type GoogleMapsSettings } from "~/lib/google-maps-actions"
-import { mapUsageFn, saveMapUsageFn, type MapUsage } from "~/lib/map-usage-actions"
+import { saveMapboxSettingsFn, type MapboxSettings } from "~/lib/mapbox-actions"
+import { saveGoogleMapsSettingsFn, type GoogleMapsSettings } from "~/lib/google-maps-actions"
+import { loadMapServices, resetMapServicesCache, saveMapUsageFn, type MapServices, type MapUsage } from "~/lib/map-usage-actions"
 import { useT } from "~/lib/i18n"
 import { showToast } from "~/lib/toast"
 import { Toggle } from "./Toggle"
-import { Tile } from "./ui"
+import { Tile } from "./Tile"
 import { GoogleMapsSettingsPanel } from "./GoogleMapsSettingsPanel"
 import { MapboxSettingsPanel } from "./MapboxSettingsPanel"
 
-type MapServices = { mapbox: MapboxSettings; google: GoogleMapsSettings; usage: MapUsage }
-let loading: Promise<MapServices> | null = null
-
-/**
- * Both services' settings, fetched once and shared, so the settings page can start this before the map page is
- * opened and switching to it does not wait for the server. A save clears it for the next visit.
- */
-export function loadMapServices() {
-  loading ??= Promise.all([mapboxSettingsFn(), googleMapsSettingsFn(), mapUsageFn()]).then(([mapbox, google, usage]) => ({ mapbox, google, usage }))
-  loading.catch(() => { loading = null })
-  return loading
-}
+export { loadMapServices, type MapServices }
 
 /** The map settings page: shows the services once their settings arrive. */
 export function MapServicesPage({ onSaved }: { onSaved: () => void }) {
@@ -31,7 +20,7 @@ export function MapServicesPage({ onSaved }: { onSaved: () => void }) {
     return () => { live = false }
   }, [])
   if (!data) return null
-  return <MapServicesSettings mapbox={data.mapbox} google={data.google} usage={data.usage} onSaved={() => { loading = null; onSaved() }} />
+  return <MapServicesSettings mapbox={data.mapbox} google={data.google} usage={data.usage} onSaved={() => { resetMapServicesCache(); onSaved() }} />
 }
 
 /**

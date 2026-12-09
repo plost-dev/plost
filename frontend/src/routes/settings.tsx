@@ -1,16 +1,15 @@
 import { createFileRoute, Link, Outlet, redirect, useLocation, useRouter } from "@tanstack/react-router"
 import { useEffect } from "react"
 import { ActionLink } from "~/components/ActionButton"
-import { loadMapServices } from "~/components/MapServicesSettings"
+import { loadMapServices } from "~/lib/map-usage-actions"
 import { SettingsHeader } from "~/components/SettingsChrome"
 import { SettingsLayout, SettingsNav } from "~/components/SettingsLayout"
 import { Shell } from "~/components/Shell"
+import { Surface } from "~/components/Surface"
 import { UIIcon as TabIcon } from "~/components/UIIcon"
 import { accountSettingsFn } from "~/lib/actions"
 import { useT } from "~/lib/i18n"
 import { prefetchSettings } from "~/lib/settings-cache"
-// In the layout's chunk, so no page waits for its stylesheet.
-import "~/styles/backup-settings.css"
 
 // Each page has its own static address; the profile page is /settings itself.
 const ACCOUNT_PAGES = [
@@ -23,8 +22,10 @@ const SYSTEM_PAGES = [
   { to: "/settings/map", label: "访客地图" },
   { to: "/settings/geoip", label: "IP 数据库" },
   { to: "/settings/notifications", label: "通知推送" },
+  { to: "/settings/ai", label: "AI 模型" },
   { to: "/settings/backup", label: "备份与恢复" },
   { to: "/settings/import", label: "数据导入" },
+  { to: "/settings/system", label: "系统状态" },
 ] as const
 
 export const Route = createFileRoute("/settings")({
@@ -60,7 +61,7 @@ function SettingsPage() {
 
   return (
     <Shell user={data.user}>
-      <div>
+      <Surface radius="large" className="site-settings-workspace">
         <SettingsHeader
           title={t("settings.title")}
           back={(
@@ -79,7 +80,7 @@ function SettingsPage() {
         </>}>
           <Outlet />
         </SettingsLayout>
-      </div>
+      </Surface>
     </Shell>
   )
 }

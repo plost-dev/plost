@@ -2,7 +2,10 @@ import { faviconSourceURL } from "~/lib/favicon"
 import { UIIcon } from "./UIIcon"
 import { ImageWithFallback } from "./ImageWithFallback"
 import { campaignTag, isDirectSource, sourceIconSrc } from "~/lib/source-icons"
-import { browserDisplayName } from "~/lib/report-values"
+import { browserDisplayName } from "~/lib/browser-names"
+import { CountryFlag } from "./CountryFlag"
+
+export { CountryFlag }
 
 // Original-color SVGs are pinned to The SVG; unsupported products retain their
 // existing local artwork instead of borrowing a different product's brand.
@@ -36,6 +39,10 @@ const BROWSER_ICONS: Record<string, string> = {
   "Opera Mini": platform("opera"),
   Brave: platform("brave-browser"),
   "Brave Browser": platform("brave-browser"),
+  Arc: platform("arc"),
+  "Arc Browser": platform("arc"),
+  "Arc Mobile": platform("arc"),
+  "Arc Search": platform("arc"),
   "Internet Explorer": platform("internetexplorer"),
   IE: platform("internetexplorer"),
   Vivaldi: platform("vivaldi"),
@@ -114,38 +121,6 @@ function platformIconSrc(icons: Record<string, string>, name: string) {
     return normalized.startsWith(lower) && /^(?:[ /]+v?\d|[ /]+(?:xp|vista|nt)(?:[ /]|$))/.test(suffix)
   })
   return alias ? icons[alias] : undefined
-}
-
-function countryFlagSrc(code: string, shape: "square" | "rect" = "square") {
-  const raw = (code || "").trim().toLowerCase()
-  const slug = !raw || raw === "zz" || raw === "a1" || raw === "(none)" || raw === "(NONE)"
-    ? "xx"
-    : /^[a-z]{2}(?:-[a-z0-9]+)?$/.test(raw)
-      ? raw
-      : "xx"
-  // Rectangular flags share the map assets; retain the existing dedicated Taiwan path.
-  if (shape === "rect" && slug !== "tw") return `/flags/${slug}.svg`
-  return `/images/flags/${shape === "rect" ? "4x3" : "1x1"}/${slug}.svg`
-}
-
-export function CountryFlag({ code, className = "", shape = "square" }: { code: string, className?: string, shape?: "square" | "rect" }) {
-  const src = countryFlagSrc(code, shape)
-  return (
-    <img
-      alt=""
-      src={src}
-      className={`country-flag ${className.includes("country-flag--") ? "" : shape === "rect" ? "country-flag--rect" : "country-flag--square"} ${className}`.trim()}
-      onError={(e) => {
-        const img = e.currentTarget
-        if (shape === "rect" && !img.src.includes("/1x1/") && !img.src.endsWith("/xx.svg")) {
-          img.src = countryFlagSrc(code, "square")
-          return
-        }
-        if (!img.src.endsWith("/xx.svg")) img.src = countryFlagSrc("xx", shape)
-        else img.style.visibility = "hidden"
-      }}
-    />
-  )
 }
 
 const rowIconClassName = "me-2 h-4 w-4 shrink-0"

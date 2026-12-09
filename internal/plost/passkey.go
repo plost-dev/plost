@@ -152,6 +152,9 @@ func (a *App) passkeyList(w http.ResponseWriter, r *http.Request) error {
 		}
 		list = append(list, map[string]any{"id": id, "name": name, "createdAt": created, "lastUsedAt": used})
 	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	return jsonResponse(w, list)
 }
 

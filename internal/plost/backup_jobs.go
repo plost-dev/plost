@@ -62,22 +62,8 @@ func (a *App) runBackup(ctx context.Context, reason string) (string, error) {
 	return name, err
 }
 
-// backupJobReader checks cancellation between streamed reads without buffering the file.
-// In particular, stopping the service must not wait for a large local encryption to finish.
-type backupJobReader struct {
-	ctx context.Context
-	r   io.Reader
-}
-
-func (r backupJobReader) Read(p []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return r.r.Read(p)
-}
-
-type backupJobReadCloser struct {
-	backupJobReader
+type backupReadCloser struct {
+	backupContextReader
 	io.Closer
 }
 
@@ -95,7 +81,7 @@ func encryptFile(ctx context.Context, src, dst, password string) error {
 		return err
 	}
 	writer := &backupSpaceWriter{file: out, dir: filepath.Dir(dst)}
-	if err = encryptBackup(writer, backupJobReader{ctx: ctx, r: in}, password); err == nil {
+	if err = encryptBackup(writer, backupContextReader{ctx: ctx, reader: in}, password); err == nil {
 		err = ctx.Err()
 	}
 	if err == nil {
@@ -256,6 +242,21 @@ func (a *App) scheduleTick(now time.Time) {
 	_, _ = a.runBackup(a.jobCtx, "schedule")
 }
 
+func (a *App) optimizeSQLitePeriodic(ctx context.Context, now time.Time) {
+	if !a.isSQLite() {
+		return
+	}
+	if last := a.optimizeAt.Load(); last > 0 && now.Unix()-last < 86400 {
+		return
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	optCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	a.optimizeSQLite(optCtx)
+	a.optimizeAt.Store(now.Unix())
+}
+
 func (a *App) scheduleLoop() {
 	defer a.workers.Done()
 	timer := time.NewTimer(20 * time.Second)
@@ -267,7 +268,9 @@ func (a *App) scheduleLoop() {
 		case <-timer.C:
 			now := time.Now()
 			a.expireBackupTickets(now)
+			a.runRetention(a.jobCtx, now)
 			a.scheduleTick(now)
+			a.optimizeSQLitePeriodic(a.jobCtx, now)
 			timer.Reset(30 * time.Second)
 		}
 	}
@@ -329,7 +332,7 @@ func (a *App) localDownload(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
 	// Headers are sent, so a broken connection can only truncate the body.
-	_, _ = io.Copy(w, backupJobReader{ctx: r.Context(), r: f})
+	_, _ = io.Copy(w, backupContextReader{ctx: r.Context(), reader: f})
 	return nil
 }
 
@@ -417,7 +420,7 @@ func (a *App) openBackupSource(ctx context.Context, source string) (io.ReadClose
 		if err != nil {
 			return nil, failure(404, "本地备份不存在")
 		}
-		return &backupJobReadCloser{backupJobReader: backupJobReader{ctx: ctx, r: f}, Closer: f}, nil
+		return &backupReadCloser{backupContextReader: backupContextReader{ctx: ctx, reader: f}, Closer: f}, nil
 	case "cloud":
 		c, err := a.savedCloud(ctx)
 		if err != nil {

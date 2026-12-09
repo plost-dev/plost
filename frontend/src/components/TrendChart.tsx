@@ -1,106 +1,54 @@
-import { intlLocale, translate, useT, type Locale } from "~/lib/i18n"
-import { line as chartLine, curveMonotoneX } from "d3"
+import { intlLocale, useT } from "~/lib/i18n"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
-import { formatClock, formatDayLong, formatDayShort, formatMonthYYYY, parseStamp } from "~/lib/format"
 import type { Interval } from "~/lib/range"
 import { INTERVAL_VIEW } from "~/lib/range"
-import type { Point } from "~/lib/ch"
 import type { ChartType } from "~/lib/chart-type-preference"
-import { axisScale, formatAxisTick } from "~/lib/axis"
+import { formatAxisTick } from "~/lib/axis"
+import { TRAFFIC_METRICS, type TrafficMetric } from "~/lib/traffic-metrics"
+import {
+  AXIS_FONT_SIZE,
+  DRAW_ORDER,
+  EDGE_ROOM,
+  HEIGHT,
+  LABEL_CHAR_WIDTH,
+  LABEL_GAP,
+  LABEL_LIFT,
+  MARGIN,
+  NONE,
+  POINT_ORDER,
+  POINT_RADIUS,
+  computeTrendLayout,
+  groupAnnotationsByIndex,
+  normalizeTrafficPoints,
+  tooltipLabel,
+  type HoverPoint,
+  type TrafficPoint,
+  type TrafficSeries,
+  type TrendAnnotation,
+} from "~/lib/trend-chart-math"
 
-export type TrafficMetric = "visitors" | "visits" | "pageviews"
-export type TrafficSeries = Record<TrafficMetric, Point[]>
-type TrafficPoint = {date: string; values: Record<TrafficMetric, number>}
-type HoverPoint = {index: number; x: number; persistent: boolean}
-export const TRAFFIC_METRICS: ReadonlyArray<{key: TrafficMetric; label: string}> = [
-  {key: "visitors", label: "访客"},
-  {key: "visits", label: "访问次数"},
-  {key: "pageviews", label: "浏览量"},
-]
-// Each metric keeps the original soft line and fading area treatment.
-// The areas overlap transparently rather than stacking or offsetting values.
-// Visitors is drawn last so the headline metric is on top where it equals visits.
-const DRAW_ORDER: TrafficMetric[] = ["pageviews", "visits", "visitors"]
-const BAR_MAX_WIDTH = 40
-const NONE: ReadonlyArray<TrafficMetric> = []
-// Point rings use their own outer-to-inner order so the surface-filled outer
-// circle cannot cover the other two metrics when all values match.
-const POINT_ORDER: TrafficMetric[] = ["pageviews", "visitors", "visits"]
-const POINT_RADIUS: Record<TrafficMetric, number> = {pageviews: 7, visitors: 5, visits: 3}
-const HEIGHT = 264
-const MARGIN = { top: 16, bottom: 32 }
-const AXIS_FONT_SIZE = 10
-const LABEL_LIFT = 4 // line chart: value labels sit just above their gridline, inside the plot
-const LABEL_GAP = 4 // bar chart: room between the right-aligned value labels and the plot; the first bar adds its own half-slot margin
-const EDGE_ROOM = 4 // bar chart: the value labels may reach into the card padding up to this far from the card edge
-const LABEL_CHAR_WIDTH = 6.2 // tabular digits at AXIS_FONT_SIZE, enough to size the gutter and label backings
+export { TRAFFIC_METRICS, type TrafficMetric, type TrafficSeries, type TrendAnnotation }
+
 const TOOLTIP_ACTION_CLASS = "squircle min-h-8 rounded-md border border-gray-600 bg-gray-700 px-3 text-xs font-medium text-gray-100 hover:bg-gray-600"
-
-/** A bar with rounded top corners that sits on the baseline. */
-function barPath(x: number, width: number, top: number, bottom: number) {
-  const r = Math.min(3, width / 2, bottom - top)
-  return `M${x},${bottom}V${top + r}Q${x},${top} ${x + r},${top}H${x + width - r}Q${x + width},${top} ${x + width},${top + r}V${bottom}Z`
-}
-
-function axisLabel(date: string, interval: Interval, withYear: boolean, locale: string) {
-  if (interval === "month") return formatMonthYYYY(date, locale)
-  if (interval === "hour") return formatClock(date)
-  if (interval === "minute") return formatClock(date, true)
-  return formatDayShort(date, withYear, locale)
-}
-
-/**
- * Which points get a time label: every step-th one at a fixed step, never evenly spread with rounding, which leaves
- * uneven gaps such as 0:00 2:00 3:00 5:00. Hours and minutes line up with the clock (0:00, 3:00, 6:00 …); days, weeks
- * and months count from the first point. The step is the smallest that fits within the room for labels.
- */
-const TICK_STEPS: Record<Interval, number[]> = {
-  minute: [1, 2, 5, 10, 15, 30, 60, 120],
-  hour: [1, 2, 3, 4, 6, 12, 24],
-  day: [1, 2, 3, 7, 14, 28, 56],
-  week: [1, 2, 4, 8, 13, 26, 52],
-  month: [1, 2, 3, 6, 12, 24],
-}
-function tickIndices(dates: ReadonlyArray<string>, interval: Interval, maxTicks: number): number[] {
-  if (!dates.length) return []
-  const clockPositions = interval === "hour" || interval === "minute" ? dates.map(date => {
-    const d = parseStamp(date)
-    return interval === "hour" ? d.getHours() : d.getHours() * 60 + d.getMinutes()
-  }) : undefined
-  const steps = TICK_STEPS[interval] ?? [1]
-  let picked: number[] = []
-  for (const step of steps) {
-    picked = dates.flatMap((_, i) => (clockPositions?.[i] ?? i) % step === 0 ? [i] : [])
-    if (picked.length <= maxTicks) break
-  }
-  return picked.length ? picked : [0]
-}
-
-function tooltipLabel(date: string, interval: Interval, withYear: boolean, index: number, total: number, realtime: boolean, locale: string) {
-  if (interval === "month") return formatMonthYYYY(date, locale)
-  if (interval === "week") return translate(locale as Locale, "{0} 当周", {0: formatDayShort(date, withYear, locale)})
-  if (interval === "day") return formatDayLong(date, withYear, locale)
-  if (interval === "minute" && realtime) {
-    const ago = total - index
-    return translate(locale as Locale, ago === 1 ? "1 分钟前" : "{0} 分钟前", {0: ago})
-  }
-  return `${formatDayLong(date, withYear, locale)}, ${formatClock(date, interval === "minute")}`
-}
 
 export function TrendChart({
   series,
+  compareSeries,
   interval = "day",
   realtime = false,
   type = "line",
   hidden = NONE,
+  annotations,
   onZoom,
 }: {
   series: TrafficSeries
+  compareSeries?: TrafficSeries
   interval?: Interval
   realtime?: boolean
   type?: ChartType
   /** Series left out of the drawing, the tooltip and the scale; the data itself is untouched. */
   hidden?: ReadonlyArray<TrafficMetric>
+  annotations?: ReadonlyArray<TrendAnnotation>
   onZoom?: (date: string) => void
 }) {
   const { t, locale } = useT()
@@ -114,20 +62,8 @@ export function TrendChart({
   hoverRef.current = hover
   const pointerIndex = useRef<number | null>(null)
   const dismissedIndex = useRef<number | null>(null)
-  const points = useMemo<TrafficPoint[]>(() => {
-    const byDate = new Map<string, TrafficPoint>()
-    for (const {key} of TRAFFIC_METRICS) {
-      for (const {date, value} of series[key]) {
-        let point = byDate.get(date)
-        if (!point) {
-          point = {date, values: {visitors: 0, visits: 0, pageviews: 0}}
-          byDate.set(date, point)
-        }
-        point.values[key] = value
-      }
-    }
-    return [...byDate.keys()].sort().map(date => byDate.get(date)!)
-  }, [series])
+  const points = useMemo<TrafficPoint[]>(() => normalizeTrafficPoints(series), [series])
+  const comparePoints = useMemo<TrafficPoint[]>(() => compareSeries ? normalizeTrafficPoints(compareSeries) : [], [compareSeries])
   const firstDate = points[0]?.date
   const lastDate = points[points.length - 1]?.date
 
@@ -179,43 +115,10 @@ export function TrendChart({
   const rings = useMemo(() => POINT_ORDER.filter(key => !hidden.includes(key)), [hidden])
   const label = shown.map(metric => t(metric.label)).join(" / ")
 
-  const layout = useMemo(() => {
-    let highest = 0
-    for (const point of points) {
-      for (const key of visible) highest = Math.max(highest, point.values[key])
-    }
-    const scale = axisScale(highest)
-    const yMax = scale.max
-    const yTickVals = scale.ticks
-    const bars = type === "bar"
-    // Bars keep their value labels in a gutter left of the plot, beside each gridline (2026-11-04); the gutter uses the
-    // card padding first, so the bars keep the same room on both sides unless the labels are long. A line chart keeps
-    // them inside the plot just above their gridlines, so it spans the card's padding evenly on both sides.
-    const labelWidth = Math.ceil(Math.max(...yTickVals.map(value => formatAxisTick(value).length)) * LABEL_CHAR_WIDTH)
-    const left = bars ? Math.max(0, labelWidth + LABEL_GAP - reach) : 0
-    const right = 0
-    const innerW = Math.max(1, width - left - right)
-    const innerH = HEIGHT - MARGIN.top - MARGIN.bottom
-    const baseline = MARGIN.top + innerH
-    // Bars own a slot each and are centred in it; a line starts and ends on the plot's edges.
-    const slot = innerW / Math.max(points.length, 1)
-    const x = (i: number) => bars ? left + slot * (i + 0.5) : left + (points.length <= 1 ? innerW / 2 : (i / (points.length - 1)) * innerW)
-    const y = (v: number) => MARGIN.top + innerH - (v / yMax) * innerH
-    const lines = bars ? [] : visible.map(key => ({key, path: chartLine<TrafficPoint>().x((_, i) => x(i)).y(point => y(point.values[key])).curve(curveMonotoneX)(points) || ""}))
-    const areas = lines.map(({key, path}) => {
-      return {key, path: points.length ? `${path} L${x(points.length - 1)},${baseline} L${x(0)},${baseline} Z` : ""}
-    })
-    const barWidth = Math.max(2, Math.min(slot * 0.72, BAR_MAX_WIDTH))
-    const columns = !bars ? [] : points.flatMap((point, i) => visible.map(key => {
-      const value = point.values[key]
-      const top = value > 0 ? Math.min(y(value), baseline - 1) : baseline
-      return {key, i, path: value > 0 ? barPath(x(i) - barWidth / 2, barWidth, top, baseline) : ""}
-    }))
-    const maxTicks = Math.min(Math.max(2, Math.floor(innerW / (withYear ? 110 : 76))), 8)
-    const xTicks = tickIndices(points.map(point => point.date), interval, maxTicks)
-      .map(index => ({ index, x: x(index), label: axisLabel(points[index].date, interval, withYear, locale) }))
-    return { left, right, innerW, slot, bars, baseline, x, y, lines, areas, columns, xTicks, yTickVals }
-  }, [points, width, reach, interval, withYear, locale, type, visible])
+  const layout = useMemo(
+    () => computeTrendLayout({ points, comparePoints, width, reach, interval, withYear, locale, type, visible }),
+    [points, comparePoints, width, reach, interval, withYear, locale, type, visible],
+  )
 
   function indexFromClientX(clientX: number) {
     const rect = box.current?.getBoundingClientRect()
@@ -239,6 +142,9 @@ export function TrendChart({
   }
 
   const selected = hover ? points[hover.index] : null
+  const selectedCompare = hover && !layout.bars && comparePoints.length ? comparePoints[hover.index] : undefined
+  const annotationsByIndex = useMemo(() => groupAnnotationsByIndex(annotations, points, interval), [annotations, points, interval])
+  const selectedAnnotations = hover ? annotationsByIndex.get(hover.index) : undefined
   const tooltipWidth = Math.min(300, Math.max(0, width - 16))
   const tooltipX = hover ? Math.max(8, Math.min(hover.x + 12, width - tooltipWidth - 8)) : 0
 
@@ -313,6 +219,7 @@ export function TrendChart({
           ))}
           {layout.bars && hover ? <rect className="traffic-hover-band" x={layout.left + layout.slot * hover.index} y={MARGIN.top - 4} width={layout.slot} height={layout.baseline - MARGIN.top + 4} /> : null}
           {layout.areas.map(({key, path}) => <path key={key} data-metric={key} className="traffic-series-area" d={path} fill={`url(#${gradientId}-${key})`} />)}
+          {layout.compareLines.map(({key, path}) => path ? <path key={`cmp-${key}`} data-metric={key} className="traffic-series-compare" d={path} fill="none" stroke={`var(--traffic-${key})`} strokeWidth="1.75" strokeDasharray="4 4" strokeLinejoin="round" strokeLinecap="round" /> : null)}
           {layout.lines.map(({key, path}) => <g key={key}>
             <path data-metric={key} className="traffic-series-path" d={path} fill="none" stroke={`var(--traffic-${key})`} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
           </g>)}
@@ -325,6 +232,13 @@ export function TrendChart({
                 <text x={layout.left} y={layout.y(value) - LABEL_LIFT} textAnchor="start" className="trend-axis-label trend-value-label fill-gray-400" fontSize={AXIS_FONT_SIZE} fontWeight="400">{text}</text>
               </g> })}
           {!layout.bars && points.length === 1 ? rings.map(key => <circle key={key} data-metric={key} cx={layout.x(0)} cy={layout.y(points[0].values[key])} r={POINT_RADIUS[key]} fill={key === "pageviews" ? "var(--surface)" : "none"} stroke={`var(--traffic-${key})`} strokeWidth="2" />) : null}
+          {[...annotationsByIndex.entries()].map(([index, items]) => {
+            const ax = layout.x(index)
+            return <g key={`ann-${index}`} className="pointer-events-none">
+              <line x1={ax} x2={ax} y1={MARGIN.top} y2={layout.baseline} stroke="var(--accent-color)" strokeWidth="1.25" strokeDasharray="3 3" strokeOpacity="0.6" />
+              <circle cx={ax} cy={MARGIN.top} r={items.length > 1 ? 4 : 3} fill="var(--accent-color)" />
+            </g>
+          })}
           {hover && selected && !layout.bars ? <>
             <line x1={hover.x} x2={hover.x} y1={MARGIN.top - 4} y2={HEIGHT - MARGIN.bottom + 4} stroke="var(--analytics-guide)" strokeWidth="1" />
             {rings.map(key => <circle key={key} data-metric={key} cx={hover.x} cy={layout.y(selected.values[key])} r={POINT_RADIUS[key]} fill={key === "pageviews" ? "var(--surface)" : "none"} stroke={`var(--traffic-${key})`} strokeWidth="2" />)}
@@ -332,7 +246,7 @@ export function TrendChart({
         </svg>
       )}
       {selected && hover ? (
-        <div className={`trend-tooltip traffic-tooltip squircle absolute bg-gray-800 py-3 px-4 rounded-md shadow shadow-gray-200 w-max ${hover.persistent ? "" : "pointer-events-none"}`} style={{ left: tooltipX, top: 8, maxWidth: tooltipWidth }}
+        <div className={`trend-tooltip traffic-tooltip squircle absolute py-3 px-4 w-max ${hover.persistent ? "" : "pointer-events-none"}`} style={{ left: tooltipX, top: 8, maxWidth: tooltipWidth }}
           onPointerDown={event => event.stopPropagation()}
           onClick={event => event.stopPropagation()}
           onContextMenu={event => event.stopPropagation()}>
@@ -340,8 +254,14 @@ export function TrendChart({
             <div className="traffic-tooltip-date">{tooltipLabel(selected.date, interval, withYear, hover.index, points.length, realtime, locale)}</div>
             <dl className="traffic-tooltip-metrics">{shown.map(({key, label}) => <div key={key} data-metric={key}>
               <dt><span className="traffic-series-dot" aria-hidden="true" />{t(label)}</dt>
-              <dd>{selected.values[key].toLocaleString(intlLocale(locale))}</dd>
+              <dd>{selected.values[key].toLocaleString(intlLocale(locale))}{selectedCompare ? <span className="ms-1.5 text-xs font-normal text-gray-400">({t("上期")} {selectedCompare.values[key].toLocaleString(intlLocale(locale))})</span> : null}</dd>
             </div>)}</dl>
+            {selectedAnnotations?.length ? <>
+              <hr className="my-1 border-gray-600" />
+              <ul className="space-y-1 text-xs text-gray-200">
+                {selectedAnnotations.map(ann => <li key={ann.id} className="break-words">{ann.date} · {ann.note}</li>)}
+              </ul>
+            </> : null}
             {canZoom ? <>
               <hr className="my-1 border-gray-600" />
               <div className="flex items-center justify-between gap-4">

@@ -81,7 +81,13 @@ func (a *App) cachedReport(ctx context.Context, site Site, rng Range, q url.Valu
 			c.flights = map[string]*reportFlight{}
 		}
 		c.flights[key] = flight
-		go a.fillReport(key, flight, site, rng, q)
+		if !a.startJob(func(jobCtx context.Context) {
+			a.fillReport(jobCtx, key, flight, site, rng, q)
+		}) {
+			delete(c.flights, key)
+			flight.err = context.Canceled
+			close(flight.done)
+		}
 	}
 	c.mu.Unlock()
 	if ok && age < ttl+reportStaleMax(ttl) {
@@ -98,10 +104,10 @@ func (a *App) cachedReport(ctx context.Context, site Site, rng Range, q url.Valu
 	}
 }
 
-func (a *App) fillReport(key string, flight *reportFlight, site Site, rng Range, q url.Values) {
+func (a *App) fillReport(jobCtx context.Context, key string, flight *reportFlight, site Site, rng Range, q url.Values) {
 	// Restoring a backup waits for this like for any other reader, and closing the program cancels it.
 	a.mu.RLock()
-	ctx, cancel := context.WithTimeout(a.jobCtx, reportComputeMax)
+	ctx, cancel := context.WithTimeout(jobCtx, reportComputeMax)
 	flight.report, flight.err = a.computeReport(ctx, site, rng, q)
 	cancel()
 	a.mu.RUnlock()
