@@ -37,6 +37,9 @@
 - 与原单人版保持 1:1：复用原版的组件、CSS、图标和布局，不重新设计；保留方圆 O 品牌、深浅色和移动端。页脚只写「© 年份 Plost」，不出现公司名。
 - 判断 Go 版缺哪些功能时，要对照原版界面和代码，不能只看 README。关键词页（搜索平台、CSV 导入、AI SEO）需要用户另行确认。
 - 成功提示用 `showToast()`，错误提示留在表单内。开关用 `Toggle`，下拉用共享的 `Select`/`DropdownPanel` 和 `motion.css` 里的 Accordion 动效；组件清单见 `frontend/UI-COMPONENTS.md`。
+- 第三方品牌、浏览器、系统、平台及搜索引擎 SVG Logo 缺失时，统一从 `https://github.com/glincker/thesvg`（`public/icons/{slug}/{variant}.svg`）下载原版 SVG 到 `frontend/public/brands/`（核验无脚本与外链并记入 `THIRD-PARTY.md`），不自行手画品牌 Logo。
+- 交互动效优先复用本地 `frontend/transitions/`（通过 `npx transitions-dev add --pro` 同步的 `transitions.dev` 免费与 Pro 配方），原参数与 `prefers-reduced-motion` 守卫归入 `motion.css`。
+- 任何 UI 改版或交互 Demo 必须直接构建到唯一本地预览端口 `http://127.0.0.1:3313` 提供可打开的真实页面预览，不用聊天截图或示意图替代。
 - 尺寸统一用 `design-tokens.css`：后台控件 40px，卡片内边距 16px。卡片用 1px gray-200 边框、无阴影、20px 圆角；卡片标题不加图标，设置页不加使用说明卡片。
 - 带纵轴的图表用 `lib/axis.ts` 的 `axisScale`/`formatAxisTick`（整千取整），精确值只在悬浮时显示。
 - 账号密码最少 8 个字符，不加复杂度规则（上限是 bcrypt 能处理的 72 字节）；备份密码至少 12 个字符。

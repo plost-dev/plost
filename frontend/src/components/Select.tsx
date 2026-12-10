@@ -1,7 +1,7 @@
 import { Children, Fragment, isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type KeyboardEvent } from "react"
 import { createPortal } from "react-dom"
+import { BrandDot } from "./BrandMark"
 import { DropdownChevron, DropdownPanel } from "./DropdownPanel"
-import { UIIcon } from "./UIIcon"
 
 type Choice = { value: string; label: string; disabled: boolean }
 function choicesFrom(children: ReactNode): Choice[] {
@@ -22,17 +22,17 @@ export function Select({ value, onValueChange, children, className = "squircle i
   const options = useMemo(() => choicesFrom(children), [children])
   const selected = options.findIndex(option => option.value === String(value))
   const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(selected)
+  const [active, setActive] = useState(-1)
   const [geometry, setGeometry] = useState<CSSProperties>({})
   const trigger = useRef<HTMLButtonElement>(null)
   const popup = useRef<HTMLDivElement>(null)
   const prefix = useRef({ text: "", at: 0 })
   const listId = useId()
 
-  function close() { setOpen(false) }
-  function show() {
+  function close() { setOpen(false); setActive(-1) }
+  function show(viaKeyboard = false) {
     if (disabled || !options.some(option => !option.disabled) || trigger.current?.matches(":disabled")) return
-    setActive(selected >= 0 ? selected : options.findIndex(option => !option.disabled))
+    setActive(viaKeyboard ? (selected >= 0 ? selected : options.findIndex(option => !option.disabled)) : -1)
     setOpen(true)
   }
   function choose(index: number) {
@@ -49,10 +49,21 @@ export function Select({ value, onValueChange, children, className = "squircle i
       const below = innerHeight - rect.bottom - 16
       const above = rect.top - 16
       const up = below < 200 && above > below
-      const width = Math.min(rect.width, innerWidth - 24)
-      setGeometry({ position: "fixed", width, insetInlineStart: Math.max(12, Math.min(rect.left, innerWidth - width - 12)),
+      const maxAllowed = Math.max(120, innerWidth - 24)
+      const minWidth = Math.min(rect.width, maxAllowed)
+      const maxWidth = Math.min(Math.max(rect.width, 320), maxAllowed)
+      const alignEnd = rect.width < 220 && rect.right > innerWidth / 2
+      setGeometry({
+        position: "fixed",
+        minWidth,
+        width: "max-content",
+        maxWidth,
+        ...(alignEnd
+          ? { right: Math.max(12, innerWidth - rect.right) }
+          : { left: Math.max(12, Math.min(rect.left, innerWidth - minWidth - 12)) }),
         ...(up ? { bottom: innerHeight - rect.top + 8 } : { top: rect.bottom + 8 }),
-        "--select-room": `${Math.max(80, Math.min(320, up ? above : below))}px` } as CSSProperties & { "--select-room": string })
+        "--select-room": `${Math.max(80, Math.min(320, up ? above : below))}px`,
+      } as CSSProperties & { "--select-room": string })
     }
     position()
     // Establish the closed panel's geometry before its first appear transition.
@@ -66,7 +77,7 @@ export function Select({ value, onValueChange, children, className = "squircle i
     return () => { resize.disconnect(); window.removeEventListener("resize", position); window.removeEventListener("scroll", dismiss, true) }
   }, [open])
   useEffect(() => {
-    if (!open) return
+    if (!open || active < 0) return
     const outside = (event: PointerEvent) => {
       if (!trigger.current?.contains(event.target as Node) && !popup.current?.contains(event.target as Node)) close()
     }
@@ -74,7 +85,7 @@ export function Select({ value, onValueChange, children, className = "squircle i
     return () => document.removeEventListener("pointerdown", outside)
   }, [open])
   useEffect(() => {
-    if (!open) return
+    if (!open || active < 0) return
     const viewport = popup.current?.querySelector<HTMLElement>(".select-options")
     const option = viewport?.querySelector<HTMLElement>(`[data-index="${active}"]`)
     if (!viewport || !option) return
@@ -91,18 +102,26 @@ export function Select({ value, onValueChange, children, className = "squircle i
     if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); close(); return }
     if (["Enter", " ", "ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
       event.preventDefault(); event.stopPropagation()
-      if (!open) { show(); return }
-      if (event.key === "Enter" || event.key === " ") { choose(active); return }
+      if (!open) { show(true); return }
+      if (event.key === "Enter" || event.key === " ") { if (active >= 0) choose(active); else close(); return }
       const enabled = options.map((option, index) => option.disabled ? -1 : index).filter(index => index >= 0)
+      if (!enabled.length) return
       const at = enabled.indexOf(active)
-      setActive(event.key === "Home" ? enabled[0] : event.key === "End" ? enabled.at(-1)! : enabled[(at + (event.key === "ArrowDown" ? 1 : -1) + enabled.length) % enabled.length])
+      const base = at >= 0 ? at : enabled.indexOf(selected)
+      setActive(
+        event.key === "Home" ? enabled[0]
+        : event.key === "End" ? enabled.at(-1)!
+        : base >= 0
+          ? enabled[(base + (event.key === "ArrowDown" ? 1 : -1) + enabled.length) % enabled.length]
+          : (event.key === "ArrowDown" ? enabled[0] : enabled.at(-1)!)
+      )
     } else if (event.key.length === 1 && !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault(); event.stopPropagation()
       const now = Date.now()
       prefix.current = { text: (now - prefix.current.at < 600 ? prefix.current.text : "") + event.key.toLocaleLowerCase(), at: now }
       const needle = prefix.current.text
       const match = options.findIndex(option => !option.disabled && option.label.toLocaleLowerCase().startsWith(needle))
-      if (!open) show()
+      if (!open) show(true)
       if (match >= 0) setActive(match)
     }
   }
@@ -111,17 +130,18 @@ export function Select({ value, onValueChange, children, className = "squircle i
     <button ref={trigger} type="button" id={id} className={`${className} select-trigger`} disabled={disabled || !options.some(option => !option.disabled)} title={title}
       role="combobox" aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={listId}
       aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined} onKeyDown={onKeyDown} onBlur={close}
-      onClick={() => open ? close() : show()}>
+      onClick={() => open ? close() : show(false)}>
       <span className="select-value">{options[selected]?.label || String(value)}</span><DropdownChevron open={open} />
     </button>
     {createPortal(<div ref={popup} className="select-popup-root">
       <DropdownPanel open={open} className="select-popup" style={geometry} surfaceClassName="squircle select-menu">
-        <div id={listId} role="listbox" aria-label={label} className="select-options" onWheel={event => event.stopPropagation()}>
+        <div id={listId} role="listbox" aria-label={label} className="select-options" onWheel={event => event.stopPropagation()} onPointerLeave={() => setActive(-1)}>
           {options.map((option, index) => <button key={option.value} type="button" role="option" aria-selected={index === selected}
             id={`${listId}-${index}`} tabIndex={-1} disabled={option.disabled} data-index={index} data-active={active === index}
-            className="squircle select-option" onPointerMove={() => setActive(index)} onMouseDown={event => event.preventDefault()}
+            className="squircle select-option" onPointerMove={() => setActive(option.disabled ? -1 : index)} onPointerLeave={() => setActive(current => current === index ? -1 : current)} onMouseDown={event => event.preventDefault()}
             onClick={event => { event.preventDefault(); event.stopPropagation(); choose(index) }}>
-            <span>{option.label}</span>{index === selected ? <UIIcon name="check" className="select-check" /> : null}
+            <span>{option.label}</span>
+            {index === selected ? <BrandDot className="select-indicator" /> : null}
           </button>)}
         </div>
       </DropdownPanel>

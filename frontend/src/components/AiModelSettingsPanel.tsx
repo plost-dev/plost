@@ -4,7 +4,7 @@ import { PasswordInput } from "./PasswordInput"
 import { Field, FormActions, SettingsForm } from "./SettingsForm"
 import { Tile } from "./Tile"
 import { Toggle } from "./Toggle"
-import { aiConfigFn, saveAIConfigFn, type AIConfigView } from "~/lib/actions"
+import { aiConfigFn, saveAIConfigFn, testAIConfigFn, type AIConfigView } from "~/lib/actions"
 import { useT } from "~/lib/i18n"
 import { showToast } from "~/lib/toast"
 
@@ -24,6 +24,8 @@ export function AiModelSettingsPanel() {
   const [model, setModel] = useState("gpt-4o-mini")
   const [apiKey, setApiKey] = useState("")
   const [busy, setBusy] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null)
 
   function hydrate(next: AIConfigView) {
     setCfg(next)
@@ -73,6 +75,7 @@ export function AiModelSettingsPanel() {
           onSubmit={async () => {
             if (ro || busy) return
             setBusy(true)
+            setTestResult(null)
             try {
               const next = await saveAIConfigFn({ enabled, baseUrl, model, apiKey })
               hydrate(next)
@@ -156,16 +159,48 @@ export function AiModelSettingsPanel() {
             </Field>
 
             <FormActions>
-              <ActionButton type="submit" className="btn btn-primary" disabled={ro || busy}>
+              <ActionButton type="submit" className="btn btn-primary" disabled={ro || busy || testing}>
                 {t("保存 AI 配置")}
+              </ActionButton>
+              <ActionButton
+                type="button"
+                className="btn btn-secondary"
+                loading={testing}
+                disabled={ro || busy || testing || !baseUrl.trim() || !model.trim()}
+                onClick={async () => {
+                  setTesting(true)
+                  setTestResult(null)
+                  try {
+                    const res = await testAIConfigFn({
+                      baseUrl: baseUrl.trim(),
+                      model: model.trim(),
+                      apiKey: apiKey.trim() || undefined,
+                    })
+                    setTestResult({
+                      ok: true,
+                      message: t("连接测试成功：{0}（{1} ms）", { 0: res.model, 1: res.latencyMs }),
+                    })
+                    showToast("AI 接口连接成功")
+                  } catch (err) {
+                    setTestResult({
+                      ok: false,
+                      message: err instanceof Error ? err.message : t("连接失败"),
+                    })
+                  } finally {
+                    setTesting(false)
+                  }
+                }}
+              >
+                {t("测试连接")}
               </ActionButton>
               {cfg.hasKey ? (
                 <ActionButton
                   type="button"
                   className="btn btn-danger"
-                  disabled={ro || busy}
+                  disabled={ro || busy || testing}
                   onClick={async () => {
                     setBusy(true)
+                    setTestResult(null)
                     try {
                       const next = await saveAIConfigFn({
                         enabled: false,
@@ -184,6 +219,14 @@ export function AiModelSettingsPanel() {
                 </ActionButton>
               ) : null}
             </FormActions>
+            {testResult ? (
+              <p
+                role={testResult.ok ? "status" : "alert"}
+                className={`mt-3 text-xs leading-relaxed ${testResult.ok ? "text-green-600" : "text-red-600"}`}
+              >
+                {testResult.message}
+              </p>
+            ) : null}
           </fieldset>
         </SettingsForm>
       </Tile>

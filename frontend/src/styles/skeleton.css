@@ -23,6 +23,7 @@ html[data-theme="dark"] {
 .skeleton-count { width:112px; height:var(--ui-control-compact); align-self:center; justify-self:start; --sq-r:calc(var(--ui-control-compact) * var(--ui-control-radius-ratio)); }
 .skeleton-toggle { width:72px; height:28px; align-self:center; --sq-r:12px; }
 .skeleton-identity { width:176px; height:var(--ui-control-height); --sq-r:calc(var(--ui-control-height) * .46); }
+.site-switcher-name-loading { width:72px; height:14px; }
 .skeleton-tabs { display:flex; align-items:center; gap:12px; min-width:0; min-height:var(--ui-control-compact); overflow:hidden; }
 .report-heading > .skeleton-tabs { flex:1 1 0; }
 .skeleton-tab { width:56px; }

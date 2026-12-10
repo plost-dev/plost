@@ -31,11 +31,13 @@ const DIM_LABEL: Record<string, string> = {
   property: "事件属性",
   download: "下载文件",
   outbound: "外链",
+  button: "按钮",
+  form: "表单",
   notfound: "404 页面",
   ai: "AI 来源",
 }
 
-type ListKind = RowIconKind | "page" | "channel" | "campaign" | "region" | "city" | "hostname" | "title" | "language" | "screen" | "event" | "property" | "download" | "outbound" | "notfound" | "ai"
+type ListKind = RowIconKind | "page" | "channel" | "campaign" | "region" | "city" | "hostname" | "title" | "language" | "screen" | "event" | "property" | "download" | "outbound" | "button" | "form" | "notfound" | "ai"
 
 const MAX_ITEMS = 9
 const ROW_HEIGHT = 32

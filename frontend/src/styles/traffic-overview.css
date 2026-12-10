@@ -4,9 +4,10 @@
   --traffic-visitors: #6d5dfc;
   --traffic-visits: #2563eb;
   --traffic-pageviews: #15803d;
+  --traffic-revenue: #10b981;
 }
-html[data-theme="dark"] .traffic-overview { --traffic-visits: #60a5fa; --traffic-pageviews: #4ade80; } /* Visitors keep the light-mode purple. */
-.traffic-overview .traffic-tooltip { --traffic-visitors: #a78bfa; --traffic-visits: #60a5fa; --traffic-pageviews: #4ade80; }
+html[data-theme="dark"] .traffic-overview { --traffic-visits: #60a5fa; --traffic-pageviews: #4ade80; --traffic-revenue: #34d399; } /* Visitors keep the light-mode purple. */
+.traffic-overview .traffic-tooltip { --traffic-visitors: #a78bfa; --traffic-visits: #60a5fa; --traffic-pageviews: #4ade80; --traffic-revenue: #34d399; }
 .traffic-overview .trend-tooltip { --sq-r: 14px; background: #18181b; color: #f4f4f5; border: 1px solid rgb(255 255 255 / .12); box-shadow: 0 10px 28px rgb(0 0 0 / .24); }
 /* The bars stand in front of each other, so they share one hue, darkest at the front; the
    hue follows the accent (--bar-base, accent-colors.css) and the depths (--bar-*) come from VisitorGraph. "html"
@@ -25,6 +26,7 @@ html .traffic-overview[data-chart="bar"] {
 /* Columns as wide as their content, spread from edge to edge, so the space left of the first figure and right of the
    last one match and the gaps between them are even (2026-11-03). */
 .traffic-overview .traffic-summary { margin: 0; grid-template-columns: repeat(6, auto); justify-content: space-between; }
+.traffic-overview .traffic-summary[data-has-revenue="true"] { grid-template-columns: repeat(7, auto); }
 .traffic-overview .traffic-summary-item {
   display: flex;
   flex-direction: column;
@@ -38,6 +40,7 @@ html .traffic-overview[data-chart="bar"] {
 .traffic-series-dot { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--traffic-visitors); }
 [data-metric="visits"] .traffic-series-dot { background: var(--traffic-visits); }
 [data-metric="pageviews"] .traffic-series-dot { background: var(--traffic-pageviews); }
+[data-metric="revenue"] .traffic-series-dot { background: var(--traffic-revenue); }
 .traffic-summary-values { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin: 0; }
 .traffic-overview .traffic-summary-values .metric-value { margin: 0; color: var(--color-gray-900); }
 .traffic-summary-values .metric-change { display: inline-flex; align-items: baseline; color: var(--color-gray-500); font-size: 12px; font-weight: 500; white-space: nowrap; }
@@ -51,7 +54,7 @@ html .traffic-overview[data-chart="bar"] {
 .traffic-compare-dash { display: inline-block; width: 14px; border-top: 2px dashed currentColor; opacity: 0.72; }
 @media (max-width: 1100px) {
   .traffic-overview-skeleton .metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .traffic-overview .traffic-summary { grid-template-columns: repeat(3, auto); }
+  .traffic-overview .traffic-summary, .traffic-overview .traffic-summary[data-has-revenue="true"] { grid-template-columns: repeat(3, auto); }
 }
 @media (max-width: 639px) {
   .traffic-overview .traffic-summary-item { min-height: 86px; padding: 12px 8px; gap: 10px; }
@@ -66,6 +69,7 @@ html .traffic-overview[data-chart="bar"] {
 .traffic-overview .traffic-legend [data-metric="visitors"] { --series: var(--traffic-visitors); }
 .traffic-overview .traffic-legend [data-metric="visits"] { --series: var(--traffic-visits); }
 .traffic-overview .traffic-legend [data-metric="pageviews"] { --series: var(--traffic-pageviews); }
+.traffic-overview .traffic-legend [data-metric="revenue"] { --series: var(--traffic-revenue); }
 /* The legend is also the switch for each series: an unpressed one shows a hollow dot and fades. */
 .traffic-legend-item { display: inline-flex; align-items: center; gap: 6px; margin: -2px -6px; padding: 2px 6px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .traffic-legend-item:hover:not(:disabled) { color: var(--color-gray-900); background: var(--color-gray-100); }
@@ -76,6 +80,9 @@ html .traffic-overview[data-chart="bar"] {
 .traffic-summary-item[data-hidden] .traffic-series-dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--traffic-visitors); }
 .traffic-summary-item[data-hidden][data-metric="visits"] .traffic-series-dot { box-shadow: inset 0 0 0 1.5px var(--traffic-visits); }
 .traffic-summary-item[data-hidden][data-metric="pageviews"] .traffic-series-dot { box-shadow: inset 0 0 0 1.5px var(--traffic-pageviews); }
+.traffic-summary-item[data-hidden][data-metric="revenue"] .traffic-series-dot { box-shadow: inset 0 0 0 1.5px var(--traffic-revenue); }
+.traffic-revenue-bar { fill: var(--traffic-revenue); fill-opacity: 0.28; pointer-events: none; }
+.traffic-revenue-tick { fill: var(--traffic-revenue); }
 /* Bars are nested, tallest and widest at the back; lighter tints sit behind, the full colour in front. */
 .traffic-bar { pointer-events: none; stroke: none; }
 .traffic-bar[data-metric="pageviews"] { fill: var(--traffic-pageviews); }

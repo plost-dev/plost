@@ -3,7 +3,7 @@ import { PageScrollbar } from "~/components/PageScrollbar"
 import { UserAvatar } from "./UserAvatar"
 import { UIIcon } from "./UIIcon"
 import { Link, useRouter, useRouterState } from "@tanstack/react-router"
-import { useState } from "react"
+import { createContext, useContext, useEffect, useMemo, useState } from "react"
 import { BrandMark } from "./BrandMark"
 import { SiteFooter, type ShellUser } from "./SiteFooter"
 import { logoutFn } from "~/lib/actions"
@@ -11,6 +11,46 @@ import { clearSettingsCache } from "~/lib/settings-cache"
 import { useT } from "~/lib/i18n"
 
 export { SiteFooter }
+
+const LAST_SITE_STORAGE_KEY = "plost:last-site"
+
+export type HeaderPortalSlots = {
+  left: HTMLDivElement | null
+  right: HTMLDivElement | null
+  sub: HTMLDivElement | null
+}
+
+const HeaderPortalContext = createContext<HeaderPortalSlots>({ left: null, right: null, sub: null })
+
+/** Provides header slots for site analytics and activity pages to mount toolbar controls directly in the sticky header. */
+export function useHeaderPortal() {
+  return useContext(HeaderPortalContext)
+}
+
+export function readLastSiteDomain(): string {
+  try {
+    return sessionStorage.getItem(LAST_SITE_STORAGE_KEY) || ""
+  } catch {
+    return ""
+  }
+}
+
+export function saveLastSiteDomain(domain: string): void {
+  if (!domain) return
+  try {
+    sessionStorage.setItem(LAST_SITE_STORAGE_KEY, domain)
+  } catch {}
+}
+
+function activeSiteFromPathname(pathname: string): string {
+  const match = /^\/sites\/([^/]+)(?:\/|$)/.exec(pathname)
+  if (!match || match[1] === "new") return ""
+  try {
+    return decodeURIComponent(match[1])
+  } catch {
+    return match[1]
+  }
+}
 
 export function Shell({
   user,
@@ -24,83 +64,102 @@ export function Shell({
   /** Page-owned search field shown in the header, left of the account menu. */
   headerSearch?: React.ReactNode
 }) {
+  const [leftSlot, setLeftSlot] = useState<HTMLDivElement | null>(null)
+  const [rightSlot, setRightSlot] = useState<HTMLDivElement | null>(null)
+  const [subSlot, setSubSlot] = useState<HTMLDivElement | null>(null)
+  const portalSlots = useMemo(() => ({ left: leftSlot, right: rightSlot, sub: subSlot }), [leftSlot, rightSlot, subSlot])
+
   // The URL changes before the next loader completes; keep the visible page's
   // layout until its component is replaced instead of styling it as the target.
   return (
-    <div className={`flex min-h-full flex-col${layout === "management" ? " management-shell" : ""}`}>
-      <SiteHeader user={user} search={headerSearch} />
-      {/* The space under the last card equals the space between the header and the first one. */}
-      <main className={`container-ls flex-1 ${layout === "management" ? "pb-8" : "pb-4"}`}>{children}</main>
-      <SiteFooter user={user} />
-      <PageScrollbar />
-    </div>
+    <HeaderPortalContext.Provider value={portalSlots}>
+      <div className={`flex min-h-full flex-col${layout === "management" ? " management-shell" : ""}`}>
+        <SiteHeader
+          user={user}
+          search={headerSearch}
+          setLeftSlot={setLeftSlot}
+          setRightSlot={setRightSlot}
+          setSubSlot={setSubSlot}
+        />
+        {/* The space under the last card equals the space between the header and the first one. */}
+        <main className={`container-ls flex-1 ${layout === "management" ? "pb-8" : "pb-4"}`}>{children}</main>
+        <SiteFooter user={user} />
+        <PageScrollbar />
+      </div>
+    </HeaderPortalContext.Provider>
   )
 }
 
-function headerNav(t: (key: string) => string): HeaderNavItem[] {
-  const items: HeaderNavItem[] = [
-    { key: "sites", to: "/dashboard", label: t("nav.sites") },
-    { key: "account", to: "/settings", label: t("settings.title") },
-  ]
-  return items
-}
-
-function navActive(key: string, pathname: string) {
-  if (key === "sites") return pathname === "/dashboard" || pathname.startsWith("/sites/") || pathname === "/sites" || pathname.startsWith("/share/")
-  if (key === "account") return pathname === "/settings" || pathname.startsWith("/settings/")
-  if (key === "api") return pathname === "/docs/api"
-  return false
-}
-
-type HeaderNavItem = {
-  key: string
-  to: "/dashboard" | "/settings" | "/docs/api"
-  label: string
-}
-
-function HeaderNav({
-  items,
-  pathname,
+function SiteHeader({
+  user,
+  search,
+  setLeftSlot,
+  setRightSlot,
+  setSubSlot,
 }: {
-  items: HeaderNavItem[]
-  pathname: string
+  user?: ShellUser
+  search?: React.ReactNode
+  setLeftSlot: (el: HTMLDivElement | null) => void
+  setRightSlot: (el: HTMLDivElement | null) => void
+  setSubSlot: (el: HTMLDivElement | null) => void
 }) {
   const { t } = useT()
-  return (
-    <nav className="site-header-nav" aria-label={t("主导航")}>
-      {items.map((item) => (
-        <Link
-          key={item.key}
-          to={item.to}
-          aria-current={navActive(item.key, pathname) ? "page" : undefined}
-          className={`squircle site-header-nav-link${navActive(item.key, pathname) ? " is-active" : ""}`}
-        >
-          {t(item.label)}
-        </Link>
-      ))}
-    </nav>
-  )
-}
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const activeDomain = activeSiteFromPathname(pathname)
+  const settingsActive =
+    pathname === "/settings" ||
+    pathname.startsWith("/settings/") ||
+    /^\/sites\/[^/]+\/settings(?:\/|$)/.test(pathname)
 
-function SiteHeader({ user, search }: { user?: ShellUser, search?: React.ReactNode }) {
-  const { t } = useT()
-  const location = useRouterState({ select: (s) => s.location })
-  const pathname = location.pathname
-  const items = user ? headerNav(t) : []
+  useEffect(() => {
+    if (activeDomain) saveLastSiteDomain(activeDomain)
+  }, [activeDomain])
+
+  const settingsClass = `squircle ui-icon-button site-header-tool${settingsActive ? " is-active" : ""}`
 
   return (
     <header className="site-header">
       <div className="container-ls">
         <div className="site-header-bar">
-          <Link to={user ? "/dashboard" : "/"} className="site-header-brand">
-            <BrandMark />
-          </Link>
-          {user ? <HeaderNav items={items} pathname={pathname} /> : <span className="hidden md:block" />}
+          <div className="site-header-left">
+            <Link
+              to={user ? "/dashboard" : "/"}
+              className="site-header-brand"
+              title={user ? t("全部站点") : undefined}
+              aria-label={user ? t("全部站点") : "Plost"}
+            >
+              <BrandMark />
+            </Link>
+            <div ref={setLeftSlot} className="site-header-left-slot" />
+          </div>
+          <div ref={setRightSlot} className="site-header-right-slot" />
           <div className="site-header-actions">
             {user ? (
               <>
                 {search ? <div className="site-header-search">{search}</div> : null}
-                <UserMenu user={user} items={items} pathname={pathname} />
+                {activeDomain ? (
+                  <Link
+                    to="/sites/$domain/settings"
+                    params={{ domain: activeDomain }}
+                    className={settingsClass}
+                    aria-label={t("设置")}
+                    title={t("设置")}
+                    aria-current={settingsActive ? "page" : undefined}
+                  >
+                    <UIIcon name="settings" />
+                  </Link>
+                ) : (
+                  <Link
+                    to="/settings"
+                    className={settingsClass}
+                    aria-label={t("设置")}
+                    title={t("设置")}
+                    aria-current={settingsActive ? "page" : undefined}
+                  >
+                    <UIIcon name="settings" />
+                  </Link>
+                )}
+                <UserMenu user={user} pathname={pathname} />
               </>
             ) : (
               <Link to="/login" className="squircle site-header-link">{t("nav.login")}</Link>
@@ -108,20 +167,16 @@ function SiteHeader({ user, search }: { user?: ShellUser, search?: React.ReactNo
           </div>
         </div>
       </div>
+      <div ref={setSubSlot} className="site-header-sub-slot" />
     </header>
   )
 }
 
-// Icons for the pages the account menu carries on narrow screens.
-const NAV_ICONS: Record<string, string> = { sites: "globe", api: "code" }
-
 function UserMenu({
   user,
-  items,
   pathname,
 }: {
   user: NonNullable<ShellUser>
-  items: HeaderNavItem[]
   pathname: string
 }) {
   const router = useRouter()
@@ -129,6 +184,7 @@ function UserMenu({
   const [open, setOpen] = useState(false)
   const menuRef = useOutsidePress(open, () => setOpen(false))
   const item = "squircle site-header-menu-item menu-material-item"
+  const sitesActive = pathname === "/dashboard" || pathname.startsWith("/sites/")
 
   return (
     <div className="relative" ref={menuRef}>
@@ -145,19 +201,15 @@ function UserMenu({
       <DropdownPanel open={open} onClose={() => setOpen(false)} motion="menu" origin="top-right" className="absolute top-full end-0 z-50 mt-2 w-48"
         surfaceClassName="squircle site-header-menu menu-material"
       ><div role="menu">
-          {/* The menu bar is hidden on narrow screens, so its pages move in here; settings is the profile link below. */}
           <div className="site-header-menu-mobile">
-            {items.filter(item => item.key !== "account").map((entry) => (
-              <Link
-                key={entry.key}
-                to={entry.to}
-                aria-current={navActive(entry.key, pathname) ? "page" : undefined}
-                className={`${item}${navActive(entry.key, pathname) ? " is-active" : ""}`}
-                onClick={() => setOpen(false)}
-              >
-                <UIIcon name={NAV_ICONS[entry.key] || "circle"} /><span className="menu-material-label">{t(entry.label)}</span>
-              </Link>
-            ))}
+            <Link
+              to="/dashboard"
+              aria-current={sitesActive ? "page" : undefined}
+              className={`${item}${sitesActive ? " is-active" : ""}`}
+              onClick={() => setOpen(false)}
+            >
+              <UIIcon name="globe" /><span className="menu-material-label">{t("全部站点")}</span>
+            </Link>
             <div className="site-header-menu-line" />
           </div>
           <Link

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { geoDistance, geoEquirectangular, geoOrthographic, geoPath, type GeoPermissibleObjects } from "d3"
 import { useT } from "~/lib/i18n"
+import { createOverviewFlatProjection } from "~/lib/overview-projection"
 import { COUNTRIES_BY_TWO_LETTER_CODE, countryCentroids, loadWorldMap, type WorldJsonCountryData } from "~/lib/world-countries"
 
 /** Visitors online now at one place; a place without coordinates is a whole country. `last` is the latest visit
@@ -40,7 +41,7 @@ function loadDots() {
       for (let lon = -180; lon < 180; lon += lonStep) if (land(lon, lat)) globe.push([lon, lat])
     }
     const map: Array<[number, number]> = []
-    for (let lat = -56; lat <= 82; lat += 2.2) for (let lon = -180; lon < 180; lon += 2.2) if (land(lon, lat)) map.push([lon, lat])
+    for (let lat = -56; lat <= 82; lat += 2.2) for (let lon = -180; lon < 180; lon += 2.25) if (land(lon, lat)) map.push([lon, lat])
     return { dots: { globe, map }, features }
   }).catch((error) => {
     dotsPromise = undefined
@@ -174,9 +175,7 @@ export function OverviewGlobe({ places, mode, replay = 0 }: { places: OverviewPl
           if (xy) shown.push({ x: xy[0], y: xy[1], r: dotSize(marker), newest: marker.key === newest })
         }
       } else {
-        // The whole world is too wide for the card and leaves it half empty, so the map is fitted to 125°W–160°E and
-        // 50°S–75°N, from the American west coast to Japan and eastern Australia; the far edges run off the card.
-        const projection = geoEquirectangular().fitExtent([[12, 68], [width - 12, height - 16]], { type: "MultiPoint", coordinates: [[-125, 75], [160, -50]] } as GeoPermissibleObjects)
+        const projection = createOverviewFlatProjection(width, height)
         ctx.fillStyle = dotColor
         ctx.globalAlpha = 0.7
         const size = Math.max(1, width / 520)

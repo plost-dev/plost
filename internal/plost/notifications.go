@@ -50,6 +50,7 @@ type notificationSettings struct {
 	DailyTelegram    bool   `json:"dailyTelegram,omitempty"`
 	DailyWebhook     bool   `json:"dailyWebhook,omitempty"`
 	SpikeMultiplier  int    `json:"spikeMultiplier,omitempty"`
+	AnomalyAlerts    bool   `json:"anomalyAlerts,omitempty"`
 	AIEnabled        bool   `json:"aiEnabled,omitempty"`
 	AIBaseURL        string `json:"aiBaseUrl,omitempty"`
 	AIModel          string `json:"aiModel,omitempty"`
@@ -264,6 +265,54 @@ func (a *App) aiConfigPut(w http.ResponseWriter, r *http.Request) error {
 		Editable:  true,
 	})
 }
+
+func (a *App) aiConfigTest(w http.ResponseWriter, r *http.Request) error {
+	if !a.limits.allow("ai-config-test", a.clientIP(r), 8, time.Minute) {
+		return failure(429, "操作过于频繁")
+	}
+	var in struct {
+		BaseURL string `json:"baseUrl"`
+		Model   string `json:"model"`
+		APIKey  string `json:"apiKey"`
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		return err
+	}
+	cfg := a.notificationConfig()
+	if base := strings.TrimSpace(in.BaseURL); base != "" {
+		cfg.AIBaseURL = base
+	}
+	if model := strings.TrimSpace(in.Model); model != "" {
+		cfg.AIModel = model
+	}
+	if key := strings.TrimSpace(in.APIKey); key != "" {
+		cfg.AIAPIKey = key
+	}
+	cfg.AIEnabled = true
+
+	u, err := url.Parse(strings.TrimSpace(cfg.AIBaseURL))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.TrimSpace(cfg.AIModel) == "" {
+		return failure(400, "请填写有效的接口地址和模型名称")
+	}
+	for _, v := range []string{cfg.AIBaseURL, cfg.AIModel, cfg.AIAPIKey} {
+		if len(v) > 4096 || strings.ContainsAny(v, "\r\n\x00") {
+			return failure(400, "请检查 AI 配置参数")
+		}
+	}
+
+	start := time.Now()
+	reply, err := a.callConfiguredLLM(r.Context(), cfg, "You are a connectivity probe. Reply with OK.", "ping")
+	if err != nil {
+		return failure(502, err.Error())
+	}
+	return jsonResponse(w, map[string]any{
+		"ok":        true,
+		"model":     cfg.AIModel,
+		"endpoint":  normalizeLLMEndpoint(cfg.AIBaseURL),
+		"latencyMs": time.Since(start).Milliseconds(),
+		"reply":     short(reply, 80),
+	})
+}
 func (a *App) notificationsTest(w http.ResponseWriter, r *http.Request) error {
 	if !a.limits.allow("notification-test", a.clientIP(r), 3, time.Minute) {
 		return failure(429, "操作过于频繁")
@@ -463,6 +512,9 @@ func (a *App) runNotifications() {
 	}
 	if c.SpikeMultiplier >= 2 && (c.Telegram || c.Webhook || c.Daily) {
 		a.runTrafficSpikeAlerts(ctx, c, now)
+	}
+	if c.AnomalyAlerts && (c.Telegram || c.Webhook || c.Daily) {
+		a.runAnomalyAlerts(ctx, c, now)
 	}
 	type dailyTarget struct {
 		channel string

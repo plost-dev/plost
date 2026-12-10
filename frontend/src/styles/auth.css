@@ -73,7 +73,7 @@
 @media (prefers-reduced-motion: reduce) {
   .login-band, .login-fx, .login-fx * { animation: none !important; }
 }
-.btn:focus-visible, .input:focus-visible, .site-header a:focus-visible, .site-header button:focus-visible { outline: 3px solid color-mix(in srgb,var(--analytics-accent) 35%,transparent); outline-offset: 3px; }
+.btn:focus-visible, .site-header a:focus-visible, .site-header button:focus-visible { outline: 3px solid color-mix(in srgb,var(--analytics-accent) 35%,transparent); outline-offset: 3px; }
 @media(max-width:639px) { :root { --ui-text-page: 22px; --ui-text-input:16px; --ui-grid-gap:16px; }  }
 
 .input.ps-9 { padding-inline-start: 36px; }

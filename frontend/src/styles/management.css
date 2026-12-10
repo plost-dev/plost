@@ -14,7 +14,6 @@
   .site-settings-title { align-items:flex-start; flex-direction:column; gap:4px; }
   .site-settings-domain { border:0; padding-inline-start:0; font-size:14px; }
 }
-.management-shell .site-header-nav-link { --sq-r:15px; }
 .management-shell .input { font-size:var(--ui-text-input); box-shadow:none; }
 .management-shell .ui-action, .management-shell .btn { --sq-r:15px; font-weight:500; }
 .management-search { --ui-input-height:var(--ui-search-height); display:flex; align-items:center; width:320px; max-width:100%; min-width:0; }
@@ -156,6 +155,7 @@ html[data-site-layout="compact"] .management-site-list .management-site-row { gr
 
 /* Solid selected rows: no edge stripe, glow or fading track. */
 .management-shell .settings-nav { gap:4px; padding:0 12px; }
+.management-shell .settings-site-picker { margin:0 12px 10px; width:calc(100% - 24px); min-height:36px; height:36px; padding-block:0; font-size:13px; }
 .management-shell .settings-nav-link { min-height:var(--ui-control-compact); padding:10px 12px; white-space:normal; }
 .management-shell .settings-nav-link:hover { background:var(--color-gray-100); }
 .management-shell .activity-type-tabs button[aria-pressed="true"] span { color:inherit; background:transparent; }

@@ -11,6 +11,70 @@ export type TrafficSeries = Record<TrafficMetric, Point[]>
 export type TrafficPoint = {date: string; values: Record<TrafficMetric, number>}
 export type HoverPoint = {index: number; x: number; persistent: boolean}
 export type TrendAnnotation = {id: string; date: string; note: string}
+export type RevenueChartLayout = {
+  ticks: Array<{ value: number; label: string; y: number }>
+  bars: Array<{ index: number; value: number; path: string }>
+  byIndex: number[]
+}
+
+export function formatCurrencyTick(value: number, currency = "USD") {
+  const sym = currency === "USD" ? "$" : currency === "EUR" ? "€" : currency === "GBP" ? "£" : currency === "JPY" || currency === "CNY" ? "¥" : `${currency} `
+  if (value >= 1_000_000) return `${sym}${(value / 1_000_000).toFixed(value % 1_000_000 === 0 ? 0 : 1)}M`
+  if (value >= 1_000) return `${sym}${(value / 1_000).toFixed(value % 1_000 === 0 ? 0 : 1)}k`
+  return `${sym}${Math.round(value)}`
+}
+
+/** Computes right-axis ticks and emerald rounded bar paths aligned with traffic buckets. */
+export function computeRevenueBars({
+  points,
+  revenueSeries,
+  x,
+  baseline,
+  innerH,
+  slot,
+  currency = "USD",
+}: {
+  points: ReadonlyArray<TrafficPoint>
+  revenueSeries?: ReadonlyArray<Point>
+  x: (index: number) => number
+  baseline: number
+  innerH: number
+  slot: number
+  currency?: string
+}): RevenueChartLayout {
+  if (!points.length || !revenueSeries?.length) {
+    return { ticks: [], bars: [], byIndex: points.map(() => 0) }
+  }
+  const byDate = new Map<string, number>()
+  for (const pt of revenueSeries) {
+    byDate.set(pt.date, (byDate.get(pt.date) || 0) + pt.value)
+  }
+  const values = points.map(pt => byDate.get(pt.date) ?? 0)
+  const highest = values.reduce((m, v) => Math.max(m, v), 0)
+  if (highest <= 0) {
+    return { ticks: [], bars: [], byIndex: values }
+  }
+  const scale = axisScale(highest)
+  const maxVal = Math.max(1, scale.max)
+  const yOf = (v: number) => baseline - (v / maxVal) * innerH
+  const ticks = [0, maxVal / 2, maxVal].map(v => ({
+    value: v,
+    label: formatCurrencyTick(v, currency),
+    y: yOf(v),
+  }))
+  const width = Math.max(4, Math.min(slot * 0.56, 26))
+  const bars: Array<{ index: number; value: number; path: string }> = []
+  values.forEach((value, index) => {
+    if (value <= 0) return
+    const top = Math.min(yOf(value), baseline - 2)
+    bars.push({
+      index,
+      value,
+      path: barPath(x(index) - width / 2, width, top, baseline),
+    })
+  })
+  return { ticks, bars, byIndex: values }
+}
 
 // Each metric keeps the original soft line and fading area treatment.
 // The areas overlap transparently rather than stacking or offsetting values.

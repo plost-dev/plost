@@ -1,5 +1,6 @@
 import { useId, useState } from "react"
 import { ActionButton } from "./ActionButton"
+import { BrandDot } from "./BrandMark"
 import { useT } from "~/lib/i18n"
 import { reportSearchText, reportValueLabel, resolveReportFilter } from "~/lib/report-values"
 import { ReportValue } from "./ReportValue"
@@ -42,7 +43,10 @@ export function ReportFilter({kind, options, initialValue, onApply}: {
         return <button key={option.code ? `${option.code}:${option.name}` : option.name} type="button" className="squircle control-menu-item report-filter-option" aria-pressed={selected === option.name} data-selected={selected === option.name}
           onClick={()=>{setEntered(option.name);setSelected(option.name)}}>
           <ReportValue kind={kind} name={option.name} label={option.label} code={option.code} wrap/>
-          {ambiguous ? <small className="report-filter-raw">{option.code ? `${option.code} · ${option.name}` : (option.name || "(empty)")}</small> : null}
+          <span className="report-filter-meta">
+            {ambiguous ? <small className="report-filter-raw">{option.code ? `${option.code} · ${option.name}` : (option.name || "(empty)")}</small> : null}
+            {selected === option.name ? <BrandDot className="select-indicator" /> : null}
+          </span>
         </button>
       })}
     </div> : null}

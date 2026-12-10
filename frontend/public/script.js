@@ -36,6 +36,9 @@
   const trackOutbound = s.getAttribute("data-outbound") !== "false";
   const trackFiles = s.getAttribute("data-file-downloads") !== "false";
   const trackVitals = s.getAttribute("data-vitals") !== "false";
+  const trackButtons = s.getAttribute("data-buttons") !== "false";
+  const trackForms = s.getAttribute("data-forms") !== "false";
+  const trackScroll = s.getAttribute("data-scroll") !== "false";
   let vitalEndpoint = "";
   try {
     if (!customApi || customApi.charAt(0) === "/") vitalEndpoint = new URL("/api/vital", s.src).href;
@@ -108,12 +111,37 @@
     } catch (e) {}
   }
   let ready = false;
+  let maxScroll = 0;
+  let scrollSent = false;
+  let scrollPath = location.pathname || "/";
+  function updateMaxScroll() {
+    if (!trackScroll || document.prerendering) return;
+    try {
+      const doc = document.documentElement;
+      const total = Math.max(1, (doc && doc.scrollHeight) || (document.body && document.body.scrollHeight) || 1);
+      const pct = Math.min(100, Math.max(0, Math.round(((window.scrollY + window.innerHeight) / total) * 100)));
+      if (pct > maxScroll) maxScroll = pct;
+    } catch (e) {}
+  }
+  function flushScroll() {
+    if (!trackScroll || scrollSent || document.prerendering) return;
+    updateMaxScroll();
+    if (maxScroll < 10) return;
+    scrollSent = true;
+    send({ n: "Scroll Depth", p: { depth: maxScroll, path: scrollPath } });
+  }
   function pageview(force) {
     if (!ready || document.prerendering) return;
     const url = location.href;
     const key = url.split("#")[0];
     if (!force && key === pageKey) return;
     const initial = pageKey === "";
+    if (!initial) {
+      flushScroll();
+      maxScroll = 0;
+      scrollSent = false;
+      scrollPath = location.pathname || "/";
+    }
     pageKey = key;
     send({ u: url });
     if (!initial) {
@@ -140,14 +168,46 @@
   });
   window.addEventListener("popstate", function () { pageview(); });
   window.addEventListener("pageshow", function (ev) { if (ev.persisted) pageview(true); });
-  if (trackOutbound || trackFiles) document.addEventListener("click", function (ev) {
-    const a = ev.target && ev.target.closest ? ev.target.closest("a") : null;
-    if (!a || !a.href) return;
-    let url;
-    try { url = new URL(a.href); } catch (e) { return; }
-    if (trackOutbound && url.host && normHost(url.host) !== normHost(location.host)) send({ n: "Outbound Link: Click", p: { url: url.href } });
-    if (trackFiles && /\.(pdf|zip|csv|docx?|xlsx?|pptx?|rar|7z|mp4|mp3|dmg|pkg|exe|msi|apk|deb|rpm|tgz|gz|epub)(\?|#|$)/i.test(url.pathname)) send({ n: "File Download", p: { url: url.href } });
+  let lastBtnLabel = "", lastBtnAt = 0;
+  if (trackOutbound || trackFiles || trackButtons) document.addEventListener("click", function (ev) {
+    const target = ev.target && ev.target.closest ? ev.target : null;
+    const a = target ? target.closest("a") : null;
+    if (a && a.href) {
+      let url;
+      try { url = new URL(a.href); } catch (e) { url = null; }
+      if (url) {
+        if (trackOutbound && url.host && normHost(url.host) !== normHost(location.host)) send({ n: "Outbound Link: Click", p: { url: url.href } });
+        if (trackFiles && /\.(pdf|zip|csv|docx?|xlsx?|pptx?|rar|7z|mp4|mp3|dmg|pkg|exe|msi|apk|deb|rpm|tgz|gz|epub)(\?|#|$)/i.test(url.pathname)) send({ n: "File Download", p: { url: url.href } });
+      }
+    }
+    if (trackButtons && target) {
+      const btn = target.closest("button,[role='button'],input[type='submit'],input[type='button'],a[data-plost-button]");
+      if (btn && !btn.disabled && btn.getAttribute("aria-disabled") !== "true") {
+        const label = String(btn.getAttribute("data-plost-label") || btn.getAttribute("aria-label") || (btn.tagName === "INPUT" ? btn.value : btn.innerText) || "").replace(/\s+/g, " ").trim().slice(0, 64);
+        const now = Date.now();
+        if (label && (label !== lastBtnLabel || now - lastBtnAt > 500)) {
+          lastBtnLabel = label;
+          lastBtnAt = now;
+          send({ n: "Button Click", p: { label: label, path: location.pathname || "/" } });
+        }
+      }
+    }
   }, true);
+  if (trackForms) document.addEventListener("submit", function (ev) {
+    const form = ev.target;
+    if (!form || form.tagName !== "FORM") return;
+    const formName = String(form.getAttribute("data-plost-form") || form.getAttribute("name") || form.getAttribute("id") || location.pathname || "/").replace(/\s+/g, " ").trim().slice(0, 64);
+    if (formName) send({ n: "Form Submit", p: { form: formName, path: location.pathname || "/" } });
+  }, true);
+  if (trackScroll) {
+    let scrollTimer = 0;
+    window.addEventListener("scroll", function () {
+      if (scrollTimer) return;
+      scrollTimer = window.setTimeout(function () { scrollTimer = 0; updateMaxScroll(); }, 250);
+    }, { passive: true });
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") flushScroll(); });
+    window.addEventListener("pagehide", flushScroll);
+  }
   if (trackVitals && vitalEndpoint && typeof PerformanceObserver === "function") {
     try {
       let lcp, inp, cls = 0, clsSeen = false, ttfb, vitalsSent = false;
@@ -172,5 +232,8 @@
       window.addEventListener("pagehide", flushVitals);
     } catch (e) {}
   }
-  window.plost = window.litestats = { track: function (name, props) { send({ n: name, p: props || {} }); } };
+  window.plost = window.litestats = {
+    track: function (name, props) { send({ n: name, p: props || {} }); },
+    visitorId: function () { return visitor; }
+  };
 })();

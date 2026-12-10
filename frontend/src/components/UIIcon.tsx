@@ -61,6 +61,12 @@ const icons: Record<string, string> = {
   logout: "arrow-right-from-bracket",
   expand: "expand",
   "ellipsis-vertical": "ellipsis-vertical",
+  file: "file-lines",
+  heading: "heading",
+  compass: "compass",
+  location: "location-dot",
+  language: "language",
+  os: "microchip",
 }
 
 const brands: Record<string, string> = {

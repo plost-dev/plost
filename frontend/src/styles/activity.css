@@ -83,6 +83,11 @@
 .recent-visitors-controls > div { gap:4px; background:var(--color-gray-100); --sq-r:15px; }
 .recent-visitors-controls button { font-size:var(--ui-text-body); }
 .recent-visitors-controls > div button { padding-inline:12px; white-space:nowrap; --sq-r:8px; }
+.recent-visitors-summary { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; padding:14px 24px 0; }
+.recent-visitors-summary > div { display:flex; flex-direction:column; gap:2px; padding:8px 10px; border:1px solid var(--color-gray-200); border-radius:10px; }
+.recent-visitors-summary strong { font-size:15px; font-weight:600; color:var(--color-gray-900); font-variant-numeric:tabular-nums; }
+.recent-visitors-summary span { font-size:11px; color:var(--color-gray-500); }
+@media(max-width:639px) { .recent-visitors-summary { grid-template-columns:repeat(2,minmax(0,1fr)); padding:12px 16px 0; } }
 .recent-visitors-list { padding:var(--ui-card-padding); }
 .recent-visitor { border-bottom:1px solid var(--color-gray-200); }
 .recent-visitor summary { display:grid; grid-template-columns:8px minmax(0,1fr) minmax(0,1fr) auto 16px; align-items:center; gap:14px; padding:18px 0; cursor:pointer; list-style:none; font-size:var(--ui-text-body); }
@@ -117,14 +122,14 @@ html[data-theme="dark"] .site-footer { background:#000; }
 @media(max-width:639px) { .metric-grid { gap:6px; padding:8px; } .metric-grid .metric-item p { font-size:21px; } }
 
 /* Shared content spacing, with compact padding on narrow screens. */
-.analytics-dashboard { gap:var(--ui-grid-gap); }
+.analytics-dashboard { gap:var(--ui-grid-gap); margin-top:20px; }
+.activity-page-body { margin-top:20px; }
 .setup-card, .report-details { padding:var(--ui-card-padding); }
 .dialog-heading, .settings-modal-body h3 { font-size:var(--ui-text-dialog); line-height:28px; font-weight:600; }
 
 /* One selection treatment for tabs, navigation, menus and metric/filter choices.
    Keep this after hover rules so a hovered selection remains a solid block. */
 :is(
-  .site-header-nav-link.is-active,
   .settings-nav-link.is-active,
   .report-tab-trigger[aria-pressed="true"],
   .ui-action:not(:disabled)[aria-pressed="true"],
@@ -182,6 +187,7 @@ html[data-theme="dark"] .site-footer { background:#000; }
   .activity-update > span:last-child { overflow-wrap:anywhere; }
 }
 @media(max-width:639px) {
+  .analytics-dashboard, .activity-page-body { margin-top:16px; }
   .traffic-scroll :is(.traffic-grid,.traffic-hourly-chart) { min-width:600px; }
   .traffic-day-label { position:sticky; inset-inline-start:0; z-index:1; background:var(--surface); }
   .traffic-paired-report .traffic-cell { max-width:20px; height:auto; aspect-ratio:1; }
@@ -266,6 +272,10 @@ html[data-theme="dark"] .map-style-card-label { background:rgb(24 24 27 / .88); 
 .toast-icon svg { width:24px; height:24px; }
 .toast.is-error .toast-icon { color:#f87171; }
 .toast-text { min-width: 0; overflow-wrap: anywhere; }
+.toast.has-link { pointer-events: auto; }
+.toast-link { color: #a5b4fc; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; transition: color 120ms; }
+.toast-link:hover { color: #e0e7ff; }
+.toast-link:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; border-radius: 4px; }
 @keyframes toast-life { 0% { opacity: 0; transform: translateY(6px); } 8% { opacity: 1; transform: none; } 88% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(6px); } }
 @keyframes toast-fade { 0% { opacity: 0; } 8% { opacity: 1; } 88% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .toast { animation-name: toast-fade; } }
@@ -274,8 +284,8 @@ html[data-theme="dark"] .map-style-card-label { background:rgb(24 24 27 / .88); 
 .site-header { --header-control:var(--ui-brand-size); }
 .site-header-brand .logo.plost-logo { --plost-tile-size:var(--ui-brand-size); }
 .site-header-brand .plost-logo__mark { width: var(--header-control); height: var(--header-control); }
-.site-header-nav-link, .site-header-link { display: inline-flex; align-items: center; box-sizing: border-box; height: var(--header-control); padding-block: 0; }
-.site-header .squircle:is(.site-header-account, .site-header-avatar) { --sq-r:calc(var(--header-control) * var(--ui-control-radius-ratio)); }
+.site-header-link { display: inline-flex; align-items: center; box-sizing: border-box; height: var(--header-control); padding-block: 0; }
+.site-header .squircle:is(.site-header-account, .site-header-avatar, .site-header-tool) { --sq-r:calc(var(--header-control) * var(--ui-control-radius-ratio)); }
 /* Google's Standard preview comes as a light and a dark image; only the current mode's shows. */
 .map-style-preview[data-mode="dark"], :root[data-theme="dark"] .map-style-preview[data-mode="light"] { display:none; }
 :root[data-theme="dark"] .map-style-preview[data-mode="dark"] { display:block; }

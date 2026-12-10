@@ -11,7 +11,7 @@ import { isBuiltInEvent, reportValueLabel } from "~/lib/report-values"
 import type { RecentEvent } from "~/lib/ch"
 import { activityTimestamp, orderActivityRows, type ActivityOrder } from "~/lib/activity-order"
 
-const EVENT_ICONS: Record<string, string> = { pageview: "eye", session: "user", "Outbound Link: Click": "external", "File Download": "download", "404": "warn" }
+const EVENT_ICONS: Record<string, string> = { pageview: "eye", session: "user", "Outbound Link: Click": "external", "File Download": "download", "Button Click": "direct", "Form Submit": "check", "Scroll Depth": "arrow-down", "404": "warn" }
 
 export function ActivityLog({rows, timezone, footerStatus}: {rows: RecentEvent[]; timezone: string; footerStatus?: ReactNode}) {
   const {t, locale} = useT()

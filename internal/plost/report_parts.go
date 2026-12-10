@@ -21,7 +21,8 @@ var detailPartNames = map[string]bool{
 	"map": true, "channels": true, "aiSources": true, "utm": true, "utmMediums": true,
 	"campaigns": true, "pageVisitors": true, "titles": true, "hostnames": true,
 	"entryPages": true, "exitPages": true, "notFoundPages": true, "eventCounts": true,
-	"properties": true, "downloads": true, "outbound": true, "heatmap": true,
+	"properties": true, "downloads": true, "outbound": true, "buttons": true,
+	"forms": true, "heatmap": true,
 }
 
 func requestedReportParts(q url.Values) (map[string]bool, error) {

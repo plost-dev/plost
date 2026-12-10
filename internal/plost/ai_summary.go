@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type aiSummaryHighlight struct {
@@ -167,56 +168,184 @@ func aiConfigured(c notificationSettings) bool {
 	return c.AIEnabled && strings.TrimSpace(c.AIBaseURL) != "" && strings.TrimSpace(c.AIModel) != ""
 }
 
+func normalizeLLMEndpoint(baseURL string) string {
+	trimmed := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if strings.HasSuffix(strings.ToLower(trimmed), "/chat/completions") {
+		return trimmed
+	}
+	return trimmed + "/chat/completions"
+}
+
+func truncateRunes(s string, max int) string {
+	s = strings.TrimSpace(s)
+	if utf8.RuneCountInString(s) <= max {
+		return s
+	}
+	runes := []rune(s)
+	return string(runes[:max]) + "…"
+}
+
+func extractLLMMessageText(raw json.RawMessage) string {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return strings.TrimSpace(s)
+	}
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &parts) == nil {
+		var buf strings.Builder
+		for _, p := range parts {
+			if strings.TrimSpace(p.Text) != "" {
+				if buf.Len() > 0 {
+					buf.WriteByte('\n')
+				}
+				buf.WriteString(strings.TrimSpace(p.Text))
+			}
+		}
+		return strings.TrimSpace(buf.String())
+	}
+	return ""
+}
+
+func formatLLMHTTPError(status int, body []byte) error {
+	var upstream struct {
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+		Message string `json:"message"`
+	}
+	msg := ""
+	if json.Unmarshal(body, &upstream) == nil {
+		if upstream.Error != nil && strings.TrimSpace(upstream.Error.Message) != "" {
+			msg = truncateRunes(upstream.Error.Message, 180)
+		} else if strings.TrimSpace(upstream.Message) != "" {
+			msg = truncateRunes(upstream.Message, 180)
+		}
+	}
+	switch status {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		if msg == "" {
+			msg = "请检查 API Key 权限"
+		}
+		return fmt.Errorf("AI 接口认证失败（%d）：%s", status, msg)
+	case http.StatusNotFound:
+		if msg == "" {
+			msg = "请确认 Base URL 含 /v1 且模型名正确"
+		}
+		return fmt.Errorf("AI 接口路径或模型不存在（404）：%s", msg)
+	case http.StatusTooManyRequests:
+		if msg == "" {
+			msg = "请稍后重试或检查配额"
+		}
+		return fmt.Errorf("AI 接口限流或余额不足（429）：%s", msg)
+	case http.StatusBadRequest:
+		if msg == "" {
+			msg = "请检查模型名与参数格式"
+		}
+		return fmt.Errorf("AI 接口拒绝请求（400）：%s", msg)
+	default:
+		if msg != "" {
+			return fmt.Errorf("AI 接口返回异常（%d）：%s", status, msg)
+		}
+		return fmt.Errorf("AI 接口返回异常（%d）", status)
+	}
+}
+
+func formatLLMTransportError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return errors.New("连接 AI 接口超时，请检查网络或更换响应更快的模型")
+	}
+	low := strings.ToLower(err.Error())
+	if strings.Contains(low, "timeout") || strings.Contains(low, "deadline") {
+		return errors.New("连接 AI 接口超时，请检查网络或更换响应更快的模型")
+	}
+	if strings.Contains(low, "private") || strings.Contains(low, "loopback") || strings.Contains(low, "refused") || strings.Contains(low, "outbound") {
+		return errors.New("无法连接该 AI 地址（内网/本机地址需通过 -allow-outbound 放行，或检查网络连通性）")
+	}
+	return fmt.Errorf("连接 AI 接口失败：%s", short(err.Error(), 160))
+}
+
 func (a *App) callConfiguredLLM(ctx context.Context, c notificationSettings, systemPrompt, userPrompt string) (string, error) {
 	if !aiConfigured(c) {
 		return "", errors.New("ai disabled")
 	}
-	endpoint := strings.TrimRight(strings.TrimSpace(c.AIBaseURL), "/") + "/chat/completions"
-	reqBody, _ := json.Marshal(map[string]any{
-		"model": c.AIModel,
-		"messages": []map[string]string{
-			{"role": "system", "content": systemPrompt},
-			{"role": "user", "content": userPrompt},
-		},
-		"temperature": 0.3,
-		"max_tokens":  350,
-	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(reqBody))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if c.AIAPIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+c.AIAPIKey)
-	}
-
+	endpoint := normalizeLLMEndpoint(c.AIBaseURL)
 	client := newSiteHTTPClient(a.outboundAllow)
 	if a.aiSummaryHTTP != nil {
 		client = a.aiSummaryHTTP
 	}
-	client.Timeout = 15 * time.Second
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", err
+	client.Timeout = 35 * time.Second
+
+	doCall := func(useCompletionTokens bool) (int, []byte, string, error) {
+		payload := map[string]any{
+			"model": c.AIModel,
+			"messages": []map[string]string{
+				{"role": "system", "content": systemPrompt},
+				{"role": "user", "content": userPrompt},
+			},
+		}
+		if useCompletionTokens {
+			payload["max_completion_tokens"] = 1200
+		} else {
+			payload["temperature"] = 0.3
+			payload["max_tokens"] = 1200
+		}
+		reqBody, _ := json.Marshal(payload)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(reqBody))
+		if err != nil {
+			return 0, nil, "", err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if c.AIAPIKey != "" {
+			req.Header.Set("Authorization", "Bearer "+c.AIAPIKey)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return 0, nil, "", formatLLMTransportError(err)
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 256<<10))
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return resp.StatusCode, body, "", formatLLMHTTPError(resp.StatusCode, body)
+		}
+		var parsed struct {
+			Choices []struct {
+				Message struct {
+					Content json.RawMessage `json:"content"`
+				} `json:"message"`
+			} `json:"choices"`
+		}
+		if err := json.Unmarshal(body, &parsed); err != nil {
+			return resp.StatusCode, body, "", errors.New("AI 返回了无法解析的 JSON 响应")
+		}
+		if len(parsed.Choices) == 0 {
+			return resp.StatusCode, body, "", errors.New("AI 未返回有效生成内容")
+		}
+		text := extractLLMMessageText(parsed.Choices[0].Message.Content)
+		if text == "" {
+			return resp.StatusCode, body, "", errors.New("AI 未返回有效生成内容")
+		}
+		return resp.StatusCode, body, text, nil
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("llm status %d", resp.StatusCode)
+
+	status, body, text, err := doCall(false)
+	if err != nil && status == http.StatusBadRequest {
+		low := strings.ToLower(string(body))
+		if strings.Contains(low, "max_tokens") || strings.Contains(low, "max_completion_tokens") || strings.Contains(low, "temperature") {
+			_, _, retryText, retryErr := doCall(true)
+			return retryText, retryErr
+		}
 	}
-	var parsed struct {
-		Choices []struct {
-			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<10)).Decode(&parsed); err != nil {
-		return "", err
-	}
-	if len(parsed.Choices) == 0 || strings.TrimSpace(parsed.Choices[0].Message.Content) == "" {
-		return "", errors.New("empty llm response")
-	}
-	return strings.TrimSpace(parsed.Choices[0].Message.Content), nil
+	return text, err
 }
 
 func (a *App) generateDigestInsight(ctx context.Context, c notificationSettings, digestBody string) string {
@@ -241,10 +370,6 @@ func (a *App) siteAISummaryPost(w http.ResponseWriter, r *http.Request) error {
 	if !a.limits.allow("ai-summary", a.clientIP(r), 12, time.Minute) {
 		return failure(429, "操作过于频繁")
 	}
-	s, err := readSite(r.Context(), a.db, r.PathValue("domain"))
-	if err != nil {
-		return failure(404, "网站不存在")
-	}
 	var in struct {
 		Period string `json:"period"`
 		From   string `json:"from"`
@@ -260,22 +385,9 @@ func (a *App) siteAISummaryPost(w http.ResponseWriter, r *http.Request) error {
 	if mode == "llm" && !aiConfigured(cfg) {
 		return failure(400, "请先在「系统设置 → AI 模型」中开启并配置 AI 接口")
 	}
-	q := url.Values{"period": {in.Period}}
-	if in.Period == "" {
-		q.Set("period", "7d")
-	}
-	if in.From != "" {
-		q.Set("from", in.From)
-	}
-	if in.To != "" {
-		q.Set("to", in.To)
-	}
-	rng, err := parseRange(q, s.Timezone)
-	if err != nil {
-		return err
-	}
-	rng = rng.asOf(time.Now())
 
+	var s Site
+	var rng Range
 	var ov, prev Overview
 	var ai aiInsightsReport
 	var bots aiBotReport
@@ -283,25 +395,48 @@ func (a *App) siteAISummaryPost(w http.ResponseWriter, r *http.Request) error {
 	var vit vitalsReport
 	var rev revenueReport
 
-	if err := parallel(r.Context(),
-		func(ctx context.Context) (err error) { ov, err = a.overview(ctx, s.ID, rng, nil); return },
-		func(ctx context.Context) (err error) {
-			if rng.Period != "all" {
-				prev, err = a.rangeOverview(ctx, s.ID, previousReportRange(rng), nil)
-			}
-			return
-		},
-		func(ctx context.Context) (err error) { ai, err = a.computeAIInsights(ctx, s, rng, nil); return },
-		func(ctx context.Context) error { bots = a.buildAIBotsReport(ctx, s, rng, ""); return nil },
-		func(ctx context.Context) error {
-			a.geoAuditMu.Lock()
-			geo = a.loadGEOAudit(ctx, s.ID)
-			a.geoAuditMu.Unlock()
-			return nil
-		},
-		func(ctx context.Context) error { vit = a.buildVitalsReport(ctx, s, rng, nil); return nil },
-		func(ctx context.Context) (err error) { rev, err = a.computeRevenue(ctx, s, rng, nil); return },
-	); err != nil {
+	a.mu.RLock()
+	s, err := readSite(r.Context(), a.db, r.PathValue("domain"))
+	if err == nil {
+		q := url.Values{"period": {in.Period}}
+		if in.Period == "" {
+			q.Set("period", "7d")
+		}
+		if in.From != "" {
+			q.Set("from", in.From)
+		}
+		if in.To != "" {
+			q.Set("to", in.To)
+		}
+		rng, err = parseRange(q, s.Timezone)
+		if err == nil {
+			rng = rng.asOf(time.Now())
+			err = parallel(r.Context(),
+				func(ctx context.Context) (err error) { ov, err = a.overview(ctx, s.ID, rng, nil); return },
+				func(ctx context.Context) (err error) {
+					if rng.Period != "all" {
+						prev, err = a.rangeOverview(ctx, s.ID, previousReportRange(rng), nil)
+					}
+					return
+				},
+				func(ctx context.Context) (err error) { ai, err = a.computeAIInsights(ctx, s, rng, nil); return },
+				func(ctx context.Context) error { bots = a.buildAIBotsReport(ctx, s, rng, ""); return nil },
+				func(ctx context.Context) error {
+					a.geoAuditMu.Lock()
+					geo = a.loadGEOAudit(ctx, s.ID)
+					a.geoAuditMu.Unlock()
+					return nil
+				},
+				func(ctx context.Context) error { vit = a.buildVitalsReport(ctx, s, rng, nil); return nil },
+				func(ctx context.Context) (err error) { rev, err = a.computeRevenue(ctx, s, rng, nil); return },
+			)
+		}
+	}
+	a.mu.RUnlock()
+	if err != nil {
+		if strings.Contains(err.Error(), "no rows") {
+			return failure(404, "网站不存在")
+		}
 		return err
 	}
 

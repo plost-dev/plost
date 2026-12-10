@@ -1,36 +1,36 @@
 {
-  "_HelpHint-BR7N1E9k.min.js": {
-    "file": "assets/HelpHint-BR7N1E9k.min.js",
+  "_HelpHint-DfElaH3K.min.js": {
+    "file": "assets/HelpHint-DfElaH3K.min.js",
     "name": "HelpHint",
     "imports": [
-      "_rolldown-runtime-WkwZ5CU-.min.js",
-      "_vendor-DVEL-0M8.min.js",
+      "_rolldown-runtime-Dl_DZoUm.min.js",
+      "_vendor-DEvzljzi.min.js",
       "index.html"
     ]
   },
-  "_rolldown-runtime-WkwZ5CU-.min.js": {
-    "file": "assets/rolldown-runtime-WkwZ5CU-.min.js",
+  "_rolldown-runtime-Dl_DZoUm.min.js": {
+    "file": "assets/rolldown-runtime-Dl_DZoUm.min.js",
     "name": "rolldown-runtime"
   },
   "_theme-bcff0c1f.min.js": {
     "file": "assets/theme-bcff0c1f.min.js",
     "src": "_theme-bcff0c1f.min.js"
   },
-  "_vendor-DVEL-0M8.min.js": {
-    "file": "assets/vendor-DVEL-0M8.min.js",
+  "_vendor-DEvzljzi.min.js": {
+    "file": "assets/vendor-DEvzljzi.min.js",
     "name": "vendor",
     "imports": [
-      "_rolldown-runtime-WkwZ5CU-.min.js"
+      "_rolldown-runtime-Dl_DZoUm.min.js"
     ]
   },
   "index.html": {
-    "file": "assets/index-BxRRpxEt.min.js",
+    "file": "assets/index-Q__skU71.min.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
     "imports": [
-      "_rolldown-runtime-WkwZ5CU-.min.js",
-      "_vendor-DVEL-0M8.min.js"
+      "_rolldown-runtime-Dl_DZoUm.min.js",
+      "_vendor-DEvzljzi.min.js"
     ],
     "dynamicImports": [
       "src/locales/de.json",
@@ -51,29 +51,29 @@
       "src/components/analytics-chunk.ts"
     ],
     "css": [
-      "assets/index-mC4sSrGr.min.css"
+      "assets/index-Dz9emMaX.min.css"
     ],
     "assets": [
       "assets/world-50m-B4F1VHuq.bin"
     ]
   },
   "node_modules/@simplewebauthn/browser/esm/index.js": {
-    "file": "assets/esm-BFCrCNMJ.min.js",
+    "file": "assets/esm-CTvr_l1M.min.js",
     "name": "esm",
     "src": "node_modules/@simplewebauthn/browser/esm/index.js",
     "isDynamicEntry": true
   },
   "node_modules/mapbox-gl/dist/mapbox-gl.css": {
-    "file": "assets/mapbox-gl-Bdh_bark.min.css",
+    "file": "assets/mapbox-gl-Bfrvqmyu.min.css",
     "src": "node_modules/mapbox-gl/dist/mapbox-gl.css"
   },
   "node_modules/mapbox-gl/dist/mapbox-gl.js": {
-    "file": "assets/mapbox-gl-DRLg53_k.min.js",
+    "file": "assets/mapbox-gl-DRL3r6Mo.min.js",
     "name": "mapbox-gl",
     "src": "node_modules/mapbox-gl/dist/mapbox-gl.js",
     "isDynamicEntry": true,
     "imports": [
-      "_rolldown-runtime-WkwZ5CU-.min.js"
+      "_rolldown-runtime-Dl_DZoUm.min.js"
     ]
   },
   "node_modules/opencc-js/dist/esm/cn2t.js": {
@@ -83,12 +83,12 @@
     "isDynamicEntry": true
   },
   "node_modules/qrcode/lib/browser.js": {
-    "file": "assets/browser-gYahKuNg.min.js",
+    "file": "assets/browser-lI2PNF0V.min.js",
     "name": "browser",
     "src": "node_modules/qrcode/lib/browser.js",
     "isDynamicEntry": true,
     "imports": [
-      "_rolldown-runtime-WkwZ5CU-.min.js"
+      "_rolldown-runtime-Dl_DZoUm.min.js"
     ]
   },
   "src/assets/world-50m.bin": {
@@ -100,15 +100,15 @@
     "src": "src/assets/world-regions.bin"
   },
   "src/components/analytics-chunk.ts": {
-    "file": "assets/analytics-chunk-B11wo9bU.min.js",
+    "file": "assets/analytics-chunk-DKE8cRTr.min.js",
     "name": "analytics-chunk",
     "src": "src/components/analytics-chunk.ts",
     "isDynamicEntry": true,
     "imports": [
-      "_rolldown-runtime-WkwZ5CU-.min.js",
+      "_rolldown-runtime-Dl_DZoUm.min.js",
       "index.html",
-      "_vendor-DVEL-0M8.min.js",
-      "_HelpHint-BR7N1E9k.min.js"
+      "_vendor-DEvzljzi.min.js",
+      "_HelpHint-DfElaH3K.min.js"
     ],
     "dynamicImports": [
       "node_modules/mapbox-gl/dist/mapbox-gl.js",
@@ -119,79 +119,79 @@
     ]
   },
   "src/components/settings-chunk.ts": {
-    "file": "assets/settings-chunk-CvJWfMiq.min.js",
+    "file": "assets/settings-chunk-DHMi0yVO.min.js",
     "name": "settings-chunk",
     "src": "src/components/settings-chunk.ts",
     "isDynamicEntry": true,
     "imports": [
-      "_rolldown-runtime-WkwZ5CU-.min.js",
+      "_rolldown-runtime-Dl_DZoUm.min.js",
       "index.html",
-      "_vendor-DVEL-0M8.min.js",
-      "_HelpHint-BR7N1E9k.min.js"
+      "_vendor-DEvzljzi.min.js",
+      "_HelpHint-DfElaH3K.min.js"
     ]
   },
   "src/lib/export.ts": {
-    "file": "assets/export-Bdkg9Fp0.min.js",
+    "file": "assets/export-BUnqqQdG.min.js",
     "name": "export",
     "src": "src/lib/export.ts",
     "isDynamicEntry": true
   },
   "src/locales/de.json": {
-    "file": "assets/de-K3tHZlQ1.min.js",
+    "file": "assets/de-D91Uk9f_.min.js",
     "name": "de",
     "src": "src/locales/de.json",
     "isDynamicEntry": true
   },
   "src/locales/es.json": {
-    "file": "assets/es-CBw04IhC.min.js",
+    "file": "assets/es-DD9VHcVS.min.js",
     "name": "es",
     "src": "src/locales/es.json",
     "isDynamicEntry": true
   },
   "src/locales/fr.json": {
-    "file": "assets/fr-BTjEaYTr.min.js",
+    "file": "assets/fr-CszkoXiE.min.js",
     "name": "fr",
     "src": "src/locales/fr.json",
     "isDynamicEntry": true
   },
   "src/locales/id.json": {
-    "file": "assets/id-I0JXBnUq.min.js",
+    "file": "assets/id-BG9XsoLY.min.js",
     "name": "id",
     "src": "src/locales/id.json",
     "isDynamicEntry": true
   },
   "src/locales/ja.json": {
-    "file": "assets/ja-B2hI2okH.min.js",
+    "file": "assets/ja-LXsqgWvC.min.js",
     "name": "ja",
     "src": "src/locales/ja.json",
     "isDynamicEntry": true
   },
   "src/locales/ko.json": {
-    "file": "assets/ko-DNQ6O4Qg.min.js",
+    "file": "assets/ko-DxllclXy.min.js",
     "name": "ko",
     "src": "src/locales/ko.json",
     "isDynamicEntry": true
   },
   "src/locales/ru.json": {
-    "file": "assets/ru-arpq9XjE.min.js",
+    "file": "assets/ru-Mr3e9vbU.min.js",
     "name": "ru",
     "src": "src/locales/ru.json",
     "isDynamicEntry": true
   },
   "src/locales/th.json": {
-    "file": "assets/th-BrvP8NSa.min.js",
+    "file": "assets/th-CnruLN3T.min.js",
     "name": "th",
     "src": "src/locales/th.json",
     "isDynamicEntry": true
   },
   "src/locales/vi.json": {
-    "file": "assets/vi-CXbtSnkL.min.js",
+    "file": "assets/vi-D8QWXxKA.min.js",
     "name": "vi",
     "src": "src/locales/vi.json",
     "isDynamicEntry": true
   },
   "src/locales/zh-TW.json": {
-    "file": "assets/zh-TW-Cvq-5ymd.min.js",
+    "file": "assets/zh-TW-BrznGOR2.min.js",
     "name": "zh-TW",
     "src": "src/locales/zh-TW.json",
     "isDynamicEntry": true

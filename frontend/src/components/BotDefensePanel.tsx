@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { ActionButton } from "./ActionButton"
+import { AISparkleBadge } from "./AIIndicators"
 import type { BotAnalysisResult, BotBlockSnippets } from "~/lib/actions"
 import { intlLocale, useT } from "~/lib/i18n"
 import { showToast } from "~/lib/toast"
@@ -132,8 +133,15 @@ export function BotDefensePanel({ domain, analysis }: { domain: string; analysis
     <div className="squircle rounded-xl border border-gray-200 p-4 space-y-4">
       <div className="squircle rounded-xl border border-gray-200 bg-gray-50 p-3.5 text-xs space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-medium text-gray-900">
-            {analysis.mode === "llm" ? `${t("AI 深度研判结论")} · ${analysis.model || "LLM"}` : t("内置规则智能研判结果")}
+          <span className="inline-flex items-center gap-1.5 font-medium text-gray-900">
+            {analysis.mode === "llm" ? (
+              <>
+                <AISparkleBadge size="sm" />
+                <span>{t("AI 深度研判结论")}</span>
+              </>
+            ) : (
+              t("内置规则智能研判结果")
+            )}
           </span>
           {analysis.llmError ? (
             <span className="text-amber-700">{t("自定义 AI 调用失败，已自动回退到内置规则引擎")}</span>

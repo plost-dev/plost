@@ -22,6 +22,15 @@ function LogoMark({ className = "logo-mark" }: { className?: string }) {
   )
 }
 
+/** Solid superellipse matching the hollow center of the Plost O mark. */
+export function BrandDot({ className = "" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="40.02533 9.38033 13.27934 13.27934" aria-hidden="true">
+      <path d={geometry.mark_d} fill="currentColor" />
+    </svg>
+  )
+}
+
 /** animated: shows the centered O and expands into the full wordmark on hover or keyboard focus. */
 export function BrandMark({ className = "", animated = false }: { className?: string, animated?: boolean }) {
   const style = {

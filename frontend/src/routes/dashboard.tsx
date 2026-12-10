@@ -15,6 +15,7 @@ import { useRouterAutoRefresh } from "~/lib/router-refresh"
 import { NumberPop } from "~/components/NumberPop"
 import { EmptySites } from "~/components/EmptySites"
 import { prefetchOverview } from "~/lib/overview-prefetch"
+import { seedSiteDomainsCache } from "~/lib/site-domains-cache"
 
 export const Route = createFileRoute("/dashboard")({
   // Everything the page needs leaves at once: who is signed in, the sites, and the overview's figures and map.
@@ -24,7 +25,9 @@ export const Route = createFileRoute("/dashboard")({
     prefetchOverview()
     const me = await meFn()
     if (!me) throw redirect({ to: "/login" })
-    return { me, sites: await sites }
+    const list = await sites
+    seedSiteDomainsCache(list)
+    return { me, sites: list }
   },
   component: DashboardPage,
 })

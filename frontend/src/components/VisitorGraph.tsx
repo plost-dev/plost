@@ -1,14 +1,16 @@
 import { Surface } from "~/components/Surface"
 import { UIIcon } from "~/components/UIIcon"
 import { ActionButton } from "~/components/ActionButton"
+import { ReportDialog } from "~/components/ReportDialog"
 import { intlLocale, useT } from "~/lib/i18n"
 import { TrendChart, type TrendAnnotation } from "~/components/TrendChart"
 import { TRAFFIC_METRICS, type TrafficMetric } from "~/lib/traffic-metrics"
 import type { ChartType } from "~/lib/chart-type-preference"
 import { formatDuration, numberShort } from "~/lib/format"
 import { delta, type Interval } from "~/lib/range"
-import type { MetricKey, Overview, SeriesBy } from "~/lib/ch"
-import { useState, type CSSProperties } from "react"
+import type { RevenueReport } from "~/lib/actions"
+import type { MetricKey, Overview, Point, SeriesBy } from "~/lib/ch"
+import { useId, useState, type CSSProperties } from "react"
 
 // Bars stand in front of each other in one hue, so the shown metrics take depths from the front (visitors, the
 // smallest) to the back: one is solid, two are dark and light, three dark, mid and light. The tooltip is dark, so its
@@ -52,6 +54,10 @@ export function VisitorGraph({
   realtime = false,
   chartType = "line",
   hiddenSeries = [],
+  revenue,
+  revenueSeries,
+  showRevenue = false,
+  onToggleRevenue,
   annotations,
   onAddAnnotation,
   onDeleteAnnotation,
@@ -70,6 +76,10 @@ export function VisitorGraph({
   realtime?: boolean
   chartType?: ChartType
   hiddenSeries?: ReadonlyArray<TrafficMetric>
+  revenue?: RevenueReport | null
+  revenueSeries?: ReadonlyArray<Point>
+  showRevenue?: boolean
+  onToggleRevenue?: () => void
   annotations?: ReadonlyArray<TrendAnnotation>
   onAddAnnotation?: (date: string, note: string) => Promise<void>
   onDeleteAnnotation?: (id: string) => Promise<void>
@@ -77,11 +87,15 @@ export function VisitorGraph({
   onZoom?: (date: string) => void
 }) {
   const { t, locale } = useT()
+  const notesTitleId = useId()
   const [notesOpen, setNotesOpen] = useState(false)
   const [noteDate, setNoteDate] = useState(() => new Intl.DateTimeFormat("sv-SE", { timeZone: timezone || undefined, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()))
   const [noteText, setNoteText] = useState("")
   const [noteSaving, setNoteSaving] = useState(false)
   const [noteError, setNoteError] = useState("")
+  const hasRevenue = !!(revenue && revenue.totalRevenue > 0)
+  const revenueActive = hasRevenue && showRevenue
+  const activePlotCount = TRAFFIC_METRICS.filter(m => !hiddenSeries.includes(m.key)).length + (revenueActive ? 1 : 0)
 
   async function submitAnnotation() {
     if (!onAddAnnotation || noteSaving || !noteText.trim()) return
@@ -98,24 +112,38 @@ export function VisitorGraph({
 
   return (
     <Surface className="visitor-graph traffic-overview analytics-panel col-span-full" data-chart={chartType} style={chartType === "bar" ? barShades(hiddenSeries) : undefined}>
-      <dl className="metric-grid traffic-summary">
+      <dl className="metric-grid traffic-summary" data-has-revenue={hasRevenue || undefined}>
         {SUMMARY_METRICS.map(({ key, label, format, invertChange }) => {
           const value = overview[key]
           const change = delta(value, compare[key])
           const improved = change && (invertChange ? change.diff < 0 : change.diff > 0)
           const text = format ? format(value) : numberShort(value)
           const plotted = TRAFFIC_METRICS.some(metric => metric.key === key)
-          return <div key={key} className="metric-item traffic-summary-item" data-metric={key} data-hidden={hiddenSeries.includes(key as TrafficMetric) || undefined}>
-            <dt className="traffic-summary-label">{plotted ? <span className="traffic-series-dot" aria-hidden="true" /> : null}{t(label)}</dt>
+          const hidden = plotted && hiddenSeries.includes(key as TrafficMetric)
+          return (
+            <div key={key} className="metric-item traffic-summary-item" data-metric={key} data-hidden={hidden || undefined}>
+              <dt className="traffic-summary-label">{plotted ? <span className="traffic-series-dot" aria-hidden="true" /> : null}{t(label)}</dt>
+              <dd className="metric-value-row traffic-summary-values">
+                <p className="metric-value" title={format ? text : value.toLocaleString(intlLocale(locale))}>{text}</p>
+                {change ? <span className="metric-change">
+                  {change.diff !== 0 ? <UIIcon name={change.diff > 0 ? "arrow-up-right" : "arrow-down-right"} className={`mb-0.5 me-0.5 inline-block size-2.5 ${improved ? "text-green-500" : "text-red-500"}`} /> : null}
+                  {Math.abs(change.pct)}%
+                </span> : null}
+              </dd>
+            </div>
+          )
+        })}
+        {hasRevenue ? (
+          <div className="metric-item traffic-summary-item" data-metric="revenue" data-hidden={!revenueActive || undefined}>
+            <dt className="traffic-summary-label"><span className="traffic-series-dot" aria-hidden="true" />{t("收入")}</dt>
             <dd className="metric-value-row traffic-summary-values">
-              <p className="metric-value" title={format ? text : value.toLocaleString(intlLocale(locale))}>{text}</p>
-              {change ? <span className="metric-change">
-                {change.diff !== 0 ? <UIIcon name={change.diff > 0 ? "arrow-up-right" : "arrow-down-right"} className={`mb-0.5 me-0.5 inline-block size-2.5 ${improved ? "text-green-500" : "text-red-500"}`} /> : null}
-                {Math.abs(change.pct)}%
-              </span> : null}
+              <p className="metric-value" title={`${revenue.totalRevenue.toFixed(2)} ${revenue.currency}`}>
+                {revenue.currency === "USD" ? `$${numberShort(Math.round(revenue.totalRevenue))}` : `${numberShort(Math.round(revenue.totalRevenue))} ${revenue.currency}`}
+              </p>
+              <span className="metric-change">{revenue.orders} {t("单")}</span>
             </dd>
           </div>
-        })}
+        ) : null}
       </dl>
       <div className="trend-section">
         <div className="analytics-heading">
@@ -125,12 +153,26 @@ export function VisitorGraph({
           </div>
           <ul className="traffic-legend">{TRAFFIC_METRICS.map(({key, label}) => {
             const off = hiddenSeries.includes(key)
-            // One series always stays on, otherwise the chart would be empty.
-            const last = !off && hiddenSeries.length >= TRAFFIC_METRICS.length - 1
+            const last = !off && activePlotCount <= 1
             return <li key={key} data-metric={key}>
               <button type="button" className="traffic-legend-item" aria-pressed={!off} disabled={last || !onToggleSeries} title={last ? undefined : t("点击显示或隐藏")} onClick={() => onToggleSeries?.(key)}><span className="traffic-series-dot" aria-hidden="true" />{t(label)}</button>
             </li>
           })}
+            {hasRevenue ? (
+              <li data-metric="revenue">
+                <button
+                  type="button"
+                  className="traffic-legend-item"
+                  aria-pressed={revenueActive}
+                  disabled={revenueActive && activePlotCount <= 1}
+                  title={revenueActive && activePlotCount <= 1 ? undefined : t("点击显示或隐藏")}
+                  onClick={() => onToggleRevenue?.()}
+                >
+                  <span className="traffic-series-dot" aria-hidden="true" />
+                  <span>{t("收入")}</span>
+                </button>
+              </li>
+            ) : null}
             {onToggleCompare && chartType === "line" ? (
               <li>
                 <button type="button" className="traffic-legend-item" aria-pressed={compareEnabled} onClick={onToggleCompare}>
@@ -141,7 +183,7 @@ export function VisitorGraph({
             ) : null}
             {onAddAnnotation ? (
               <li>
-                <button type="button" className="traffic-legend-item" aria-expanded={notesOpen} onClick={() => setNotesOpen(v => !v)}>
+                <button type="button" className="traffic-legend-item" aria-haspopup="dialog" onClick={() => { setNoteError(""); setNotesOpen(true) }}>
                   <UIIcon name="tag" className="size-3" />
                   <span>{t("趋势备注")}{annotations?.length ? ` (${annotations.length})` : ""}</span>
                 </button>
@@ -149,33 +191,51 @@ export function VisitorGraph({
             ) : null}
           </ul>
         </div>
-        <TrendChart series={seriesBy} compareSeries={compareEnabled ? compareSeriesBy : undefined} interval={interval} realtime={realtime} type={chartType} hidden={hiddenSeries} annotations={annotations} onZoom={onZoom} />
+        <TrendChart series={seriesBy} compareSeries={compareEnabled ? compareSeriesBy : undefined} revenueSeries={revenueActive ? revenueSeries : undefined} revenueCurrency={revenue?.currency} interval={interval} realtime={realtime} type={chartType} hidden={hiddenSeries} annotations={annotations} onZoom={onZoom} />
         {onAddAnnotation && notesOpen ? (
-          <div className="mt-3 border-t border-gray-200 pt-3">
-            <form className="flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); void submitAnnotation() }}>
-              <input type="date" aria-label={t("日期")} className="squircle input w-[11rem] max-w-full shrink-0" value={noteDate} required onChange={e => setNoteDate(e.target.value)} />
-              <input type="text" aria-label={t("备注内容")} className="squircle input min-w-[12rem] flex-1" value={noteText} maxLength={140} placeholder={t("例如：发布新版本、首页改版")} required onChange={e => setNoteText(e.target.value)} />
-              <ActionButton type="submit" className="btn btn-primary" loading={noteSaving} disabled={!noteText.trim() || !noteDate}>{t("添加备注")}</ActionButton>
-            </form>
-            {noteError ? <p role="alert" className="mt-2 text-xs text-red-600">{t(noteError)}</p> : null}
-            {annotations?.length ? (
-              <ul className="mt-3 divide-y divide-gray-100 text-xs">
-                {annotations.map(item => (
-                  <li key={item.id} className="flex items-center justify-between gap-3 py-1.5">
-                    <div className="flex min-w-0 items-baseline gap-2">
-                      <span className="shrink-0 tabular-nums text-gray-500">{item.date}</span>
-                      <span className="text-gray-900 [overflow-wrap:anywhere]">{item.note}</span>
-                    </div>
-                    {onDeleteAnnotation ? (
-                      <button type="button" className="squircle ui-icon-button shrink-0 text-gray-400 hover:text-red-600" aria-label={t("删除")} onClick={() => void onDeleteAnnotation(item.id).catch(err => setNoteError(err instanceof Error ? err.message : "删除失败"))}>
-                        <UIIcon name="close" className="size-3.5" />
-                      </button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="mt-2 text-xs text-gray-500">{t("暂无趋势备注，可在图表对应日期标注版本发布或推广活动。")}</p>}
-          </div>
+          <ReportDialog className="report-details-dialog" labelledBy={notesTitleId} onClose={() => setNotesOpen(false)}>
+            <div className="report-details flex min-h-0 flex-col overflow-hidden">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <h2 id={notesTitleId} className="dialog-heading flex min-w-0 items-center gap-2 text-gray-900">
+                  <UIIcon name="tag" className="size-4 text-gray-500" />
+                  <span>{t("趋势备注")}{annotations?.length ? ` (${annotations.length})` : ""}</span>
+                </h2>
+                <button
+                  type="button"
+                  className="squircle ui-icon-button text-gray-400 hover:text-gray-600"
+                  aria-label={t("关闭")}
+                  onClick={() => setNotesOpen(false)}
+                >
+                  <UIIcon name="close" className="size-[1.125rem]" />
+                </button>
+              </div>
+              <form className="flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); void submitAnnotation() }}>
+                <input type="date" aria-label={t("日期")} className="squircle input w-[11rem] max-w-full shrink-0" value={noteDate} required onChange={e => setNoteDate(e.target.value)} />
+                <input type="text" aria-label={t("备注内容")} className="squircle input min-w-[12rem] flex-1" value={noteText} maxLength={140} placeholder={t("例如：发布新版本、首页改版")} required onChange={e => setNoteText(e.target.value)} />
+                <ActionButton type="submit" className="btn btn-primary" loading={noteSaving} disabled={!noteText.trim() || !noteDate}>{t("添加备注")}</ActionButton>
+              </form>
+              {noteError ? <p role="alert" className="mt-2 text-xs text-red-600">{t(noteError)}</p> : null}
+              <div className="report-details-scroll mt-4 min-h-0 flex-1 overflow-y-auto border-t border-gray-100 pt-3">
+                {annotations?.length ? (
+                  <ul className="divide-y divide-gray-100 text-xs">
+                    {annotations.map(item => (
+                      <li key={item.id} className="flex items-center justify-between gap-3 py-2">
+                        <div className="flex min-w-0 items-baseline gap-2.5">
+                          <span className="shrink-0 tabular-nums text-gray-500">{item.date}</span>
+                          <span className="text-gray-900 [overflow-wrap:anywhere]">{item.note}</span>
+                        </div>
+                        {onDeleteAnnotation ? (
+                          <button type="button" className="squircle ui-icon-button shrink-0 text-gray-400 hover:text-red-600" aria-label={t("删除")} onClick={() => void onDeleteAnnotation(item.id).catch(err => setNoteError(err instanceof Error ? err.message : "删除失败"))}>
+                            <UIIcon name="close" className="size-3.5" />
+                          </button>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="py-2 text-xs text-gray-500">{t("暂无趋势备注，可在图表对应日期标注版本发布或推广活动。")}</p>}
+              </div>
+            </div>
+          </ReportDialog>
         ) : null}
       </div>
     </Surface>

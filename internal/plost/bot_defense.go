@@ -95,7 +95,7 @@ func (a *App) scanBotAnomalies(ctx context.Context, site Site, rng Range, locale
 
 	// 2. High-frequency non-converting visitor clusters (aggregated fingerprint, zero PII).
 	burstRows, err := a.rdb.QueryContext(ctx,
-		"SELECT browser, os, country_code, count(*) AS hits, SUM(CASE WHEN name<>'pageview' AND name<>'404' AND name<>'Outbound Link: Click' THEN 1 ELSE 0 END) AS convs FROM events_v2 WHERE "+w+" GROUP BY "+visitorSQL+", browser, os, country_code HAVING hits>=25 AND convs=0 ORDER BY hits DESC LIMIT 5",
+		"SELECT browser, os, country_code, count(*) AS hits, SUM(CASE WHEN name<>'pageview' AND name<>'404' AND name<>'Outbound Link: Click' AND name<>'Scroll Depth' THEN 1 ELSE 0 END) AS convs FROM events_v2 WHERE "+w+" GROUP BY "+visitorSQL+", browser, os, country_code HAVING hits>=25 AND convs=0 ORDER BY hits DESC LIMIT 5",
 		args...,
 	)
 	if err == nil {

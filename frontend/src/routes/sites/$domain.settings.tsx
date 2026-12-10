@@ -1,21 +1,16 @@
 import { Surface } from "~/components/Surface"
 import { ActionLink } from "~/components/ActionButton"
-import { SettingsLayout, SettingsNav } from "~/components/SettingsLayout"
-import { Link, Outlet, createFileRoute, redirect, useLocation, useRouter } from "@tanstack/react-router"
+import { SettingsLayout } from "~/components/SettingsLayout"
+import { Outlet, createFileRoute, redirect, useLocation, useRouter } from "@tanstack/react-router"
 import { useEffect } from "react"
 import { SettingsHeader } from "~/components/SettingsChrome"
 import { Shell } from "~/components/Shell"
+import { SITE_SETTINGS_PAGES, UnifiedSettingsSidebar } from "~/components/UnifiedSettingsSidebar"
 import { useT } from "~/lib/i18n"
 import { meFn, siteSettingsFn } from "~/lib/actions"
+import { loadMapServices } from "~/lib/map-usage-actions"
+import { prefetchSettings } from "~/lib/settings-cache"
 
-// Each page has its own static address; the general page is /settings itself.
-const PAGES = [
-  { to: "/sites/$domain/settings", label: "常规" },
-  { to: "/sites/$domain/settings/visibility", label: "可见性" },
-  { to: "/sites/$domain/settings/installation", label: "安装脚本" },
-  { to: "/sites/$domain/settings/seo", label: "搜索引擎与 SEO" },
-  { to: "/sites/$domain/settings/danger-zone", label: "危险操作" },
-] as const
 export const Route = createFileRoute("/sites/$domain/settings")({
   // Switching pages keeps the site for a minute instead of asking again; saving calls router.invalidate().
   staleTime: 60_000,
@@ -37,11 +32,17 @@ function SettingsPage() {
   const pathname = useLocation({ select: location => location.pathname.replace(/\/+$/, "") })
   const { t } = useT()
   const router = useRouter()
-  // Every page's code is fetched once the layout is up, so switching only swaps the content.
+  // Preload site, system and account sub-pages so switching across the unified sidebar swaps immediately.
   useEffect(() => {
-    for (const route of Object.values(router.routesById)) if (route.id.startsWith("/sites/$domain/settings/")) void router.loadRouteChunk(route)?.catch(() => {})
+    void loadMapServices().catch(() => {})
+    prefetchSettings()
+    for (const route of Object.values(router.routesById)) {
+      if (route.id.startsWith("/sites/$domain/settings/") || route.id.startsWith("/settings/")) {
+        void router.loadRouteChunk(route)?.catch(() => {})
+      }
+    }
   }, [router])
-  const page = PAGES.find(item => pathname === item.to.replace("$domain", encodeURIComponent(domain))) ?? PAGES[0]
+  const page = SITE_SETTINGS_PAGES.find(item => pathname === item.to.replace("$domain", encodeURIComponent(domain))) ?? SITE_SETTINGS_PAGES[0]
 
   return (
     <Shell user={me}>
@@ -57,9 +58,7 @@ function SettingsPage() {
             </ActionLink>
           )}
         />
-        <SettingsLayout navigationTitle={t(page.label)} sidebar={<SettingsNav label={t("站点设置")}>
-          {PAGES.map(item => <Link key={item.to} to={item.to} params={{ domain }} aria-current={page === item ? "page" : undefined} className={`squircle settings-nav-link${page === item ? " is-active" : ""}`}>{t(item.label)}</Link>)}
-        </SettingsNav>}>
+        <SettingsLayout navigationTitle={t(page.label)} sidebar={<UnifiedSettingsSidebar currentDomain={domain} />}>
           <Outlet />
         </SettingsLayout>
       </Surface>

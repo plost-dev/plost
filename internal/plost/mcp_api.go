@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 )
 
 type mcpRequest struct {
@@ -230,6 +231,38 @@ func mcpToolDefinitions() []map[string]any {
 				"properties": map[string]any{"period": mcpPeriodProp},
 			},
 		},
+		{
+			"name":        "plost_get_goals",
+			"description": "Get configured conversion goals, multi-step funnel results, and conversion rates for the scoped site.",
+			"inputSchema": map[string]any{
+				"type":       "object",
+				"properties": map[string]any{"period": mcpPeriodProp},
+			},
+		},
+		{
+			"name":        "plost_get_journeys",
+			"description": "Get top multi-step user browsing journeys, 6-week retention cohorts, and AI vs overall 7-day return rate for the scoped site.",
+			"inputSchema": map[string]any{
+				"type":       "object",
+				"properties": map[string]any{"period": mcpPeriodProp},
+			},
+		},
+		{
+			"name":        "plost_get_anomalies",
+			"description": "Get active statistical anomalies over the last 24 hours vs 7-day baseline (traffic spikes/drops, 404 surges, bot surges, LCP regressions).",
+			"inputSchema": map[string]any{
+				"type":       "object",
+				"properties": map[string]any{},
+			},
+		},
+		{
+			"name":        "plost_get_geo_fix",
+			"description": "Generate read-only ready-to-paste GEO fix assets (/llms.txt, JSON-LD schema, AI-friendly robots.txt, and prompt) from site analytics.",
+			"inputSchema": map[string]any{
+				"type":       "object",
+				"properties": map[string]any{},
+			},
+		},
 	}
 }
 
@@ -334,7 +367,7 @@ func (a *App) runMCPTool(r *http.Request, site Site, name string, args map[strin
 			"expiry":    report.Expiry,
 		}, nil
 
-	case "plost_get_ai_insights", "plost_get_ai_bots", "plost_get_web_vitals", "plost_get_revenue", "plost_get_seo_overview":
+	case "plost_get_ai_insights", "plost_get_ai_bots", "plost_get_web_vitals", "plost_get_revenue", "plost_get_seo_overview", "plost_get_goals", "plost_get_journeys":
 		var rawPeriod string
 		if raw, exists := args["period"]; exists && raw != nil {
 			s, ok := raw.(string)
@@ -362,6 +395,14 @@ func (a *App) runMCPTool(r *http.Request, site Site, name string, args map[strin
 			return a.computeRevenue(ctx, site, rng, nil)
 		case "plost_get_seo_overview":
 			return a.buildSEOOverview(ctx, site, rng, nil)
+		case "plost_get_goals":
+			totalVis, goals, err := a.computeSiteGoals(ctx, site, rng, nil)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"site": siteInfo, "period": period, "totalVisitors": totalVis, "goals": goals}, nil
+		case "plost_get_journeys":
+			return a.computeSiteJourneys(ctx, site, rng, nil)
 		}
 		return nil, nil
 
@@ -370,6 +411,12 @@ func (a *App) runMCPTool(r *http.Request, site Site, name string, args map[strin
 		rep := a.loadGEOAudit(ctx, site.ID)
 		a.geoAuditMu.Unlock()
 		return map[string]any{"site": siteInfo, "report": rep}, nil
+
+	case "plost_get_anomalies":
+		return a.detectSiteAnomalies(ctx, site, time.Now())
+
+	case "plost_get_geo_fix":
+		return a.buildGEOFixAssets(ctx, site)
 
 	default:
 		return nil, failure(400, "unknown tool")

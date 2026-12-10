@@ -19,11 +19,15 @@ type PageReportData = {
     properties: ListRow[]
     downloads: ListRow[]
     outbound: ListRow[]
+    buttons?: ListRow[]
+    buttonsTotal?: number
+    forms?: ListRow[]
+    formsTotal?: number
   }
 }
 
 /** One view spec keeps the card and its searchable detail sheet in agreement. */
-function pageReportView(data: PageReportData, tab: string, mode: string, eventMode: string, domain: string, selectedEvent: string | null): DetailsSpec {
+function pageReportView(data: PageReportData, tab: string, mode: string, eventMode: string, domain: string, selectedEvent: string | null, overviewVisitors = 0): DetailsSpec {
   if (tab === "404") return {
     title: "404 页面", kind: "notfound", rows: data.notFoundPages || [], valueLabel: "次数", showPercent: false,
     description: "按页面标题识别或显式上报的 404 事件，不代表服务端状态检查。",
@@ -32,6 +36,18 @@ function pageReportView(data: PageReportData, tab: string, mode: string, eventMo
   if (tab === "events") {
     const summary = data.eventSummary
     const common = {valueLabel: "次数", emptyMessage: "此时段未收到事件，安装埋点后可记录点击和下载。"}
+    if (eventMode === "buttons") return {
+      title: "按钮点击", kind: "button", rows: summary?.buttons || [], valueLabel: "访客",
+      percentageTotal: overviewVisitors > 0 ? overviewVisitors : (summary?.buttonsTotal || 0),
+      description: "自动识别的页面按钮与 CTA 点击访客及点击率。",
+      emptyMessage: "此时段未收到按钮点击事件",
+    }
+    if (eventMode === "forms") return {
+      title: "表单提交", kind: "form", rows: summary?.forms || [], valueLabel: "访客",
+      percentageTotal: overviewVisitors > 0 ? overviewVisitors : (summary?.formsTotal || 0),
+      description: "自动识别的表单提交访客及转化率，不记录任何输入内容。",
+      emptyMessage: "此时段未收到表单提交事件",
+    }
     if (eventMode === "properties") {
       const allProps = summary?.properties || []
       const prefix = selectedEvent ? `${selectedEvent} · ` : ""
@@ -85,10 +101,11 @@ function linkRows(rows: ListRow[]): ListRow[] {
   return rows.map(row => ({...row, href: safeWebLink(row.name)}))
 }
 
-export function PageReport({data, domain, active, onChange, mode, onMode, eventMode, onEventMode, onPick, onPickHostname, onPickTitle, placeholder}: {
+export function PageReport({data, domain, overviewVisitors = 0, active, onChange, mode, onMode, eventMode, onEventMode, onPick, onPickHostname, onPickTitle, placeholder}: {
   data: PageReportData
   placeholder?: ReactNode
   domain: string
+  overviewVisitors?: number
   active: string
   onChange: (tab: string) => void
   mode: string
@@ -107,7 +124,7 @@ export function PageReport({data, domain, active, onChange, mode, onMode, eventM
   useEffect(() => {
     if (active !== "events" || eventMode !== "properties") setSelectedEvent(null)
   }, [active, eventMode])
-  const spec = pageReportView(data, active, mode, eventMode, domain, selectedEvent)
+  const spec = pageReportView(data, active, mode, eventMode, domain, selectedEvent, overviewVisitors)
   const pick = active === "events"
     ? (eventMode === "count" ? (name: string) => { setSelectedEvent(name); onEventMode("properties") } : undefined)
     : active === "404"
@@ -122,7 +139,7 @@ export function PageReport({data, domain, active, onChange, mode, onMode, eventM
     active={active} onChange={onChange}
     extra={<>
       {spec.description ? <HelpHint>{t(spec.description)}</HelpHint> : null}
-      {active === "events" ? <ReportMenu value={eventMode} onChange={id => { if (id !== "properties") setSelectedEvent(null); onEventMode(id) }} options={[{id: "count", label: "次数"}, {id: "properties", label: "属性"}, {id: "outbound", label: "外链"}, {id: "downloads", label: "下载"}]} />
+      {active === "events" ? <ReportMenu value={eventMode} onChange={id => { if (id !== "properties") setSelectedEvent(null); onEventMode(id) }} options={[{id: "count", label: "次数"}, {id: "buttons", label: "按钮"}, {id: "forms", label: "表单"}, {id: "outbound", label: "外链"}, {id: "downloads", label: "下载"}, {id: "properties", label: "属性"}]} />
         : active === "404" ? null : <ReportMenu value={mode} onChange={onMode} options={[{id: "path", label: "路径"}, {id: "hostname", label: "网址"}]} />}
     </>}
     details={{...spec, onPick: pick}}

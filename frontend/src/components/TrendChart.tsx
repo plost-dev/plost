@@ -4,6 +4,7 @@ import type { Interval } from "~/lib/range"
 import { INTERVAL_VIEW } from "~/lib/range"
 import type { ChartType } from "~/lib/chart-type-preference"
 import { formatAxisTick } from "~/lib/axis"
+import type { Point } from "~/lib/ch"
 import { TRAFFIC_METRICS, type TrafficMetric } from "~/lib/traffic-metrics"
 import {
   AXIS_FONT_SIZE,
@@ -17,6 +18,7 @@ import {
   NONE,
   POINT_ORDER,
   POINT_RADIUS,
+  computeRevenueBars,
   computeTrendLayout,
   groupAnnotationsByIndex,
   normalizeTrafficPoints,
@@ -34,6 +36,8 @@ const TOOLTIP_ACTION_CLASS = "squircle min-h-8 rounded-md border border-gray-600
 export function TrendChart({
   series,
   compareSeries,
+  revenueSeries,
+  revenueCurrency = "USD",
   interval = "day",
   realtime = false,
   type = "line",
@@ -43,6 +47,8 @@ export function TrendChart({
 }: {
   series: TrafficSeries
   compareSeries?: TrafficSeries
+  revenueSeries?: ReadonlyArray<Point>
+  revenueCurrency?: string
   interval?: Interval
   realtime?: boolean
   type?: ChartType
@@ -118,6 +124,18 @@ export function TrendChart({
   const layout = useMemo(
     () => computeTrendLayout({ points, comparePoints, width, reach, interval, withYear, locale, type, visible }),
     [points, comparePoints, width, reach, interval, withYear, locale, type, visible],
+  )
+  const revenueLayout = useMemo(
+    () => computeRevenueBars({
+      points,
+      revenueSeries,
+      x: layout.x,
+      baseline: layout.baseline,
+      innerH: HEIGHT - MARGIN.top - MARGIN.bottom,
+      slot: layout.slot,
+      currency: revenueCurrency,
+    }),
+    [points, revenueSeries, layout, revenueCurrency],
   )
 
   function indexFromClientX(clientX: number) {
@@ -218,6 +236,7 @@ export function TrendChart({
             </g>
           ))}
           {layout.bars && hover ? <rect className="traffic-hover-band" x={layout.left + layout.slot * hover.index} y={MARGIN.top - 4} width={layout.slot} height={layout.baseline - MARGIN.top + 4} /> : null}
+          {revenueLayout.bars.map(bar => <path key={`rev-${bar.index}`} className="traffic-revenue-bar" d={bar.path} />)}
           {layout.areas.map(({key, path}) => <path key={key} data-metric={key} className="traffic-series-area" d={path} fill={`url(#${gradientId}-${key})`} />)}
           {layout.compareLines.map(({key, path}) => path ? <path key={`cmp-${key}`} data-metric={key} className="traffic-series-compare" d={path} fill="none" stroke={`var(--traffic-${key})`} strokeWidth="1.75" strokeDasharray="4 4" strokeLinejoin="round" strokeLinecap="round" /> : null)}
           {layout.lines.map(({key, path}) => <g key={key}>
@@ -231,6 +250,12 @@ export function TrendChart({
                 <rect className="trend-value-backing" x={layout.left} y={layout.y(value) - LABEL_LIFT - AXIS_FONT_SIZE} width={text.length * LABEL_CHAR_WIDTH + 4} height={AXIS_FONT_SIZE + 2} rx="2" />
                 <text x={layout.left} y={layout.y(value) - LABEL_LIFT} textAnchor="start" className="trend-axis-label trend-value-label fill-gray-400" fontSize={AXIS_FONT_SIZE} fontWeight="400">{text}</text>
               </g> })}
+          {revenueLayout.ticks.slice(1).map(tick => (
+            <g key={`rtick-${tick.value}`}>
+              <rect className="trend-value-backing" x={Math.max(0, width - layout.right - (tick.label.length * LABEL_CHAR_WIDTH + 6))} y={tick.y - LABEL_LIFT - AXIS_FONT_SIZE} width={tick.label.length * LABEL_CHAR_WIDTH + 4} height={AXIS_FONT_SIZE + 2} rx="2" />
+              <text x={width - layout.right - 2} y={tick.y - LABEL_LIFT} textAnchor="end" className="trend-axis-label traffic-revenue-tick" fontSize={AXIS_FONT_SIZE} fontWeight="500">{tick.label}</text>
+            </g>
+          ))}
           {!layout.bars && points.length === 1 ? rings.map(key => <circle key={key} data-metric={key} cx={layout.x(0)} cy={layout.y(points[0].values[key])} r={POINT_RADIUS[key]} fill={key === "pageviews" ? "var(--surface)" : "none"} stroke={`var(--traffic-${key})`} strokeWidth="2" />) : null}
           {[...annotationsByIndex.entries()].map(([index, items]) => {
             const ax = layout.x(index)
@@ -255,7 +280,14 @@ export function TrendChart({
             <dl className="traffic-tooltip-metrics">{shown.map(({key, label}) => <div key={key} data-metric={key}>
               <dt><span className="traffic-series-dot" aria-hidden="true" />{t(label)}</dt>
               <dd>{selected.values[key].toLocaleString(intlLocale(locale))}{selectedCompare ? <span className="ms-1.5 text-xs font-normal text-gray-400">({t("上期")} {selectedCompare.values[key].toLocaleString(intlLocale(locale))})</span> : null}</dd>
-            </div>)}</dl>
+            </div>)}
+            {revenueSeries?.length ? (
+              <div data-metric="revenue">
+                <dt><span className="traffic-series-dot" aria-hidden="true" />{t("收入")}</dt>
+                <dd>{(revenueLayout.byIndex[hover.index] ?? 0).toLocaleString(intlLocale(locale), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {revenueCurrency}</dd>
+              </div>
+            ) : null}
+            </dl>
             {selectedAnnotations?.length ? <>
               <hr className="my-1 border-gray-600" />
               <ul className="space-y-1 text-xs text-gray-200">

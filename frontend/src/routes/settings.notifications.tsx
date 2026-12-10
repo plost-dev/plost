@@ -11,7 +11,7 @@ import { rpc } from "~/lib/rpc"
 import { timezoneOptions } from "~/lib/timezones"
 import { showToast } from "~/lib/toast"
 
-type Settings = {daily:boolean;provider:string;from:string;to:string;hour:number;timezone:string;smtpHost:string;smtpPort:number;smtpUser:string;smtpPassword:string;resendKey:string;telegram:boolean;botToken:string;chatId:string;downMinutes:number;webhook:boolean;webhookUrl:string;webhookSecret:string;expiryAlerts:boolean;certWarnDays:number;domainWarnDays:number;zeroTrafficHours:number;dailyTelegram:boolean;dailyWebhook:boolean;spikeMultiplier:number;aiEnabled?:boolean;aiBaseUrl?:string;aiModel?:string;aiApiKey?:string}
+type Settings = {daily:boolean;provider:string;from:string;to:string;hour:number;timezone:string;smtpHost:string;smtpPort:number;smtpUser:string;smtpPassword:string;resendKey:string;telegram:boolean;botToken:string;chatId:string;downMinutes:number;webhook:boolean;webhookUrl:string;webhookSecret:string;expiryAlerts:boolean;certWarnDays:number;domainWarnDays:number;zeroTrafficHours:number;dailyTelegram:boolean;dailyWebhook:boolean;spikeMultiplier:number;anomalyAlerts?:boolean;aiEnabled?:boolean;aiBaseUrl?:string;aiModel?:string;aiApiKey?:string}
 type Config = {settings:Settings;hasSMTPPassword:boolean;hasResendKey:boolean;hasBotToken:boolean;hasWebhookUrl:boolean;hasWebhookSecret:boolean;hasAIKey?:boolean;editable:boolean;lastError:string}
 export const Route = createFileRoute("/settings/notifications")({loader:()=>rpc<Config>("/api/notifications"),component:Notifications})
 function Notifications() {
@@ -66,6 +66,7 @@ function Notifications() {
      </>:null}
      <Field label={t("无流量异常告警（小时）")} hint={t("近 7 天有访问但连续超过指定小时数为零流量时告警，设为 0 关闭")}><input required type="number" min={0} max={168} className="squircle input" value={s.zeroTrafficHours} onChange={e=>update("zeroTrafficHours",+e.target.value)}/></Field>
      <Field label={t("流量突增告警（倍数）")} hint={t("最近 1 小时访客达到近 7 天小时均值指定倍数时告警，设为 0 关闭")}><Select aria-label={t("流量突增告警（倍数）")} className="squircle input" value={s.spikeMultiplier||0} onValueChange={value=>update("spikeMultiplier",+value)}>{([0,2,3,5,8,10,15,20].includes(s.spikeMultiplier||0)?[0,2,3,5,8,10,15,20]:[0,2,3,5,8,10,15,20,s.spikeMultiplier].sort((a,b)=>a-b)).map(n=><option key={n} value={n}>{n===0?t("关闭"):t("{0} 倍",{0:n})}</option>)}</Select></Field>
+     <Field as="div" label={t("智能异常波动告警")} hint={t("自动检测 24 小时断崖下跌、404 暴增、AI 爬虫突袭与 LCP 性能劣化并推送通知")}><Toggle checked={!!s.anomalyAlerts} onChange={v=>update("anomalyAlerts",v)} hideLabel>{t("智能异常波动告警")}</Toggle></Field>
      <div className="settings-field">
       <span className="settings-label">{t("每日简报 AI 总结")}</span>
       <p className="settings-hint">

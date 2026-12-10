@@ -15,11 +15,64 @@ export function isoDate(d: Date) {
 
 export function parseDate(s: string) {
   if (!isCalendarDate(s)) throw new RangeError("日期无效，请使用 YYYY-MM-DD 格式的真实日期")
-  const [y, m, d] = s.split("-").map(Number)
+  const [year, month, day] = s.split("-").map(Number)
   const date = new Date(0)
-  date.setFullYear(y, m - 1, d)
+  date.setFullYear(year, month - 1, day)
   date.setHours(0, 0, 0, 0)
   return date
+}
+
+/** Today's YYYY-MM-DD date in the configured site timezone, falling back to local browser date. */
+export function siteTodayIso(timezone?: string, now = new Date()): string {
+  if (timezone) {
+    try {
+      const formatted = new Intl.DateTimeFormat("en-CA", {
+        timeZone: timezone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(now)
+      if (isCalendarDate(formatted)) return formatted
+    } catch {
+      // Ignore unknown IANA zones and fall back to local date.
+    }
+  }
+  return isoDate(now)
+}
+
+/** Concrete YYYY-MM-DD bounds for a period selection so inline calendars can highlight it directly. */
+export function calendarRangeForPeriod(
+  period: Period,
+  from?: string,
+  to?: string,
+  todayIso = isoDate(new Date()),
+): { from: string; to: string } {
+  const safeTodayIso = isCalendarDate(todayIso) ? todayIso : isoDate(new Date())
+  const today = parseDate(safeTodayIso)
+  if (period === "realtime") {
+    return { from: safeTodayIso, to: safeTodayIso }
+  }
+  if (period === "24h") {
+    const yesterday = new Date(today)
+    yesterday.setDate(yesterday.getDate() - 1)
+    return { from: isoDate(yesterday), to: safeTodayIso }
+  }
+  const range = rangeFromPeriod(period, from, to, today)
+  return { from: range.from, to: range.to }
+}
+
+export type MonthCell = { iso: string; day: number } | null
+
+/** Builds a Sunday-first calendar grid for a 0-indexed month. */
+export function buildMonthGrid(year: number, month: number): MonthCell[] {
+  const firstDow = new Date(year, month, 1).getDay()
+  const days = new Date(year, month + 1, 0).getDate()
+  const prefix = `${String(year).padStart(4, "0")}-${String(month + 1).padStart(2, "0")}`
+  const cells: MonthCell[] = Array.from({ length: firstDow }, () => null)
+  for (let day = 1; day <= days; day++) {
+    cells.push({ iso: `${prefix}-${String(day).padStart(2, "0")}`, day })
+  }
+  return cells
 }
 
 function presetRange(days: number, now = new Date()): Range {

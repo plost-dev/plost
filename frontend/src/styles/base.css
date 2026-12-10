@@ -2,10 +2,10 @@
 .select-trigger .select-value { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .select-trigger:disabled { cursor:default; }
 .select-popup { z-index:180; }
-.select-options { position:relative; max-height:calc(var(--select-room,320px) - 10px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
-.select-option { justify-content:space-between; cursor:pointer; }
+.select-options { position:relative; display:flex; flex-direction:column; gap:4px; max-height:calc(var(--select-room,320px) - 10px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.select-option { flex:none; justify-content:space-between; cursor:pointer; }
 .select-option > span { min-width:0; overflow-wrap:anywhere; }
-.select-check { flex:none; width:14px; height:14px; }
+.select-indicator { flex:none; width:8px; height:8px; color:var(--accent-text); }
 
 /* Legacy radius tokens remain for semantic circles and utility compatibility.
    Interactive controls and surfaces use the shared squircle geometry. */
@@ -85,8 +85,9 @@ a {
 .report-value-icon { display:inline-flex; align-items:center; justify-content:center; flex:none; }
 .report-value-icon > * { margin-inline:0; }
 .report-value-label { min-width:0; overflow-wrap:anywhere; }
-.report-filter-options { max-height:180px; overflow-y:auto; overscroll-behavior:contain; padding:0 8px 8px; }
-.report-filter-option { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:36px; padding:6px 8px; text-align:start; font-size:var(--ui-text-body); }
+.report-filter-options { display:flex; flex-direction:column; gap:4px; max-height:180px; overflow-y:auto; overscroll-behavior:contain; padding:0 8px 8px; }
+.report-filter-option { display:flex; flex:none; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:36px; padding:6px 8px; text-align:start; font-size:var(--ui-text-body); }
+.report-filter-meta { display:inline-flex; align-items:center; gap:8px; flex:none; }
 .report-filter-raw { color:var(--color-gray-500); font-size:11px; overflow-wrap:anywhere; }
 html[data-theme="dark"] .platform-icon-neutral { background-color:#fff; border-radius:2px; }
 /* Preserve original brand artwork, including black logos, on dark report rows. */

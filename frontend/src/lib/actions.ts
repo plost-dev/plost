@@ -2,7 +2,7 @@ import type { OverviewPlace } from "~/components/OverviewGlobe"
 import type {Locale} from "./i18n"
 import {rpc} from "./rpc"
 import type {LivePoint} from "./live-arrivals"
-import type {Overview,SeriesBy,Row,RecentVisitor,RecentEvent} from "./ch"
+import type {Overview,Point,SeriesBy,Row,RecentVisitor,RecentEvent} from "./ch"
 import type {DashSearch} from "./range"
 import type {SiteCheckReport} from "./site-checks"
 
@@ -73,7 +73,7 @@ function adaptCore(r:Pick<GoSummary,"site"|"range"|"overview"|"previous"|"series
 export function adaptParts(r:GoParts){
   const detail=r.details||{}
   const total=(rows:Row[])=>rows.reduce((sum,row)=>sum+row.value,0)
-  return {sources:r.sources||[],pages:(detail.pageVisitors||r.pages||[])as Row[],countries:(r.countries||[]).filter(r=>r.name),regions:(r.regions||[]).map(x=>({name:x.name,value:x.value,code:x.country})) as Row[],cities:(r.cities||[]).map(x=>({name:x.name,label:x.label||undefined,value:x.value,code:x.country})) as Row[],browsers:r.browsers||[],os:r.os||[],devices:r.devices||[],languages:r.languages||[],screens:r.screens||[],channels:(detail.channels||[]) as Row[],aiSources:(detail.aiSources||[]) as Row[],entryPages:(detail.entryPages||[]) as Row[],exitPages:(detail.exitPages||[]) as Row[],hostnames:(detail.hostnames||[]) as Row[],titles:(detail.titles||[]) as Row[],notFoundPages:(detail.notFoundPages||[]) as Row[],utm:(detail.utm||[]) as Row[],utmMediums:(detail.utmMediums||[]) as Row[],campaigns:(detail.campaigns||[]) as Row[],heatmap:(detail.heatmap||[]) as Array<{date:string;dow:number;hour:number;value:number}>,heatmapDays:(detail.heatmapDays||[]) as Array<{date:string;dow:number}>,mapboxToken:detail.mapboxToken||"",googleMapsKey:String(detail.googleMapsKey||""),mapOutline:(detail.mapOutline==="countries"?"countries":"regions") as "regions"|"countries",eventSummary:{events:(detail.eventCounts||[]) as Row[],total:total(detail.eventCounts||[]),downloads:(detail.downloads||[]) as Row[],downloadsTotal:total(detail.downloads||[]),outbound:(detail.outbound||[]) as Row[],outboundTotal:total(detail.outbound||[]),properties:(detail.properties||[]) as Row[]}}
+  return {sources:r.sources||[],pages:(detail.pageVisitors||r.pages||[])as Row[],countries:(r.countries||[]).filter(r=>r.name),regions:(r.regions||[]).map(x=>({name:x.name,value:x.value,code:x.country})) as Row[],cities:(r.cities||[]).map(x=>({name:x.name,label:x.label||undefined,value:x.value,code:x.country})) as Row[],browsers:r.browsers||[],os:r.os||[],devices:r.devices||[],languages:r.languages||[],screens:r.screens||[],channels:(detail.channels||[]) as Row[],aiSources:(detail.aiSources||[]) as Row[],entryPages:(detail.entryPages||[]) as Row[],exitPages:(detail.exitPages||[]) as Row[],hostnames:(detail.hostnames||[]) as Row[],titles:(detail.titles||[]) as Row[],notFoundPages:(detail.notFoundPages||[]) as Row[],utm:(detail.utm||[]) as Row[],utmMediums:(detail.utmMediums||[]) as Row[],campaigns:(detail.campaigns||[]) as Row[],heatmap:(detail.heatmap||[]) as Array<{date:string;dow:number;hour:number;value:number}>,heatmapDays:(detail.heatmapDays||[]) as Array<{date:string;dow:number}>,mapboxToken:detail.mapboxToken||"",googleMapsKey:String(detail.googleMapsKey||""),mapOutline:(detail.mapOutline==="countries"?"countries":"regions") as "regions"|"countries",eventSummary:{events:(detail.eventCounts||[]) as Row[],total:total(detail.eventCounts||[]),downloads:(detail.downloads||[]) as Row[],downloadsTotal:total(detail.downloads||[]),outbound:(detail.outbound||[]) as Row[],outboundTotal:total(detail.outbound||[]),buttons:(detail.buttons||[]) as Row[],buttonsTotal:total(detail.buttons||[]),forms:(detail.forms||[]) as Row[],formsTotal:total(detail.forms||[]),properties:(detail.properties||[]) as Row[]}}
 }
 export function dashboardQuery(data:Partial<DashSearch>){
   const q=new URLSearchParams({period:data.period||"24h"})
@@ -100,8 +100,8 @@ export async function fullDashboard(base:string,search:Partial<DashSearch>,signa
   const raw=await rpc<GoReport>(base+(shared?"":"/report")+"?"+dashboardQuery(search)+"&ui=1","GET",undefined,signal)
   return {...adaptCore(raw),...adaptParts(raw)}
 }
-export const recentVisitorsFn=({data}:Input<{domain:string}>)=>rpc<{rows:RecentVisitor[];total:number;online:number;timezone:string;fetchedAt:string}>(sitePath(data.domain)+"/visitors")
-export async function activityFn({data}:Input<{domain:string;window?:string}>){const period=data.window==="30m"?"realtime":data.window==="7d"?"7d":"24h";const [rows,{site}]=await Promise.all([rpc<Array<{at:number;name:string;page:string;source:string;country:string;region?:string;city?:string;cityLabel?:string;browser:string;os:string;device:string;screen?:string;utmSource?:string;utmMedium?:string;utmCampaign?:string;channel?:string}>>(sitePath(data.domain)+"/activity?period="+period),siteSettingsOnly({data})]);return {rows:rows.slice(0,200).map(r=>({name:r.name,pathname:r.page,source:r.source,country:r.country,region:r.region,city:r.city,cityLabel:r.cityLabel,browser:r.browser,os:r.os,device:r.device,screen:r.screen,utmSource:r.utmSource,utmMedium:r.utmMedium,utmCampaign:r.utmCampaign,channel:r.channel,time:new Date(r.at*1000).toISOString()})) as RecentEvent[],timezone:site.timezone,hasMore:rows.length>200,fetchedAt:new Date().toISOString()}}
+export const recentVisitorsFn=({data}:Input<{domain:string;window?:"30m"|"24h"|"7d"|"30d"}>)=>rpc<{rows:RecentVisitor[];total:number;online:number;returningCount:number;newCount:number;returnRate:number;avgScroll:number;timezone:string;fetchedAt:string}>(sitePath(data.domain)+"/visitors"+(data.window?"?window="+encodeURIComponent(data.window):""))
+export async function activityFn({data}:Input<{domain:string;window?:string}>){const period=data.window==="30m"?"realtime":data.window==="7d"?"7d":"24h";const [rows,{site,iconVersion}]=await Promise.all([rpc<Array<{at:number;name:string;page:string;source:string;country:string;region?:string;city?:string;cityLabel?:string;browser:string;os:string;device:string;screen?:string;utmSource?:string;utmMedium?:string;utmCampaign?:string;channel?:string}>>(sitePath(data.domain)+"/activity?period="+period),siteSettingsOnly({data})]);return {rows:rows.slice(0,200).map(r=>({name:r.name,pathname:r.page,source:r.source,country:r.country,region:r.region,city:r.city,cityLabel:r.cityLabel,browser:r.browser,os:r.os,device:r.device,screen:r.screen,utmSource:r.utmSource,utmMedium:r.utmMedium,utmCampaign:r.utmCampaign,channel:r.channel,time:new Date(r.at*1000).toISOString()})) as RecentEvent[],timezone:site.timezone,siteName:site.name,iconVersion:iconVersion||0,hasMore:rows.length>200,fetchedAt:new Date().toISOString()}}
 /** Uploads a site's own icon (PNG, JPG, GIF, WebP or ICO, up to 256 KB) and returns its new version. */
 export async function uploadSiteIconFn(domain:string,file:File){
   const response=await fetch(sitePath(domain)+"/icon",{method:"PUT",credentials:"same-origin",headers:{"X-Plost-Request":"1","Content-Type":file.type||"application/octet-stream"},body:file})
@@ -206,6 +206,22 @@ export type VitalsReport={
 export const siteVitalsFn=(base:string,search:Partial<DashSearch>,signal?:AbortSignal)=>rpc<VitalsReport>(base+"/vitals?"+dashboardQuery(search),"GET",undefined,signal)
 
 export type RevenueBreakdown={name:string;revenue:number;orders:number;visitors:number}
+export type RevenuePoint={at:number;revenue:number;orders:number}
+export type RevenueCustomer={
+  id:string
+  name:string
+  email:string
+  country:string
+  provider:string
+  source:string
+  attributed:boolean
+  visits:number
+  timeToBuySec:number
+  product:string
+  orders:number
+  spent:number
+  lastPurchase:number
+}
 export type RevenueReport={
   totalRevenue:number
   currency:string
@@ -214,10 +230,22 @@ export type RevenueReport={
   totalVisitors:number
   rpv:number
   aov:number
+  customersCount:number
+  repeatCustomers:number
+  attributedCustomers:number
+  avgSpend:number
   byChannel:RevenueBreakdown[]
   bySource:RevenueBreakdown[]
   byCampaign:RevenueBreakdown[]
   byPage:RevenueBreakdown[]
+  byProvider:RevenueBreakdown[]
+  series:RevenuePoint[]
+  customers:RevenueCustomer[]
+}
+export function adaptRevenueSeries(series:ReadonlyArray<RevenuePoint>|undefined,timezone:string):Point[]{
+  if(!series?.length)return []
+  const formatter=new Intl.DateTimeFormat("sv-SE",{timeZone:timezone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"})
+  return series.map(p=>({date:formatter.format(p.at*1000),value:Number(p.revenue)}))
 }
 export const siteRevenueFn=(base:string,search:Partial<DashSearch>,signal?:AbortSignal)=>rpc<RevenueReport>(base+"/revenue?"+dashboardQuery(search),"GET",undefined,signal)
 
@@ -294,8 +322,10 @@ export const getSiteSEOImportFn=(base:string,id:number,signal?:AbortSignal)=>rpc
 export const deleteSiteSEOImportFn=(domain:string,id:number)=>rpc<{ok:boolean}>(sitePath(domain)+"/seo/imports/"+id,"DELETE")
 
 export type AIConfigView={enabled:boolean;baseUrl:string;model:string;hasKey:boolean;maskedKey:string;editable:boolean}
+export type AIConfigTestResult={ok:boolean;model:string;endpoint:string;latencyMs:number;reply:string}
 export const aiConfigFn=()=>rpc<AIConfigView>("/api/ai-config")
 export const saveAIConfigFn=(payload:{enabled:boolean;baseUrl:string;model:string;apiKey?:string;clearKey?:boolean})=>rpc<AIConfigView>("/api/ai-config","PUT",payload)
+export const testAIConfigFn=(payload:{baseUrl?:string;model?:string;apiKey?:string})=>rpc<AIConfigTestResult>("/api/ai-config/test","POST",payload)
 
 export type BotVerdict={bot:string;vendor:string;category:string;hits:number;verified:number;spoof:number;risk:"high"|"medium"|"low";action:"block"|"allow"|"rate_limit";reason:string}
 export type BotAnomaly={kind:string;title:string;detail:string;count:number;samplePath?:string;suggestedAction:"block"|"rate_limit"}
@@ -316,3 +346,20 @@ export type BotAnalysisResult={
   snippets:BotBlockSnippets
 }
 export const analyzeSiteBotsFn=(domain:string,payload:{period?:string;from?:string;to?:string;target?:string;locale?:string;mode?:"builtin"|"llm"})=>rpc<BotAnalysisResult>(sitePath(domain)+"/ai-bots/analyze","POST",payload)
+
+export type UserJourneyRow={steps:string[];sessions:number;visitors:number;sharePct:number;conversions:number;conversionRate:number}
+export type RetentionCohortRow={weekStart:string;size:number;rates:number[];counts:number[]}
+export type RetentionComparison={windowDays:number;overallVisitors:number;overallReturned:number;overallReturnRatePct:number;aiVisitors:number;aiReturned:number;aiReturnRatePct:number}
+export type JourneysRetentionReport={totalSessions:number;multiStepSessions:number;topJourneys:UserJourneyRow[];cohorts:RetentionCohortRow[];comparison:RetentionComparison}
+export const siteJourneysFn=(base:string,search:Partial<DashSearch>,signal?:AbortSignal)=>rpc<JourneysRetentionReport>(base+"/journeys?"+dashboardQuery(search),"GET",undefined,signal)
+
+export type GEOFixAssets={domain:string;generatedAt:string;auditScore?:number;missingCodes:string[];samplePages:string[];llmsTxt:string;jsonLd:string;robotsTxt:string;agentPrompt:string}
+export const siteGEOFixFn=(base:string,signal?:AbortSignal)=>rpc<GEOFixAssets>(base+"/geo-audit/fix","GET",undefined,signal)
+
+export type SiteAnomaly={kind:string;severity:"high"|"medium";metric:string;current:number;baseline:number;ratio:number;sample?:string;title:string;detail:string}
+export type SiteAnomaliesReport={domain:string;checkedAt:string;windowHours:number;baselineDays:number;anomalies:SiteAnomaly[]}
+export const siteAnomaliesFn=(base:string,signal?:AbortSignal)=>rpc<SiteAnomaliesReport>(base+"/anomalies","GET",undefined,signal)
+
+export type AIChatMessage={role:"user"|"assistant";content:string}
+export type AIChatResponse={answer:string;model:string;mode:"tool_calling"|"context_fallback";toolsUsed:string[]}
+export const askSiteAIFn=(domain:string,payload:{messages:AIChatMessage[];period?:string;from?:string;to?:string;locale?:string})=>rpc<AIChatResponse>(sitePath(domain)+"/ai-chat","POST",payload)

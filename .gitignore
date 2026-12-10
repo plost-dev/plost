@@ -13,6 +13,7 @@
 /frontend/node_modules/
 /frontend/.tanstack/
 /frontend/src/routeTree.gen.ts
+/frontend/transitions/
 
 # Runtime recovery material is never source.
 *.plostbk

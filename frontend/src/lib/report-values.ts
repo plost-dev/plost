@@ -29,6 +29,9 @@ const EVENT_NAMES: Record<string, string> = {
   "404": "404 页面",
   "File Download": "文件下载",
   "Outbound Link: Click": "外链点击",
+  "Button Click": "按钮点击",
+  "Form Submit": "表单提交",
+  "Scroll Depth": "滚动深度",
 }
 /** The events the tracker sends by itself; any other name is a site's own custom event. */
 export const isBuiltInEvent = (name: string) => Object.hasOwn(EVENT_NAMES, name)

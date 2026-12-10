@@ -5,10 +5,12 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -273,12 +275,16 @@ func (a *App) selectedReportDetails(ctx context.Context, site Site, rng Range, q
 	propName := "CAST(j.value AS TEXT)"
 	propFilter := "j.type IN ('text','integer','real','true','false')"
 	propURL := "COALESCE(json_extract(props,'$.url'),'')"
+	propLabel := "COALESCE(json_extract(props,'$.label'),'')"
+	propForm := "COALESCE(json_extract(props,'$.form'),'')"
 	localHour := "plost_local_day_hour(timestamp,?)"
 	if a.isPostgres() {
 		propRows = "events_v2 CROSS JOIN LATERAL jsonb_each(CASE WHEN jsonb_typeof(CAST(events_v2.props AS jsonb))='object' THEN CAST(events_v2.props AS jsonb) ELSE '{}'::jsonb END) j"
 		propName = "CASE WHEN j.value='true'::jsonb THEN '1' WHEN j.value='false'::jsonb THEN '0' ELSE j.value #>> '{}' END"
 		propFilter = "jsonb_typeof(j.value) IN ('string','number','boolean')"
 		propURL = "COALESCE(CAST(props AS jsonb)->>'url','')"
+		propLabel = "COALESCE(CAST(props AS jsonb)->>'label','')"
+		propForm = "COALESCE(CAST(props AS jsonb)->>'form','')"
 		localHour = "CAST(floor(extract(epoch FROM (to_timestamp(timestamp) AT TIME ZONE ?)) / 3600) AS bigint)"
 	}
 	if a.cfg.DatabaseEngine == "opendb" {
@@ -296,7 +302,7 @@ func (a *App) selectedReportDetails(ctx context.Context, site Site, rng Range, q
 			return a.groupRows(ctx, site.ID, rng, q, "referrer_source", " AND name='pageview' AND ("+channel+")='ai'", true)
 		})
 	}
-	list("properties", "SELECT events_v2.name||' · '||j.key||' · '||"+propName+",count(*) AS n FROM "+propRows+" WHERE "+w+" AND name NOT IN ('pageview','404') AND "+propFilter+" GROUP BY 1 ORDER BY n DESC,1 LIMIT 200")
+	list("properties", "SELECT events_v2.name||' · '||j.key||' · '||"+propName+",count(*) AS n FROM "+propRows+" WHERE "+w+" AND name NOT IN ('pageview','404','Scroll Depth') AND "+propFilter+" GROUP BY 1 ORDER BY n DESC,1 LIMIT 200")
 
 	for _, group := range []struct {
 		name, expression, extra string
@@ -308,7 +314,9 @@ func (a *App) selectedReportDetails(ctx context.Context, site Site, rng Range, q
 		{"notFoundPages", "pathname", " AND name='404'", false},
 		{"downloads", propURL, " AND name='File Download'", false},
 		{"outbound", propURL, " AND name='Outbound Link: Click'", false},
-		{"eventCounts", "name", " AND name NOT IN ('pageview','404')", false},
+		{"buttons", propLabel, " AND name='Button Click' AND " + propLabel + "<>''", true},
+		{"forms", propForm, " AND name='Form Submit' AND " + propForm + "<>''", true},
+		{"eventCounts", "name", " AND name NOT IN ('pageview','404','Scroll Depth')", false},
 	} {
 		add(group.name, func(ctx context.Context) (any, error) {
 			return a.groupRows(ctx, site.ID, rng, q, group.expression, group.extra, group.visitors)
@@ -379,21 +387,27 @@ func (a *App) selectedReportDetails(ctx context.Context, site Site, rng Range, q
 }
 
 type RecentVisitor struct {
-	ID        string   `json:"id"`
-	Pathname  string   `json:"pathname"`
-	Source    string   `json:"source"`
-	Country   string   `json:"country"`
-	Browser   string   `json:"browser"`
-	OS        string   `json:"os"`
-	Device    string   `json:"device"`
-	Screen    string   `json:"screen"`
-	Language  string   `json:"language"`
-	FirstSeen string   `json:"firstSeen"`
-	LastSeen  string   `json:"lastSeen"`
-	Active    bool     `json:"active"`
-	Pageviews int64    `json:"pageviews"`
-	Events    int64    `json:"events"`
-	Pages     []string `json:"pages"`
+	ID          string   `json:"id"`
+	Pathname    string   `json:"pathname"`
+	Source      string   `json:"source"`
+	Country     string   `json:"country"`
+	Browser     string   `json:"browser"`
+	OS          string   `json:"os"`
+	Device      string   `json:"device"`
+	Screen      string   `json:"screen"`
+	Language    string   `json:"language"`
+	FirstSeen   string   `json:"firstSeen"`
+	LastSeen    string   `json:"lastSeen"`
+	Active      bool     `json:"active"`
+	Pageviews   int64    `json:"pageviews"`
+	Events      int64    `json:"events"`
+	Pages       []string `json:"pages"`
+	Visits      int      `json:"visits"`
+	DaysVisited int      `json:"daysVisited"`
+	Returning   bool     `json:"returning"`
+	DurationSec int64    `json:"durationSec"`
+	MaxScroll   int      `json:"maxScroll"`
+	LikelyBot   bool     `json:"likelyBot"`
 }
 
 func (a *App) visitors(w http.ResponseWriter, r *http.Request) error {
@@ -401,15 +415,24 @@ func (a *App) visitors(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return failure(404, "网站不存在")
 	}
+	windowSec := int64(1800)
+	switch r.URL.Query().Get("window") {
+	case "24h":
+		windowSec = 86400
+	case "7d":
+		windowSec = 7 * 86400
+	case "30d":
+		windowSec = 30 * 86400
+	}
 	now := unixNow()
-	since := now - 1800
+	since := now - windowSec
 	activeSince := now - 300
 	// The Go heap only holds the bounded aggregation result.
 	pagesJSON := "json_group_array(DISTINCT pathname)"
 	if a.cfg.DatabaseEngine == "postgres" {
 		pagesJSON = "json_agg(DISTINCT pathname)"
 	}
-	rows, err := a.rdb.QueryContext(r.Context(), `SELECT user_id,min(timestamp),max(timestamp),sum(CASE WHEN name='pageview' THEN 1 ELSE 0 END),count(*),`+pagesJSON+`,
+	rows, err := a.rdb.QueryContext(r.Context(), `SELECT user_id,min(timestamp),max(timestamp),sum(CASE WHEN name='pageview' THEN 1 ELSE 0 END),count(*),count(DISTINCT session_id),`+pagesJSON+`,
  (SELECT pathname FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1),
  (SELECT referrer_source FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1),
  (SELECT country_code FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1),
@@ -428,12 +451,16 @@ func (a *App) visitors(w http.ResponseWriter, r *http.Request) error {
 		var v RecentVisitor
 		var first, last int64
 		var pages string
-		if err = rows.Scan(&v.ID, &first, &last, &v.Pageviews, &v.Events, &pages, &v.Pathname, &v.Source, &v.Country, &v.Browser, &v.OS, &v.Device, &v.Screen, &v.Language); err != nil {
+		if err = rows.Scan(&v.ID, &first, &last, &v.Pageviews, &v.Events, &v.Visits, &pages, &v.Pathname, &v.Source, &v.Country, &v.Browser, &v.OS, &v.Device, &v.Screen, &v.Language); err != nil {
 			return err
 		}
 		v.FirstSeen = time.Unix(first, 0).UTC().Format(time.RFC3339)
 		v.LastSeen = time.Unix(last, 0).UTC().Format(time.RFC3339)
 		v.Active = last >= activeSince
+		if last > first {
+			v.DurationSec = last - first
+		}
+		v.MaxScroll = -1
 		_ = json.Unmarshal([]byte(pages), &v.Pages)
 		if v.Pages == nil {
 			v.Pages = []string{}
@@ -447,11 +474,110 @@ func (a *App) visitors(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	rows.Close()
+
+	var returningCount, newCount int
+	var scrollSum, scrollCount int64
+	if len(list) > 0 {
+		loc, locErr := uiLocation(site.Timezone)
+		if locErr != nil {
+			loc = time.UTC
+		}
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(list)), ",")
+		daysMap := map[string]map[string]struct{}{}
+		historySince := now - 90*86400
+		if historySince > since {
+			historySince = since
+		}
+		dArgs := make([]any, 0, len(list)+2)
+		dArgs = append(dArgs, site.ID, historySince)
+		for _, item := range list {
+			dArgs = append(dArgs, item.ID)
+		}
+		if dRows, derr := a.rdb.QueryContext(r.Context(), "SELECT user_id,timestamp FROM events_v2 WHERE site_id=? AND name='pageview' AND timestamp>=? AND user_id IN ("+placeholders+")", dArgs...); derr == nil {
+			for dRows.Next() {
+				var uid string
+				var ts int64
+				if dRows.Scan(&uid, &ts) == nil {
+					set := daysMap[uid]
+					if set == nil {
+						set = map[string]struct{}{}
+						daysMap[uid] = set
+					}
+					set[time.Unix(ts, 0).In(loc).Format("2006-01-02")] = struct{}{}
+				}
+			}
+			dRows.Close()
+		}
+
+		scrollMap := map[string]int{}
+		sArgs := make([]any, 0, len(list)+2)
+		sArgs = append(sArgs, site.ID, since)
+		for _, item := range list {
+			sArgs = append(sArgs, item.ID)
+		}
+		if sRows, serr := a.rdb.QueryContext(r.Context(), "SELECT user_id,props FROM events_v2 WHERE site_id=? AND name='Scroll Depth' AND timestamp>=? AND user_id IN ("+placeholders+")", sArgs...); serr == nil {
+			for sRows.Next() {
+				var uid, propsRaw string
+				if sRows.Scan(&uid, &propsRaw) == nil {
+					var m map[string]any
+					if json.Unmarshal([]byte(propsRaw), &m) == nil {
+						if depthVal, ok := m["depth"].(float64); ok && !math.IsNaN(depthVal) {
+							d := max(0, min(100, int(math.Round(depthVal))))
+							if prev, exists := scrollMap[uid]; !exists || d > prev {
+								scrollMap[uid] = d
+							}
+						}
+					}
+				}
+			}
+			sRows.Close()
+		}
+
+		for i := range list {
+			item := &list[i]
+			item.DaysVisited = len(daysMap[item.ID])
+			if item.DaysVisited == 0 && item.Pageviews > 0 {
+				item.DaysVisited = 1
+			}
+			item.Returning = item.DaysVisited >= 2
+			if item.Returning {
+				returningCount++
+			} else {
+				newCount++
+			}
+			if d, ok := scrollMap[item.ID]; ok {
+				item.MaxScroll = d
+				scrollSum += int64(d)
+				scrollCount++
+			}
+			item.LikelyBot = (item.Events >= 25 && item.MaxScroll < 0 && item.Pageviews == item.Events) || (item.Browser == "" && item.OS == "")
+		}
+	}
+
+	returnRate := 0.0
+	if len(list) > 0 {
+		returnRate = math.Round(float64(returningCount)*1000/float64(len(list))) / 10
+	}
+	avgScroll := -1.0
+	if scrollCount > 0 {
+		avgScroll = math.Round(float64(scrollSum)*10/float64(scrollCount)) / 10
+	}
+
 	var total, online int
 	if err = a.rdb.QueryRowContext(r.Context(), "SELECT count(DISTINCT user_id),count(DISTINCT CASE WHEN timestamp>=? THEN user_id END) FROM events_v2 WHERE site_id=? AND timestamp>=?", activeSince, site.ID, since).Scan(&total, &online); err != nil {
 		return err
 	}
-	return jsonResponse(w, map[string]any{"rows": list, "total": total, "online": online, "timezone": site.Timezone, "fetchedAt": time.Now().UTC().Format(time.RFC3339)})
+	return jsonResponse(w, map[string]any{
+		"rows":           list,
+		"total":          total,
+		"online":         online,
+		"returningCount": returningCount,
+		"newCount":       newCount,
+		"returnRate":     returnRate,
+		"avgScroll":      avgScroll,
+		"timezone":       site.Timezone,
+		"fetchedAt":      time.Now().UTC().Format(time.RFC3339),
+	})
 }
 
 type cachedTrend struct {

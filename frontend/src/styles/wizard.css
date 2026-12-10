@@ -192,4 +192,3 @@ button:disabled { cursor: not-allowed; }
 }
 
 html[data-theme="dark"] .bg-white\/90 { background-color: var(--surface); }
-@media (max-width: 639px) { .site-header-bar { grid-template-columns: auto 1fr; gap: 0.5rem; } }

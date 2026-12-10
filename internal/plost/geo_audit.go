@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -452,4 +454,236 @@ func (a *App) siteGEOAuditRun(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return jsonResponse(w, map[string]any{"report": rep})
+}
+
+type geoFixAssets struct {
+	Domain       string   `json:"domain"`
+	GeneratedAt  string   `json:"generatedAt"`
+	AuditScore   *int     `json:"auditScore,omitempty"`
+	MissingCodes []string `json:"missingCodes"`
+	SamplePages  []string `json:"samplePages"`
+	LlmsTxt      string   `json:"llmsTxt"`
+	JsonLD       string   `json:"jsonLd"`
+	RobotsTxt    string   `json:"robotsTxt"`
+	AgentPrompt  string   `json:"agentPrompt"`
+}
+
+func (a *App) buildGEOFixAssets(ctx context.Context, site Site) (geoFixAssets, error) {
+	a.geoAuditMu.Lock()
+	rep := a.loadGEOAudit(ctx, site.ID)
+	a.geoAuditMu.Unlock()
+
+	rng30d, err := parseRange(url.Values{"period": {"30d"}}, site.Timezone)
+	if err != nil {
+		rng30d, _ = parseRange(url.Values{"period": {"30d"}}, "UTC")
+	}
+	rng30d = rng30d.asOf(time.Now())
+
+	topPages, err := a.topDimensionRows(ctx, site.ID, rng30d, nil, "pages")
+	if err != nil {
+		topPages = nil
+	}
+	pages := make([]string, 0, 12)
+	hasHome := false
+	for _, r := range topPages {
+		p := strings.TrimSpace(r.Name)
+		if p == "" || strings.Contains(strings.ToLower(p), "404") {
+			continue
+		}
+		if p == "/" {
+			hasHome = true
+		}
+		if !slices.Contains(pages, p) {
+			pages = append(pages, p)
+			if len(pages) >= 12 {
+				break
+			}
+		}
+	}
+	if !hasHome {
+		pages = append([]string{"/"}, pages...)
+		if len(pages) > 12 {
+			pages = pages[:12]
+		}
+	}
+
+	pageTitles := map[string]string{}
+	pageTitleCount := map[string]int64{}
+	qDB := a.readQueryDB()
+	w, args := where(site.ID, rng30d, nil)
+	titleRows, tErr := qDB.QueryContext(ctx,
+		"SELECT pathname, title, count(*) FROM events_v2 WHERE "+w+" AND name='pageview' AND title<>'' GROUP BY pathname, title",
+		args...,
+	)
+	if tErr == nil {
+		defer titleRows.Close()
+		for titleRows.Next() {
+			var path, title string
+			var cnt int64
+			if titleRows.Scan(&path, &title, &cnt) == nil {
+				path = strings.TrimSpace(path)
+				title = strings.TrimSpace(title)
+				if path != "" && title != "" && cnt > pageTitleCount[path] {
+					pageTitleCount[path] = cnt
+					pageTitles[path] = title
+				}
+			}
+		}
+	}
+
+	brand := ""
+	desc := ""
+	sitemapURL := "https://" + site.Domain + "/sitemap.xml"
+	var auditScore *int
+	missing := []string{}
+	if rep != nil {
+		s := rep.Score
+		auditScore = &s
+		brand = strings.TrimSpace(rep.Homepage.Title)
+		desc = strings.TrimSpace(rep.Homepage.Description)
+		if strings.TrimSpace(rep.Sitemap.URL) != "" {
+			sitemapURL = strings.TrimSpace(rep.Sitemap.URL)
+		}
+		for _, issue := range rep.Issues {
+			missing = append(missing, issue.Code)
+		}
+	}
+	if brand == "" {
+		brand = strings.TrimSpace(site.Name)
+	}
+	if brand == "" {
+		brand = site.Domain
+	}
+	if desc == "" {
+		desc = fmt.Sprintf("Official website, product overview, and documentation for %s.", brand)
+	}
+
+	var llms strings.Builder
+	llms.WriteString("# " + brand + "\n\n")
+	llms.WriteString("> " + desc + "\n\n")
+	llms.WriteString("## Core Pages\n\n")
+	for _, p := range pages {
+		label := pageTitles[p]
+		if label == "" {
+			if p == "/" {
+				label = "Home"
+			} else {
+				label = p
+			}
+		}
+		llms.WriteString(fmt.Sprintf("- [%s](https://%s%s)\n", label, site.Domain, p))
+	}
+	llms.WriteString("\n## Sitemap\n\n")
+	llms.WriteString("- [XML Sitemap](" + sitemapURL + ")\n")
+
+	schemaDoc := map[string]any{
+		"@context": "https://schema.org",
+		"@graph": []map[string]any{
+			{
+				"@type":       "Organization",
+				"@id":         "https://" + site.Domain + "/#organization",
+				"name":        brand,
+				"url":         "https://" + site.Domain + "/",
+				"description": desc,
+			},
+			{
+				"@type":       "WebSite",
+				"@id":         "https://" + site.Domain + "/#website",
+				"url":         "https://" + site.Domain + "/",
+				"name":        brand,
+				"description": desc,
+				"publisher": map[string]string{
+					"@id": "https://" + site.Domain + "/#organization",
+				},
+			},
+		},
+	}
+	schemaBytes, _ := json.MarshalIndent(schemaDoc, "", "  ")
+	jsonLD := "<script type=\"application/ld+json\">\n" + string(schemaBytes) + "\n</script>"
+
+	robotsTxt := fmt.Sprintf(`# AI Search & Assistant Crawlers (Recommended: Allow for AI Citations)
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Perplexity-User
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Claude-User
+Allow: /
+
+# General Search Engines
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+# Default rule
+User-agent: *
+Allow: /
+
+# Optional: Uncomment below if you want to opt out of AI model training datasets
+# User-agent: GPTBot
+# Disallow: /
+#
+# User-agent: ClaudeBot
+# Disallow: /
+#
+# User-agent: Google-Extended
+# Disallow: /
+#
+# User-agent: CCBot
+# Disallow: /
+#
+# User-agent: Bytespider
+# Disallow: /
+
+Sitemap: %s
+`, sitemapURL)
+
+	issueText := "general GEO best practices (/llms.txt, robots.txt AI search bots, and JSON-LD Schema)"
+	if len(missing) > 0 {
+		issueText = strings.Join(missing, ", ")
+	}
+	agentPrompt := fmt.Sprintf(`Please improve GEO (Generative Engine Optimization) & AI search readiness for %s (%s).
+Detected missing/weak signals: %s.
+
+1. Create or update /llms.txt at the site root using the generated markdown directory below (or static/public folder depending on our framework).
+2. Update /robots.txt at the site root so real-time AI search bots (OAI-SearchBot, ChatGPT-User, PerplexityBot, Claude-SearchBot) remain explicitly allowed, and verify Sitemap points to %s.
+3. Add the <script type="application/ld+json"> WebSite + Organization schema block inside the homepage <head>.
+4. Verify after deployment with curl -I that /llms.txt and /robots.txt return HTTP 200 with plain text/markdown Content-Type.`,
+		site.Domain, brand, issueText, sitemapURL)
+
+	return geoFixAssets{
+		Domain:       site.Domain,
+		GeneratedAt:  time.Now().UTC().Format(time.RFC3339),
+		AuditScore:   auditScore,
+		MissingCodes: missing,
+		SamplePages:  pages,
+		LlmsTxt:      llms.String(),
+		JsonLD:       jsonLD,
+		RobotsTxt:    robotsTxt,
+		AgentPrompt:  agentPrompt,
+	}, nil
+}
+
+func (a *App) siteGEOFixGet(w http.ResponseWriter, r *http.Request) error {
+	s, _, err := a.reportViewer(r)
+	if err != nil {
+		return err
+	}
+	assets, err := a.buildGEOFixAssets(r.Context(), s)
+	if err != nil {
+		return err
+	}
+	return jsonResponse(w, assets)
 }

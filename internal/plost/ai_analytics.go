@@ -60,7 +60,7 @@ type aiInsightsReport struct {
 }
 
 func isConversionEvent(name string) bool {
-	return name != "" && name != "pageview" && name != "404" && name != "Outbound Link: Click" && name != "File Download"
+	return name != "" && name != "pageview" && name != "404" && name != "Outbound Link: Click" && name != "File Download" && name != "Scroll Depth" && name != "Button Click"
 }
 
 func sessionMatchesEntryFilters(channel, source, utmSource, utmMedium, utmCampaign string, q url.Values) bool {

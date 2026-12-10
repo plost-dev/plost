@@ -1,5 +1,5 @@
 import { SiteUptimeStrip } from "./SiteHealthPanel"
-import {useEffect,useRef,useState,type ReactNode} from "react"
+import {useEffect,useMemo,useRef,useState,type ReactNode} from "react"
 import {ActionButton} from "./ActionButton"
 import {MapSkeleton} from "./DashboardSkeleton"
 import {Surface} from "./Surface"
@@ -12,10 +12,14 @@ import {TrafficHeatmap} from "./TrafficHeatmap"
 import {RecentVisitors} from "./RecentVisitors"
 import {List,ReportCard,type DetailsSpec} from "./ui"
 import {GoalsCard} from "./GoalsCard"
+import {SitePulseCard} from "./SitePulseCard"
 import {IntelligenceHub} from "./IntelligenceHub"
+import {AskPlostDialog} from "./AskPlostDialog"
+import {ChannelPieChart} from "./ChannelPieChart"
 import {PageReport} from "./PageReport"
 import {RowIcon} from "./icons"
 import {useT} from "~/lib/i18n"
+import {readChannelView,saveChannelView,type ChannelView} from "~/lib/channel-view-preference"
 import {countryName} from "~/lib/countries"
 import {languageName} from "~/lib/languages"
 import {reportValueLabel} from "~/lib/report-values"
@@ -25,7 +29,8 @@ import {readTrendCompare,saveTrendCompare} from "~/lib/chart-compare-preference"
 import {readChartType,saveChartType,type ChartType} from "~/lib/chart-type-preference"
 import {readHiddenSeries,saveHiddenSeries} from "~/lib/chart-series-preference"
 import type {TrafficMetric} from "~/lib/traffic-metrics"
-import {compareSeriesFn,dashboardSummary,dashboardQuery,fullDashboard,siteCheckFn,siteAnnotationsFn,addSiteAnnotationFn,deleteSiteAnnotationFn,type SiteAnnotation} from "~/lib/actions"
+import {adaptRevenueSeries,compareSeriesFn,dashboardSummary,dashboardQuery,fullDashboard,siteCheckFn,siteAnnotationsFn,addSiteAnnotationFn,deleteSiteAnnotationFn,siteRevenueFn,type RevenueReport,type SiteAnnotation} from "~/lib/actions"
+import {upsertSiteDomainCache} from "~/lib/site-domains-cache"
 import {useMapLive,useReportParts,useVisibleReportGroups,sourceParts,deviceParts,locationParts,filterParts,pagePart,type ReportPart} from "~/lib/report-parts"
 import {showToast} from "~/lib/toast"
 import type {SiteCheckReport} from "~/lib/site-checks"
@@ -43,15 +48,23 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
   const [locationTab,setLocationTab]=useState("countries")
   const [deviceTab,setDeviceTab]=useState("browser")
   const [visitorsOpen,setVisitorsOpen]=useState(false)
+  const [channelView,setChannelView]=useState<ChannelView>(readChannelView)
+  const toggleChannelView=()=>{const next:ChannelView=channelView==="donut"?"list":"donut";setChannelView(next);saveChannelView(next)}
+  const [askOpen,setAskOpen]=useState(false)
+  const [askPrompt,setAskPrompt]=useState("")
+  const openAskAI=(prompt="")=>{setAskPrompt(prompt);setAskOpen(true)}
   const [chartType,setChartType]=useState<ChartType>(readChartType)
   const changeChartType=(next:ChartType)=>{setChartType(next);saveChartType(next)}
   const [compareOn,setCompareOn]=useState(readTrendCompare)
   const [compareSeriesBy,setCompareSeriesBy]=useState<SeriesBy|undefined>(()=>summary.previousSeriesBy)
   const toggleCompare=()=>{const next=!compareOn;setCompareOn(next);saveTrendCompare(next)}
   const [hiddenSeries,setHiddenSeries]=useState<ReadonlyArray<TrafficMetric>>(readHiddenSeries)
+  const [revenue,setRevenue]=useState<RevenueReport|null>(null)
+  const [showRevenue,setShowRevenue]=useState(true)
+  const revenueActive = !!(showRevenue && revenue && revenue.totalRevenue > 0)
   const toggleSeries=(key:TrafficMetric)=>{
     const next=hiddenSeries.includes(key)?hiddenSeries.filter(k=>k!==key):[...hiddenSeries,key]
-    if(next.length>=3)return
+    if((3 - next.length) + (revenueActive ? 1 : 0) < 1)return
     setHiddenSeries(next);saveHiddenSeries(next)
   }
   const {dashboard,visible}=useVisibleReportGroups()
@@ -71,6 +84,9 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
   const [annotations,setAnnotations]=useState<SiteAnnotation[]>([])
   const healthMinute=Math.floor(summary.asOf/60)
   useEffect(()=>{
+    if(!readonly)upsertSiteDomainCache({domain:summary.site.domain,name:summary.site.name})
+  },[readonly,summary.site.domain,summary.site.name])
+  useEffect(()=>{
     if(readonly){setHealth(null);return}
     let active=true
     void siteCheckFn({data:{domain}}).then(({report})=>{if(active)setHealth(report)},()=>{if(active)setHealth(null)})
@@ -88,6 +104,12 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
     void compareSeriesFn(base,dataSearch,controller.signal).then(res=>{if(!controller.signal.aborted)setCompareSeriesBy(res)},()=>{if(!controller.signal.aborted)setCompareSeriesBy(undefined)})
     return ()=>{controller.abort()}
   },[compareOn,chartType,base,query,summary.asOf,dataSearch.period])
+  useEffect(()=>{
+    const controller=new AbortController()
+    void siteRevenueFn(base,dataSearch,controller.signal).then(res=>{if(!controller.signal.aborted)setRevenue(res)},()=>{if(!controller.signal.aborted)setRevenue(null)})
+    return ()=>{controller.abort()}
+  },[base,query,summary.asOf])
+  const revenueSeries=useMemo(()=>adaptRevenueSeries(revenue?.series,summary.site.timezone),[revenue?.series,summary.site.timezone])
   const data={...summary,...panels.data}
   function panelStatus(part:ReportPart|undefined){
     if(!part)return null
@@ -169,22 +191,51 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
   ].filter(Boolean))as Array<{key:keyof DashSearch;icon:ReactNode;label:string}>
   return <div ref={dashboard} data-summary-ready={loading ? undefined : "true"} data-summary-asof={summary.asOf} className="analytics-dashboard grid min-w-0 grid-cols-1 md:grid-cols-2" aria-busy={loading||undefined} data-loading={loading||undefined}>
     {loading?<DotsLoader className="dots-loader-floating" label={t("加载中…")}/>:null}
-    <DashTopBar domain={domain} search={search} readonly={readonly} canManage={canManage} health={readonly ? null : health} onPeriod={go} chartType={chartType} onChartType={changeChartType} hiddenSeries={hiddenSeries} onToggleSeries={toggleSeries}
+    <DashTopBar domain={domain} siteName={summary.site.name} timezone={summary.site.timezone} search={search} readonly={readonly} canManage={canManage} health={readonly ? null : health} onPeriod={go} chartType={chartType} onChartType={changeChartType} hiddenSeries={hiddenSeries} onToggleSeries={toggleSeries}
       onFilterOption={setFilterKey} filterStatus={filterKey ? panelStatus(filterParts[filterKey]) : null}
       filterOptions={{page:data.pages,hostname:data.hostnames,title:data.titles,source:data.sources.map(r=>({...r,label:reportValueLabel("source",r.name,locale)})),channel:data.channels,utm_source:data.utm,utm_medium:data.utmMediums,utm_campaign:data.campaigns,country:countries,region:data.regions,city:data.cities,language:data.languages.map(r=>({...r,label:languageName(r.name,locale)})),device:data.devices,screen:data.screens,browser:data.browsers,os:data.os}}
       filters={chips.length?<div className="dash-active-filters" role="group" aria-label={t("筛选")}>{chips.map(c=><button key={c.key} type="button" title={c.label} className="squircle active-filter-chip flex min-h-8 items-center gap-1.5 rounded-md px-2.5 py-1 text-sm" onClick={()=>go({[c.key]:""})}>{c.icon?<span className="report-value-icon">{c.icon}</span>:null}<span className="filter-chip-label">{c.label}</span><UIIcon name="close" className="ms-1.5 size-3"/></button>)}{/* With one filter its own × clears it; a square button clears them all once there are two or more. */}{chips.length>1?<button type="button" className="squircle dash-clear-filters" aria-label={t("清除筛选")} title={t("清除筛选")} onClick={()=>go({source:"",channel:"",utm_source:"",utm_medium:"",utm_campaign:"",page:"",hostname:"",title:"",country:"",region:"",city:"",language:"",browser:"",os:"",device:"",screen:""})}><UIIcon name="filter-clear"/></button>:null}</div>:null}
       onExport={loading ? undefined : exportReport} exporting={exporting}/>
-    <VisitorGraph computedAt={summary.computedAt} timezone={summary.site.timezone} overview={data.overview} compare={data.compare} seriesBy={data.seriesBy} compareSeriesBy={compareSeriesBy} compareEnabled={compareOn} onToggleCompare={dataSearch.period==="all"?undefined:toggleCompare} chartType={chartType} hiddenSeries={hiddenSeries} onToggleSeries={toggleSeries} interval={dataSearch.interval} realtime={dataSearch.period==="realtime"} annotations={annotations} onAddAnnotation={readonly?undefined:async(date,note)=>{const res=await addSiteAnnotationFn(domain,date,note);setAnnotations(res.annotations||[])}} onDeleteAnnotation={readonly?undefined:async id=>{const res=await deleteSiteAnnotationFn(domain,id);setAnnotations(res.annotations||[])}} onZoom={date=>{const day=date.slice(0,10);if(dataSearch.interval==="month"){const start=parseDate(day);go({period:"custom",from:isoDate(new Date(start.getFullYear(),start.getMonth(),1)),to:isoDate(new Date(start.getFullYear(),start.getMonth()+1,0))})}else go({period:"custom",from:day,to:day})}}/>
+    <VisitorGraph computedAt={summary.computedAt} timezone={summary.site.timezone} overview={data.overview} compare={data.compare} seriesBy={data.seriesBy} compareSeriesBy={compareSeriesBy} compareEnabled={compareOn} onToggleCompare={dataSearch.period==="all"?undefined:toggleCompare} chartType={chartType} hiddenSeries={hiddenSeries} onToggleSeries={toggleSeries} revenue={revenue} revenueSeries={revenueSeries} showRevenue={showRevenue} onToggleRevenue={()=>{const next=!showRevenue;if(!next&&hiddenSeries.length>=3)return;setShowRevenue(next)}} interval={dataSearch.interval} realtime={dataSearch.period==="realtime"} annotations={annotations} onAddAnnotation={readonly?undefined:async(date,note)=>{const res=await addSiteAnnotationFn(domain,date,note);setAnnotations(res.annotations||[])}} onDeleteAnnotation={readonly?undefined:async id=>{const res=await deleteSiteAnnotationFn(domain,id);setAnnotations(res.annotations||[])}} onZoom={date=>{const day=date.slice(0,10);if(dataSearch.interval==="month"){const start=parseDate(day);go({period:"custom",from:isoDate(new Date(start.getFullYear(),start.getMonth(),1)),to:isoDate(new Date(start.getFullYear(),start.getMonth()+1,0))})}else go({period:"custom",from:day,to:day})}}/>
     <div data-report-group="map" className="col-span-full min-w-0">
       {panels.entries.get("map")?.error ? <Surface className="analytics-panel col-span-full">{panelStatus("map")}</Surface> : panels.entries.get("map")?.ready ? <MapCard outline={data.mapOutline} mapboxToken={data.mapboxToken} googleMapsKey={data.googleMapsKey} rows={countries} regions={data.regions} focus={search.country||""} onBack={()=>go({country:""})} live={live?.liveGeo} livePoints={live?.livePoints} liveRegions={live?.liveRegions} liveCount={live?.online ?? data.overview.live} onViewVisitors={readonly?undefined:()=>setVisitorsOpen(true)} onCountryClick={code=>{setLocationTab("regions");go({country:code})}}/> : <MapSkeleton/>}
     </div>
     {visitorsOpen&&!readonly?<RecentVisitors domain={domain} onClose={()=>setVisitorsOpen(false)}/>:null}
     <div data-report-group="source" className="grid min-w-0">
-      <ReportCard placeholder={panelStatus(sourceParts[sourceTab])} className="source-report" tabs={[{id:"channel",label:"渠道"},{id:"source",label:"来源"},{id:"ai",label:"AI"},{id:"campaigns",label:"活动",dropdown:[{id:"utm_medium",label:"UTM 媒介"},{id:"utm_source",label:"UTM 来源"},{id:"utm_campaign",label:"UTM 活动"}]}]} active={sourceTab} onChange={setSourceTab} details={sourceReport}>
-        <List {...sourceReport}/>
+      <ReportCard
+        placeholder={panelStatus(sourceParts[sourceTab])}
+        className="source-report"
+        tabs={[{id:"channel",label:"渠道"},{id:"source",label:"来源"},{id:"ai",label:"AI"},{id:"campaigns",label:"活动",dropdown:[{id:"utm_medium",label:"UTM 媒介"},{id:"utm_source",label:"UTM 来源"},{id:"utm_campaign",label:"UTM 活动"}]}]}
+        active={sourceTab}
+        onChange={setSourceTab}
+        details={sourceReport}
+        extra={sourceTab === "channel" ? (
+          <button
+            type="button"
+            className="squircle ui-icon-button relative rounded text-gray-500 transition-colors duration-150 hover:text-gray-700"
+            title={t(channelView === "donut" ? "切换为列表视图" : "切换为环形图")}
+            aria-label={t(channelView === "donut" ? "切换为列表视图" : "切换为环形图")}
+            onClick={toggleChannelView}
+          >
+            {channelView === "donut" ? (
+              <UIIcon name="list" className="size-4" />
+            ) : (
+              <svg className="size-4" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="8" cy="8" r="5.25" stroke="currentColor" strokeWidth="2.5" opacity=".35" />
+                <path d="M8 2.75A5.25 5.25 0 0 1 13.25 8" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+              </svg>
+            )}
+          </button>
+        ) : undefined}
+      >
+        {sourceTab === "channel" && channelView === "donut" ? (
+          <ChannelPieChart rows={data.channels} onPick={name => go({ channel: name })} />
+        ) : (
+          <List {...sourceReport}/>
+        )}
       </ReportCard>
     </div>
-    <div data-report-group="page" className="grid min-w-0"><PageReport placeholder={panelStatus(pageSelection)} data={data} domain={domain} active={pageTab} onChange={setPageTab} mode={pageMode} onMode={setPageMode} eventMode={eventMode} onEventMode={setEventMode} onPick={name=>go({page:name})} onPickHostname={name=>go({hostname:name})} onPickTitle={name=>go({title:name})}/></div>
+    <div data-report-group="page" className="grid min-w-0"><PageReport placeholder={panelStatus(pageSelection)} data={data} domain={domain} overviewVisitors={data.overview.visitors} active={pageTab} onChange={setPageTab} mode={pageMode} onMode={setPageMode} eventMode={eventMode} onEventMode={setEventMode} onPick={name=>go({page:name})} onPickHostname={name=>go({hostname:name})} onPickTitle={name=>go({title:name})}/></div>
     <div data-report-group="location" className="grid min-w-0">
       <ReportCard placeholder={panelStatus(locationParts[locationTab])} className="location-report" tabs={[{id:"countries",label:"国家/地区"},{id:"regions",label:"地区"},{id:"cities",label:"城市"}]} active={locationTab} onChange={setLocationTab} details={locationReport}>
         <List {...locationReport}/>
@@ -200,7 +251,35 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
       </ReportCard>
     </div>
     <GoalsCard base={base} domain={domain} search={dataSearch} asOf={summary.asOf} readonly={readonly} onPickPage={page=>go({page})}/>
-    <IntelligenceHub base={base} domain={domain} search={dataSearch} asOf={summary.asOf} readonly={readonly} onPickPage={page=>go({page})}/>
+    <SitePulseCard
+      base={base}
+      asOf={summary.asOf}
+      readonly={readonly}
+      annotations={annotations}
+      onAddAnnotation={readonly?undefined:async(date,note)=>{const res=await addSiteAnnotationFn(domain,date,note);setAnnotations(res.annotations||[])}}
+      onDeleteAnnotation={readonly?undefined:async id=>{const res=await deleteSiteAnnotationFn(domain,id);setAnnotations(res.annotations||[])}}
+      onAskAI={readonly?undefined:openAskAI}
+    />
+    <IntelligenceHub base={base} domain={domain} search={dataSearch} asOf={summary.asOf} readonly={readonly} initialRevenue={revenue} onPickPage={page=>go({page})}/>
     {!readonly && health?.enabled ? <SiteUptimeStrip report={health}/> : null}
+    {!readonly ? (
+      <button
+        type="button"
+        className="squircle ask-ai-fab"
+        aria-label={t("问 AI")}
+        onClick={()=>openAskAI()}
+      >
+        <UIIcon name="sparkles" className="size-4"/>
+        <span>{t("问 AI")}</span>
+      </button>
+    ) : null}
+    {!readonly && askOpen ? (
+      <AskPlostDialog
+        domain={domain}
+        search={dataSearch}
+        initialPrompt={askPrompt}
+        onClose={()=>{setAskOpen(false);setAskPrompt("")}}
+      />
+    ) : null}
   </div>
 }
