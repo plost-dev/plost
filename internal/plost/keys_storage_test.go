@@ -18,6 +18,7 @@ import (
 // MaxMind keys are not taken at all; GeoLite2 comes only from the Plost mirror.
 func TestKeysLiveOnlyInEnvFile(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "maps", "seo", "notifications", "ai", "cloud")
 	x.setup(t)
 	env := filepath.Join(t.TempDir(), "plost.env")
 	if err := os.WriteFile(env, []byte("# keys\n"), 0o600); err != nil {

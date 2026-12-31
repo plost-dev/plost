@@ -78,3 +78,48 @@ func TestReportPageOnlyEmbedsAuthorizedRequestedSummary(t *testing.T) {
 		t.Fatal("unexpected site switcher response")
 	}
 }
+
+func TestValidPagePathStaticRoutes(t *testing.T) {
+	x := newTestApp(t)
+	x.setup(t)
+	x.addSite(t, "example.com")
+
+	check := func(path string, want int) {
+		t.Helper()
+		resp, err := x.client.Get(x.server.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Fatalf("%s returned status %d, want %d", path, resp.StatusCode, want)
+		}
+	}
+
+	for _, p := range []string{
+		"/sites/example.com",
+		"/sites/example.com/activity",
+		"/sites/example.com/activity/30m",
+		"/sites/example.com/activity/24h",
+		"/sites/example.com/activity/7d",
+		"/sites/example.com/settings",
+		"/sites/example.com/settings/visibility",
+		"/sites/example.com/settings/installation",
+		"/sites/example.com/settings/seo",
+		"/sites/example.com/settings/danger-zone",
+		"/share/abc",
+		"/docs/api",
+	} {
+		check(p, http.StatusOK)
+	}
+
+	for _, p := range []string{
+		"/sites/example.com/activity/foo",
+		"/sites/example.com/settings/invalid",
+		"/sites/example.com/unknown",
+		"/share/abc/extra",
+		"/sites/new/extra",
+	} {
+		check(p, http.StatusNotFound)
+	}
+}

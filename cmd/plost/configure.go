@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -58,18 +58,39 @@ func (w setupWizard) ask(label string) (string, error) {
 	return strings.TrimSpace(line), nil
 }
 
-func (w setupWizard) amount(label string, whole bool) (float64, error) {
+const dailyPVThreshold = 10000
+
+var groupedPV = regexp.MustCompile(`^[0-9]{1,3}(,[0-9]{3})+$`)
+
+func (w setupWizard) recommend() (string, error) {
+	fmt.Fprintln(w.output, "第 1 步 · 预计日均浏览量")
+	fmt.Fprintln(w.output, "日均 PV 不超过 10,000 推荐 OpenDB，超过 10,000 推荐 PostgreSQL。")
 	for {
-		answer, err := w.ask(label)
-		if answer == "" || err != nil {
-			return 0, err
+		answer, err := w.ask("所有网站平均每天的页面浏览次数（PV）合计是多少？不确定可直接回车。")
+		if err != nil {
+			return "", err
 		}
-		v, err := strconv.ParseFloat(answer, 64)
-		if err == nil && !math.IsNaN(v) && !math.IsInf(v, 0) && v > 0 && (!whole || v == math.Trunc(v)) {
-			return v, nil
+		if answer == "" {
+			return "opendb", nil
 		}
-		fmt.Fprintln(w.output, "请输入有效的正数，或按回车跳过。")
+		if groupedPV.MatchString(answer) {
+			answer = strings.ReplaceAll(answer, ",", "")
+		}
+		pv, e := strconv.ParseUint(answer, 10, 64)
+		if e != nil {
+			fmt.Fprintln(w.output, "请输入非负整数，例如 10000。")
+			continue
+		}
+		if pv > dailyPVThreshold {
+			return "postgres", nil
+		}
+		return "opendb", nil
 	}
+}
+
+func validPostgresURL(value string) bool {
+	u, err := url.Parse(value)
+	return err == nil && (u.Scheme == "postgres" || u.Scheme == "postgresql") && strings.Trim(u.Path, "/") != "" && u.Fragment == "" && !strings.ContainsAny(value, "\"\\") && strings.IndexFunc(value, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) < 0
 }
 
 func (w setupWizard) choose(label string, options map[string]string) (string, error) {
@@ -119,41 +140,41 @@ func (w setupWizard) configure(envFile, dataDir, envDriver string) error {
 			return err
 		}
 	}
-	fmt.Fprintln(w.output, "Plost 个人版数据库设置。网站传输流量与统计数据库的大小是两种不同的计量。")
-	gb, err := w.amount("预计一年新增多少 GB 统计数据库（含索引）？未知请按回车。", false)
-	if err != nil {
-		return err
+	fmt.Fprintln(w.output, "Plost 个人版 · 安装向导")
+	if existingSQLite && existingOpenDB {
+		return errors.New("目录中存在多种数据库，请核对原有数据目录")
 	}
-	if gb == 0 {
-		views, err := w.amount("预计一年有多少次页面浏览？请输入全年总次数，未知请按回车。", true)
+	var suggest string
+	switch {
+	case existingSQLite:
+		suggest = "sqlite"
+	case existingOpenDB:
+		suggest = "opendb"
+	default:
+		suggest, err = w.recommend()
 		if err != nil {
 			return err
 		}
-		if views > 0 {
-			gb = views / 1e6 * 0.59
-			fmt.Fprintf(w.output, "按每次浏览一条事件粗算，约 %.2f GB/年。样本为 200 万条事件约 1.18 GB，自定义事件、字段和索引会影响实际占用。\n", gb)
+	}
+	fmt.Fprintln(w.output, "\n第 2 步 · 选择数据库")
+	if existingSQLite || existingOpenDB {
+		fmt.Fprintln(w.output, "已检测到已有数据，只能沿用原数据库。切换引擎需要新目录并显式迁移。")
+	}
+	for i, option := range []struct{ key, name, note string }{
+		{"opendb", "OpenDB（自研）", "本地文件，需要配套原生库"},
+		{"postgres", "PostgreSQL", "需要已创建的专用数据库和连接地址"},
+		{"sqlite", "SQLite", "内置的本地数据库"},
+	} {
+		badge := ""
+		if option.key == suggest {
+			badge = "（推荐）"
+			if existingSQLite || existingOpenDB {
+				badge = "（已有实例）"
+			}
 		}
+		fmt.Fprintf(w.output, "  %d. %s%s  %s\n", i+1, option.name, badge, option.note)
 	}
-	writers, err := w.choose("是否预计高峰期持续大量写入，或多人同时查询大型报表？[y/N]", map[string]string{"": "no", "n": "no", "no": "no", "y": "yes", "yes": "yes"})
-	if err != nil {
-		return err
-	}
-	suggest := "opendb"
-	if writers == "yes" || gb >= 50 {
-		suggest = "postgres"
-		fmt.Fprintln(w.output, "建议 PostgreSQL。向导以约 50 GB/年或较高读写并发作为运维选型参考。个人版当前仍使用一个 Plost 服务进程。")
-	} else {
-		fmt.Fprintln(w.output, "建议 OpenDB。单个服务进程直接使用本地文件，需要 OpenDB 原生库（"+plost.OpenDBSource+"）；不想准备原生库可以选 sqlite。")
-	}
-	if existingSQLite {
-		fmt.Fprintln(w.output, "所选数据目录已有 SQLite 数据，请选择 sqlite 继续使用。更换数据库需要使用新的数据目录并显式迁移。")
-		suggest = "sqlite"
-	}
-	if existingOpenDB {
-		fmt.Fprintln(w.output, "所选数据目录已有 OpenDB 数据，请选择 opendb 继续使用。更换数据库需要使用新的数据目录并显式迁移。")
-		suggest = "opendb"
-	}
-	driver, err := w.choose("选择存储 opendb、sqlite 或 postgres，回车使用 "+suggest+"。", map[string]string{"": suggest, "opendb": "opendb", "sqlite": "sqlite", "postgres": "postgres", "postgresql": "postgres"})
+	driver, err := w.choose("请输入编号或名称，回车使用 "+suggest+"。", map[string]string{"": suggest, "1": "opendb", "2": "postgres", "3": "sqlite", "opendb": "opendb", "sqlite": "sqlite", "postgres": "postgres", "postgresql": "postgres"})
 	if err != nil {
 		return err
 	}
@@ -169,14 +190,14 @@ func (w setupWizard) configure(envFile, dataDir, envDriver string) error {
 	if existingOpenDB && driver != "opendb" {
 		return errors.New("数据目录已有 OpenDB 实例，请使用新的数据目录配置其他数据库")
 	}
+	fmt.Fprintln(w.output, "\n第 3 步 · 保存数据库配置")
 	settings := driverKey + "=" + driver + "\n"
 	if driver == "postgres" {
 		value, err := w.connectionURL()
 		if err != nil {
 			return err
 		}
-		u, err := url.Parse(value)
-		if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || strings.Trim(u.Path, "/") == "" || u.Fragment != "" || strings.ContainsAny(value, "\"\\") || strings.IndexFunc(value, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
+		if !validPostgresURL(value) {
 			return errors.New("请输入含数据库名的单行 postgres:// 或 postgresql:// 地址，用户名或密码中的特殊字符请用百分号编码")
 		}
 		settings += urlKey + "=\"" + value + "\"\n"

@@ -121,14 +121,14 @@ type seoConnectionStatus struct {
 }
 
 type seoOverviewResponse struct {
-	Connected      seoConnectionStatus           `json:"connected"`
+	Connected      seoConnectionStatus            `json:"connected"`
 	Providers      map[string]seoProviderSnapshot `json:"providers"`
-	OrganicEngines []seoOrganicEngineRow         `json:"organicEngines"`
-	Imports        []seoImportSummary            `json:"imports"`
-	LatestImport   *seoImportBatch               `json:"latestImport,omitempty"`
-	PushLogs       []seoPushLogEntry             `json:"pushLogs"`
-	Opportunities  seoOpportunities              `json:"opportunities"`
-	DuckDuckGo     seoDuckDuckGoStatus           `json:"duckDuckGo"`
+	OrganicEngines []seoOrganicEngineRow          `json:"organicEngines"`
+	Imports        []seoImportSummary             `json:"imports"`
+	LatestImport   *seoImportBatch                `json:"latestImport,omitempty"`
+	PushLogs       []seoPushLogEntry              `json:"pushLogs"`
+	Opportunities  seoOpportunities               `json:"opportunities"`
+	DuckDuckGo     seoDuckDuckGoStatus            `json:"duckDuckGo"`
 }
 
 func siteSEOCacheKey(siteID int64) string   { return "site_seo_cache:" + strconvID(siteID) }
@@ -567,6 +567,9 @@ func parseSEOKeywordCSV(raw string) ([]seoKeywordRow, error) {
 }
 
 func (a *App) buildSEOOverview(ctx context.Context, site Site, rng Range, q url.Values) (seoOverviewResponse, error) {
+	if !a.plugin("seo", site.ID) {
+		return seoOverviewResponse{}, nil
+	}
 	cfg := a.seoSiteConfig(site.ID)
 	conn := seoConnectionStatus{
 		Google:   cfg.Google != nil && cfg.Google.SiteURL != "" && cfg.Google.ClientEmail != "" && cfg.Google.PrivateKey != "",

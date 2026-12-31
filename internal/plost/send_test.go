@@ -59,6 +59,10 @@ func TestTrackerShapedRequestsAreStored(t *testing.T) {
 	// Identify calls are answered and ignored; a repeated event id is stored once.
 	sendTracker(t, x, map[string]any{"type": "identify", "payload": map[string]any{"website": "example.com", "data": map[string]any{"user": "1"}}}, testChrome)
 	sendTracker(t, x, ours, testChrome)
+	stats := &x.app.ingestStats
+	if stats.pageviewSend.Load() != 1 || stats.pageviewDuplicates.Load() != 1 || stats.pageviewFailed.Load() != 0 {
+		t.Fatal("duplicate or custom event counted as a new pageview")
+	}
 	got := storedEvents(t, x.app)
 	if len(got) != 2 {
 		t.Fatalf("want 2 events, got %v", got)
@@ -97,5 +101,17 @@ func TestTrackerShapedRequestsGetTheirPreflightAndNeedNoAdminHeader(t *testing.T
 	bot := map[string]any{"type": "event", "payload": map[string]any{"website": "example.com", "hostname": "example.com", "url": "/"}}
 	if status := sendTracker(t, x, bot, "Googlebot/2.1"); status != 202 || len(storedEvents(t, x.app)) != 0 {
 		t.Fatalf("a bot is answered and not stored: %d", status)
+	}
+}
+
+func TestPageviewWorkerOutcomes(t *testing.T) {
+	var m ingestMetrics
+	for _, via := range []string{"img", "beacon", ""} {
+		m.pageviewResult(&Event{Name: "pageview", Via: via}, nil)
+	}
+	m.pageviewResult(&Event{Name: "pageview", Via: "img"}, io.ErrClosedPipe)
+	m.pageviewResult(&Event{Name: "Button Click", Via: "beacon"}, nil)
+	if m.pageviewImage.Load() != 1 || m.pageviewBeacon.Load() != 1 || m.pageviewOther.Load() != 1 || m.pageviewFailed.Load() != 1 || m.pageviewSend.Load() != 0 {
+		t.Fatal("transport counters must count only successfully stored pageviews")
 	}
 }

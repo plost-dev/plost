@@ -48,6 +48,7 @@ type reportEntry struct {
 }
 
 type reportFlight struct {
+	cancel context.CancelFunc
 	done   chan struct{}
 	report Report
 	err    error
@@ -76,14 +77,27 @@ func (a *App) cachedReport(ctx context.Context, site Site, rng Range, q url.Valu
 	}
 	flight := c.flights[key]
 	if flight == nil {
-		flight = &reportFlight{done: make(chan struct{})}
+		// The caller already owns a read lock. Transfer a second lock to
+		// the job without queuing behind a writer waiting for this caller.
+		if !a.mu.TryRLock() {
+			c.mu.Unlock()
+			if ok && age < ttl+reportStaleMax(ttl) {
+				return entry.report, nil
+			}
+			return Report{}, failure(503, "数据正在更新，请稍后刷新")
+		}
+		jobCtx, cancel := context.WithTimeout(a.jobCtx, reportComputeMax)
+		flight = &reportFlight{done: make(chan struct{}), cancel: cancel}
 		if c.flights == nil {
 			c.flights = map[string]*reportFlight{}
 		}
 		c.flights[key] = flight
-		if !a.startJob(func(jobCtx context.Context) {
+		if !a.startJob(func(_ context.Context) {
+			defer cancel()
 			a.fillReport(jobCtx, key, flight, site, rng, q)
 		}) {
+			cancel()
+			a.mu.RUnlock()
 			delete(c.flights, key)
 			flight.err = context.Canceled
 			close(flight.done)
@@ -106,13 +120,22 @@ func (a *App) cachedReport(ctx context.Context, site Site, rng Range, q url.Valu
 
 func (a *App) fillReport(jobCtx context.Context, key string, flight *reportFlight, site Site, rng Range, q url.Values) {
 	// Restoring a backup waits for this like for any other reader, and closing the program cancels it.
-	a.mu.RLock()
-	ctx, cancel := context.WithTimeout(jobCtx, reportComputeMax)
-	flight.report, flight.err = a.computeReport(ctx, site, rng, q)
-	cancel()
-	a.mu.RUnlock()
+	defer a.mu.RUnlock()
+	flight.report, flight.err = a.computeReport(jobCtx, site, rng, q)
+	a.finishReport(key, flight)
+}
+
+func (a *App) finishReport(key string, flight *reportFlight) {
 	c := &a.reports
 	c.mu.Lock()
+	// A delete or import may invalidate a query while it is scanning.
+	// An older worker must neither publish its result nor remove its replacement.
+	if c.flights[key] != flight {
+		flight.report, flight.err = Report{}, snapshotExpired()
+		c.mu.Unlock()
+		close(flight.done)
+		return
+	}
 	delete(c.flights, key)
 	if flight.err == nil {
 		if c.entries == nil {

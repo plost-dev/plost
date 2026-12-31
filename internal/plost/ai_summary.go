@@ -139,7 +139,21 @@ func buildBuiltinInsights(domain, period, locale string, ov, prev Overview, ai a
 	}
 
 	// 6. Revenue attribution
-	if rev.Orders > 0 {
+	if len(rev.ByCurrency) > 1 {
+		parts := make([]string, 0, len(rev.ByCurrency))
+		for _, c := range rev.ByCurrency {
+			if zh {
+				parts = append(parts, fmt.Sprintf("%.2f %s（%d 笔）", c.TotalRevenue, c.Currency, c.Orders))
+			} else {
+				parts = append(parts, fmt.Sprintf("%.2f %s (%d orders)", c.TotalRevenue, c.Currency, c.Orders))
+			}
+		}
+		text := "Revenue by currency · " + strings.Join(parts, ", ")
+		if zh {
+			text = "分币种收入 · " + strings.Join(parts, "，")
+		}
+		hl = append(hl, aiSummaryHighlight{Tone: "good", Text: text})
+	} else if rev.Orders > 0 {
 		hl = append(hl, aiSummaryHighlight{
 			Tone: "good",
 			Text: func() string {
@@ -442,6 +456,8 @@ func (a *App) siteAISummaryPost(w http.ResponseWriter, r *http.Request) error {
 
 	res := buildBuiltinInsights(s.Domain, rng.Period, in.Locale, ov, prev, ai, bots, geo, vit, rev)
 	if mode != "builtin" && aiConfigured(cfg) {
+		rev.Customers = nil
+		rev.Series = nil
 		metricsJSON, _ := json.Marshal(map[string]any{
 			"domain":     s.Domain,
 			"period":     rng.Period,
@@ -465,7 +481,7 @@ func (a *App) siteAISummaryPost(w http.ResponseWriter, r *http.Request) error {
 		text, llmErr := a.callConfiguredLLM(
 			r.Context(),
 			cfg,
-			"You are an analytics copilot inside Plost. Reply in "+langHint+" within 120 words, focusing on actionable traffic, AI search/crawler readiness, performance, and revenue takeaways from these aggregated metrics.",
+			"You are an analytics copilot inside Plost. Reply in "+langHint+" within 120 words, focusing on actionable traffic, AI search/crawler readiness, performance, and revenue takeaways from these aggregated metrics. Keep byCurrency totals separate. Other revenue metrics apply only to the selected currency.",
 			string(metricsJSON),
 		)
 		if llmErr != nil {

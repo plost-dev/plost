@@ -42,9 +42,9 @@ The numbers follow the same visitor and visit rules as Umami, so the two can be 
 - **Sharing.** A public dashboard switch, and one revocable read-only link per site. Read-only API keys for the same numbers.
 - **Sign-in.** Password, authenticator two-factor with recovery codes, and passkeys.
 - **Backups.** Encrypted `.plostbk` files (scrypt and AES-256-GCM), on demand or on a schedule, with optional Cloudflare R2 or S3. Restore checks the file and keeps a snapshot of the current database first.
-- **Interface.** Six languages, light and dark, four accent colors, and a layout that works on a phone. The language button is in the footer; a signed-out browser remembers the choice, and a signed-in account stores it.
+- **Interface.** Twelve languages, light and dark, four accent colors, and a layout that works on a phone. The language button is in the footer; a signed-out browser remembers the choice, and a signed-in account stores it.
 
-Plost does not include funnels, retention, keyword rankings, or a team of user accounts.
+The default dashboard stays lean; revenue, goals and funnels, retention and journeys, anomalies and annotations, auto-events, Web Vitals, AI insights, AI crawler and GEO, SEO, notifications, third-party maps, data import, cloud backup, and MCP ship as optional bundled plugins (off by default under Settings → Plugins). Plost does not include multi-user accounts or teams.
 
 ## Quick start
 
@@ -61,13 +61,17 @@ cd plost
 go build -trimpath -ldflags='-s -w' -o plost ./cmd/plost
 cp ../OpenDB/target/release/libopendb_ffi.* .
 
-# 3. Run
-./plost -listen 127.0.0.1:3101 -data ./data
+# 3. First local installation
+./plost -install -listen 127.0.0.1:3101 -data ./data -env-file ./plost.env
 ```
+
+The local wizard recommends **OpenDB for up to 10,000 daily pageviews** across all sites and **PostgreSQL above 10,000**. Leave the estimate blank to start with OpenDB, or select any engine manually. Later, start with `./plost -data ./data -env-file ./plost.env` without `-install`.
+
+For OpenDB upgrades, install the Plost executable and its matching native library together. Plost checks for `odb_read_snapshot_with_budget` before opening the SQL database. Older libraries without this function cannot enforce the read snapshot memory budget and startup will stop.
 
 Without Rust, `./plost -database sqlite -listen 127.0.0.1:3101 -data ./data` runs on the built-in SQLite and needs nothing but the Go build.
 
-Open <http://127.0.0.1:3101>, create the administrator, and add a site. The password is at least 8 characters, with no character-class rules, and at most 72 bytes (the bcrypt limit). After that account exists, `/setup` is gone for good.
+Open <http://127.0.0.1:3101/install>, choose storage, create the administrator, and add a site. The password is at least 8 characters, with no character-class rules, and at most 72 bytes (the bcrypt limit). After that account exists, `/setup` is gone for good.
 
 There are no published release binaries in this repository. [Building from source](#building-from-source) is how you get the program, including the Linux and macOS binaries from `./build.sh`.
 
@@ -85,7 +89,7 @@ With no engine named, Plost looks at the data directory. A directory that alread
 
 Plost finds the OpenDB library beside the `plost` program or in the working directory. Anywhere else, pass `-opendb-library /absolute/path/libopendb_ffi.so` or set `PLOST_OPENDB_LIBRARY`. If the library is missing, Plost stops with a message that says so; it does not fall back to another engine. Build the library from OpenDB's `main` branch and update it together with Plost: an older library can refuse a database file written by a newer one.
 
-`./plost -configure -env-file ./plost.env -data ./data` asks a few questions about expected size and load, recommends an engine (OpenDB for most installations, PostgreSQL for about 50 GB a year or heavy concurrent use), and saves the choice to the env file. Start with the same `-env-file` and `-data` afterwards.
+Use `-install` only on a trusted local machine, with a fresh data directory and a new configuration file. It accepts loopback connections only. For PostgreSQL, provide a dedicated empty database. For a server or advanced connection options, use `./plost -configure -env-file ./plost.env -data ./data` in the terminal. Both wizards save your choice to the private configuration file. Keep the same `-env-file` and `-data` on restart.
 
 Changing the engine does not move data. Use a separate data directory and import a backup, or convert a SQLite installation with `plost-migrate-opendb`. See the [database guide](docs/guide.md#选择数据库) and [OpenDB setup and migration](docs/opendb.md) (both in Chinese).
 
@@ -103,7 +107,7 @@ Keep Plost on localhost and terminate TLS in front of it. Set `-origin` to the p
 
 [`deploy/plost.service`](deploy/plost.service) is a systemd unit (user `plost`, state directory `/var/lib/plost`, env file `/etc/plost/plost.env`). [`deploy/Caddyfile`](deploy/Caddyfile) is a matching Caddy site. nginx or any other proxy works the same way: forward the site, and forward `/api/send`, `/api/event`, and `/e` unchanged so the tracker can post.
 
-Plost does not ship a Docker image or a compose file. The binary is static (`CGO_ENABLED=0`), so it can run inside a container you write yourself; an OpenDB installation also needs the library file in the image. Official support is the binary plus a reverse proxy.
+Plost does not publish prebuilt Docker images; official support is the binary plus a reverse proxy. The binary is static (`CGO_ENABLED=0`), and reference [deploy/Dockerfile](deploy/Dockerfile) and [deploy/docker-compose.yml](deploy/docker-compose.yml) files are included for building your own SQLite container (an OpenDB installation also needs the native library in the image).
 
 ### Visitor IP and proxies
 
@@ -119,6 +123,7 @@ Those headers affect only that visitor's own deduplication and country. Login an
 
 | Flag | Default | |
 | --- | --- | --- |
+| `-install` | `false` | Choose storage in a local browser, then create the administrator |
 | `-configure` | `false` | Choose a database, save configuration, and exit |
 | `-database` | empty | `opendb`, `sqlite`, or `postgres`. Empty: an existing data directory keeps its engine, a new one uses `opendb` |
 | `-opendb-library` | empty | Path of the OpenDB native library. Empty: the one beside the program |
@@ -165,6 +170,12 @@ A bad value for a map key or the backup password stops the process at startup an
 
 Do not commit or publish this directory. It holds accounts, sessions, and analytics.
 
+## Optional plugins
+
+Open **Settings → Plugins** to install and enable bundled features. A fresh installation and an upgrade without a plugin selection both start with no plugins installed. Check prior integrations after upgrading, especially scheduled cloud uploads, notifications and revenue ingestion. Local backups and traffic analytics remain available. Pausing or uninstalling a plugin keeps its settings and historical data. Site monitoring is a separate opt-in under site settings.
+
+See the [plugin development guide](docs/plugin-development.md) for a working server-side integration and a walkthrough for contributing a bundled plugin.
+
 ## Add the tracker
 
 In the site's `<head>`, once:
@@ -201,7 +212,7 @@ The tracker does not set cookies. The dashboard login does.
 
 ## HTTP API
 
-Create a key under **Settings → API**. It looks like `plst_` plus 48 hex characters, is stored only as a hash, and is shown in full once. It can read one site.
+Create a key under **Settings → API**. It looks like `plst_` plus 48 hex characters, is stored only as a hash, and is shown in full once. Each key is scoped to one site. Enabling revenue or crawler ingestion also lets site keys submit those records.
 
 ```sh
 curl --fail-with-body 'https://stats.example.com/api/v1/stats?period=summary' \
@@ -301,7 +312,7 @@ Plost is a small installation: one program, one database, one owner. Umami is th
 
 ## Language
 
-The interface ships in six languages: Simplified Chinese, Traditional Chinese, English, Japanese, Korean, and Russian. Simplified Chinese is the source text; English and the other catalogs translate it. With nothing saved, Plost follows the browser (it reads `navigator.languages`, not an `Accept-Language` header). English browsers land on English, Chinese browsers on Chinese, and an unrecognized language on Simplified Chinese. The footer language button changes it immediately. Creating the administrator saves the language that is on screen, so the dashboard does not jump back to Chinese. Traditional Chinese is generated with OpenCC; do not edit `frontend/src/locales/zh-TW.json` by hand.
+The interface ships in twelve languages: Simplified Chinese, Traditional Chinese, English, Japanese, Korean, Russian, German, French, Spanish, Indonesian, Thai, and Vietnamese. Simplified Chinese is the source text; English and the other catalogs translate it. With nothing saved, Plost follows the browser (it reads `navigator.languages`, not an `Accept-Language` header). English browsers land on English, Chinese browsers on Chinese, and an unrecognized language on Simplified Chinese. The footer language button changes it immediately. Creating the administrator saves the language that is on screen, so the dashboard does not jump back to Chinese. Traditional Chinese is generated with OpenCC; do not edit `frontend/src/locales/zh-TW.json` by hand.
 
 ## License
 

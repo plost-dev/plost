@@ -160,6 +160,9 @@ func openStorage(cfg Config) (*sql.DB, *sql.DB, error) {
 			return nil, nil, err
 		}
 		if err = os.Chmod(nativePath, 0600); err == nil {
+			err = configureOpenDB(db)
+		}
+		if err == nil {
 			err = migrateOpenDB(db)
 		}
 		if err == nil {
@@ -193,6 +196,15 @@ func openStorage(cfg Config) (*sql.DB, *sql.DB, error) {
 		db, err := openPostgres(cfg.DatabaseURL, false)
 		if err != nil {
 			return nil, nil, err
+		}
+		if cfg.FreshInstall {
+			// The writer already holds the Plost advisory lock. Check before any migration.
+			var used bool
+			err = db.QueryRow("SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class WHERE relnamespace = 'public'::regnamespace)").Scan(&used)
+			if err != nil || used {
+				db.Close()
+				return nil, nil, errors.New("installation requires an empty PostgreSQL public schema")
+			}
 		}
 		if err = migratePostgres(db); err != nil {
 			db.Close()

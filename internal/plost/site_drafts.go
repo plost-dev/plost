@@ -9,11 +9,11 @@ import (
 )
 
 type siteDraft struct {
-	Input     siteInput
-	Expires   time.Time
-	Seen      bool
-	// Check is the wizard's choice for the availability check; a new site has it on unless turned off there.
-	Check bool
+	Input   siteInput
+	Expires time.Time
+	Seen    bool
+	// Check is the wizard's choice for the availability check; only explicit opt-ins start probes.
+	Check     bool
 	Committed string
 }
 
@@ -56,7 +56,7 @@ func (a *App) prepareSiteDraft(w http.ResponseWriter, r *http.Request) error {
 		return failure(429, "请关闭其他添加流程后重试")
 	}
 	token := randomHex(24)
-	a.siteDrafts[token] = &siteDraft{Input: in, Expires: now.Add(30 * time.Minute), Seen: seen, Check: input.Check == nil || *input.Check}
+	a.siteDrafts[token] = &siteDraft{Input: in, Expires: now.Add(30 * time.Minute), Seen: seen, Check: input.Check != nil && *input.Check}
 	return jsonResponse(w, map[string]any{"draft": token, "domain": in.Domain, "name": in.Name, "timezone": in.Timezone})
 }
 
@@ -106,8 +106,8 @@ func (a *App) commitSiteDraft(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if !draft.Check {
-		if err := a.saveSiteCheck(r.Context(), site, false, "/"); err != nil {
+	if draft.Check {
+		if err := a.saveSiteCheck(r.Context(), site, true, "/"); err != nil {
 			return err
 		}
 	}
@@ -124,7 +124,7 @@ func (a *App) insertSite(ctx context.Context, in siteInput) (Site, error) {
 		}
 		return Site{}, err
 	}
-	_ = a.saveSiteCheck(ctx, s, true, "/")
+	_ = a.saveSiteCheck(ctx, s, false, "/")
 	a.invalidateSiteCache()
 	return s, nil
 }

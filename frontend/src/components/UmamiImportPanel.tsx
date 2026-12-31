@@ -97,7 +97,7 @@ export function UmamiImportPanel() {
                     {sites.map(s => <option key={s.domain} value={s.domain}>{s.name && s.name !== s.domain ? `${s.name}（${s.domain}）` : s.domain}</option>)}
                     <option value={NEW_SITE}>{t("新建网站")}</option>
                   </Select>
-                  {c.target === NEW_SITE ? <input className="squircle input" aria-label={t("新网站域名")} placeholder="example.com" value={c.domain} autoComplete="off" spellCheck={false} onChange={e => update(w.id, { domain: e.target.value })} /> : null}
+                  {c.target === NEW_SITE ? <input className="squircle input font-mono" aria-label={t("新网站域名")} placeholder="example.com" value={c.domain} autoComplete="off" spellCheck={false} onChange={e => update(w.id, { domain: e.target.value })} /> : null}
                 </div> : null}
               </li>
             })}

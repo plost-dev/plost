@@ -1,8 +1,11 @@
 package plost
 
 import (
+	"cmp"
 	"context"
+	"database/sql"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +18,9 @@ func (a *App) minuteReportSites(ctx context.Context) ([]Site, error) {
 	a.summaries.mu.Lock()
 	viewed := append([]int64(nil), a.summaries.viewed...)
 	a.summaries.mu.Unlock()
+	if a.isOpenDB() {
+		return a.minuteReportSitesOpenDB(ctx, viewed)
+	}
 	var order strings.Builder
 	var args []any
 	if len(viewed) > 0 {
@@ -42,6 +48,73 @@ func (a *App) minuteReportSites(ctx context.Context) ([]Site, error) {
 		sites = append(sites, site)
 	}
 	return sites, rows.Err()
+}
+
+func (a *App) minuteReportSitesOpenDB(ctx context.Context, viewed []int64) ([]Site, error) {
+	rows, err := a.rdb.QueryContext(ctx, "SELECT id,domain,name,timezone,public,created_at FROM sites ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var sites []Site
+	for rows.Next() {
+		var site Site
+		if err := rows.Scan(&site.ID, &site.Domain, &site.Name, &site.Timezone, &site.Public, &site.CreatedAt); err != nil {
+			return nil, err
+		}
+		sites = append(sites, site)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if len(sites) <= 1 {
+		return sites, nil
+	}
+	latest := make(map[int64]int64, len(sites))
+	evRows, err := a.rdb.QueryContext(ctx, "SELECT site_id,max(timestamp) FROM events_v2 GROUP BY site_id")
+	if err != nil {
+		return nil, err
+	}
+	defer evRows.Close()
+	for evRows.Next() {
+		var siteID int64
+		var maxAt sql.NullInt64
+		if err := evRows.Scan(&siteID, &maxAt); err != nil {
+			return nil, err
+		}
+		if maxAt.Valid {
+			latest[siteID] = maxAt.Int64
+		}
+	}
+	if err := evRows.Err(); err != nil {
+		return nil, err
+	}
+	viewedRank := make(map[int64]int, len(viewed))
+	for i, id := range viewed {
+		viewedRank[id] = i
+	}
+	rankOf := func(id int64) int {
+		if r, ok := viewedRank[id]; ok {
+			return r
+		}
+		return len(viewed)
+	}
+	slices.SortFunc(sites, func(x, y Site) int {
+		if c := cmp.Compare(rankOf(x.ID), rankOf(y.ID)); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(latest[y.ID], latest[x.ID]); c != 0 {
+			return c
+		}
+		return cmp.Compare(x.ID, y.ID)
+	})
+	if len(sites) > minuteReportSiteLimit {
+		sites = sites[:minuteReportSiteLimit]
+	}
+	return sites, nil
 }
 
 type minuteReportWork struct {

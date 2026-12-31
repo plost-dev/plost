@@ -65,7 +65,7 @@ html .traffic-overview[data-chart="bar"] {
 
 /* Value axis: dashes at each value, light grid, labels read 0, 1k, 2k, 3k. */
 .traffic-overview .traffic-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: 12px; line-height: 18px; color: var(--color-gray-500); }
-.traffic-overview .traffic-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.traffic-overview .traffic-legend > li { display: inline-flex; align-items: center; gap: 6px; }
 .traffic-overview .traffic-legend [data-metric="visitors"] { --series: var(--traffic-visitors); }
 .traffic-overview .traffic-legend [data-metric="visits"] { --series: var(--traffic-visits); }
 .traffic-overview .traffic-legend [data-metric="pageviews"] { --series: var(--traffic-pageviews); }

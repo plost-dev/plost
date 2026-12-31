@@ -141,7 +141,7 @@ export function SeoSettingsPanel({ domain }: { domain: string }) {
         }}>
           <div className="space-y-4">
             <Field label={t("资源地址")} hint={t("与 Search Console 验证属性一致，如 sc-domain:example.com 或 https://example.com/")}>
-              <input className="squircle input" type="text" required disabled={ro} value={gSiteUrl} onChange={e => setGSiteUrl(e.target.value)} placeholder={`sc-domain:${domain}`} />
+              <input className="squircle input font-mono" type="text" required disabled={ro} value={gSiteUrl} onChange={e => setGSiteUrl(e.target.value)} placeholder={`sc-domain:${domain}`} />
             </Field>
             <Field label={t("服务账号 JSON（推荐直接粘贴）")} hint={data.google.configured ? `${t("当前账号")}: ${data.google.clientEmail}` : t("粘贴 Google Cloud 下载的 .json 密钥全文即可自动识别邮箱与私钥")}>
               <textarea className="squircle input font-mono text-xs" rows={3} disabled={ro} value={gJson} onChange={e => setGJson(e.target.value)} placeholder='{"client_email":"...","private_key":"-----BEGIN PRIVATE KEY-----..."}' />
@@ -187,7 +187,7 @@ export function SeoSettingsPanel({ domain }: { domain: string }) {
         }}>
           <div className="space-y-4">
             <Field label={t("站点地址")} hint={t("填写在 Bing Webmaster 中验证的完整站点 URL")}>
-              <input className="squircle input" type="url" required disabled={ro} value={bSiteUrl} onChange={e => setBSiteUrl(e.target.value)} />
+              <input className="squircle input font-mono" type="url" required disabled={ro} value={bSiteUrl} onChange={e => setBSiteUrl(e.target.value)} />
             </Field>
             <Field label="API Key" hint={data.bing.hasApiKey ? `${t("已保存")}: ${data.bing.maskedKey}（${t("留空保留原密钥")}）` : undefined}>
               <PasswordInput className="squircle input" autoComplete="new-password" disabled={ro} required={!data.bing.hasApiKey} value={bApiKey} onChange={e => setBApiKey(e.target.value)} placeholder={data.bing.hasApiKey ? t("留空保留已保存的密钥") : t("输入 API Key")} />
@@ -265,7 +265,7 @@ export function SeoSettingsPanel({ domain }: { domain: string }) {
               </div>
             </Field>
             <Field label={t("验证文件地址（可选）")} hint={t("默认放在站点根目录的同名 .txt 路径")}>
-              <input className="squircle input" type="url" disabled={ro} value={ixLoc} onChange={e => setIxLoc(e.target.value)} placeholder={`https://${domain}/${ixKey || "your-key"}.txt`} />
+              <input className="squircle input font-mono" type="url" disabled={ro} value={ixLoc} onChange={e => setIxLoc(e.target.value)} placeholder={`https://${domain}/${ixKey || "your-key"}.txt`} />
             </Field>
             <FormActions>
               <ActionButton type="submit" className="btn btn-primary" disabled={ro}>{t("保存 IndexNow 配置")}</ActionButton>
@@ -297,7 +297,7 @@ export function SeoSettingsPanel({ domain }: { domain: string }) {
         }}>
           <div className="space-y-4">
             <Field label={t("站点地址")} hint={t("与百度搜索资源平台中绑定的站点一致，如 https://example.com")}>
-              <input className="squircle input" type="url" required disabled={ro} value={bdSiteUrl} onChange={e => setBdSiteUrl(e.target.value)} />
+              <input className="squircle input font-mono" type="url" required disabled={ro} value={bdSiteUrl} onChange={e => setBdSiteUrl(e.target.value)} />
             </Field>
             <Field label={t("普通收录 Token")} hint={data.baidu.hasToken ? `${t("已保存")}: ${data.baidu.maskedKey}（${t("留空保留原 Token")}）` : undefined}>
               <PasswordInput className="squircle input" autoComplete="new-password" disabled={ro} required={!data.baidu.hasToken} value={bdToken} onChange={e => setBdToken(e.target.value)} placeholder={data.baidu.hasToken ? t("留空保留已保存的 Token") : t("输入百度接口推送 Token")} />

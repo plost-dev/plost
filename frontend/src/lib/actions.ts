@@ -64,7 +64,7 @@ function adaptPoints(series:GoPoint[],timezone:string):SeriesBy{
   const visitors=point("visitors")
   return {visitors,session_visitors:visitors,pageviews:point("pageviews"),visits:point("visits"),views_per_visit:series.map((p,i)=>({date:dates[i],value:p.visits?p.pageviews/p.visits:0})),bounce_rate:point("bounceRate"),visit_duration:point("duration")}
 }
-export type GoSummary = Pick<GoReport,"site"|"range"|"overview"|"previous"|"series"|"readonly"> & {computedAt:string;asOf:number;previousSeries?:GoPoint[]}
+export type GoSummary = Pick<GoReport,"site"|"range"|"overview"|"previous"|"series"|"readonly"> & {plugins?:string[];computedAt:string;asOf:number;snapshot?:string;previousSeries?:GoPoint[]}
 export type GoParts = Partial<Omit<GoReport,keyof GoSummary>>
 function adaptCore(r:Pick<GoSummary,"site"|"range"|"overview"|"previous"|"series"|"readonly"> & {previousSeries?:GoPoint[]}){
   const seriesBy=adaptPoints(r.series,r.site.timezone)
@@ -87,7 +87,7 @@ export const reportBase=(value:string,shared=false)=>shared?"/api/share/"+encode
 export async function dashboardSummary(base:string,search:Partial<DashSearch>,compare=false){
   const q=dashboardQuery(search)+(compare&&search.period!=="all"?"&compare=1":"")
   const raw=await rpc<GoSummary>(base+"/summary?"+q)
-  return {...adaptCore(raw),asOf:raw.asOf,computedAt:raw.computedAt}
+  return {...adaptCore(raw),plugins:raw.plugins||[],asOf:raw.asOf,snapshot:raw.snapshot,computedAt:raw.computedAt}
 }
 export async function compareSeriesFn(base:string,search:Partial<DashSearch>,signal?:AbortSignal){
   if(search.period==="all")return undefined
@@ -223,6 +223,7 @@ export type RevenueCustomer={
   lastPurchase:number
 }
 export type RevenueReport={
+  byCurrency:{currency:string;totalRevenue:number;orders:number}[]
   totalRevenue:number
   currency:string
   orders:number
@@ -247,7 +248,7 @@ export function adaptRevenueSeries(series:ReadonlyArray<RevenuePoint>|undefined,
   const formatter=new Intl.DateTimeFormat("sv-SE",{timeZone:timezone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"})
   return series.map(p=>({date:formatter.format(p.at*1000),value:Number(p.revenue)}))
 }
-export const siteRevenueFn=(base:string,search:Partial<DashSearch>,signal?:AbortSignal)=>rpc<RevenueReport>(base+"/revenue?"+dashboardQuery(search),"GET",undefined,signal)
+export const siteRevenueFn=(base:string,search:Partial<DashSearch>,signal?:AbortSignal,currency="")=>rpc<RevenueReport>(base+"/revenue?"+dashboardQuery(search)+(currency?"&currency="+encodeURIComponent(currency):""),"GET",undefined,signal)
 
 export type AISummaryResult={mode:"builtin"|"llm";model?:string;summary:string;highlights:Array<{tone:string;text:string}>}
 export const siteAISummaryFn=(domain:string,payload:{period?:string;from?:string;to?:string;locale?:string;mode?:"builtin"|"llm"})=>rpc<AISummaryResult>(sitePath(domain)+"/ai-summary","POST",payload)

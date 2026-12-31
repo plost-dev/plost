@@ -162,6 +162,7 @@ func TestScheduledBackupUploadPreservesJobDeadline(t *testing.T) {
 	for _, bounded := range []bool{false, true} {
 		t.Run(strconv.FormatBool(bounded), func(t *testing.T) {
 			x := newTestApp(t)
+			x.enablePlugins(t, "cloud")
 			x.envBackupKeys()
 			ctx := context.Background()
 			if bounded {

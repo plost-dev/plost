@@ -49,7 +49,7 @@ export function SiteHealthPill({
   if (!activeReport?.enabled) return null
 
   const latest = activeReport.latest
-  const fresh = !!latest && Date.parse(activeReport.now) - Date.parse(latest.checkedAt) <= 10 * 60_000
+  const fresh = !!latest && Date.parse(activeReport.now) - Date.parse(latest.checkedAt) <= 2 * 60_000
   const healthState = !fresh ? "unknown" : latest?.ok ? "good" : "bad"
   const httpLabel = fresh
     ? (activeReport.content && latest?.status === 200 ? t(latest.ok ? "页面正常" : "页面异常") : `HTTP ${latest?.status ?? "—"}`)

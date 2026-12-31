@@ -2,10 +2,9 @@ import { DropdownPanel, DropdownChevron, useOutsidePress } from "~/components/Dr
 import { Link, useRouter } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import { getCachedSiteDomains, refreshSiteDomains, type CachedSiteIdentity } from "~/lib/site-domains-cache"
-import { useT } from "~/lib/i18n"
+import { saveLastSiteDomain } from "./Shell"
 import { SiteFavicon } from "./SiteFavicon"
-import { UIIcon } from "./UIIcon"
-import { siteSwitchTarget, type ActivityWindow } from "~/lib/site-switch-target"
+import { siteSwitchTarget, type ActivityWindow, type SiteSettingsRouteTo } from "~/lib/site-switch-target"
 
 export function SiteSwitcher({
   domain,
@@ -13,14 +12,15 @@ export function SiteSwitcher({
   iconVersion,
   readonly,
   activityWindow,
+  settingsRoute,
 }: {
   domain: string
   siteName?: string | null
   iconVersion?: number
   readonly?: boolean
   activityWindow?: ActivityWindow
+  settingsRoute?: SiteSettingsRouteTo
 }) {
-  const { t } = useT()
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [sites, setSites] = useState<CachedSiteIdentity[]>(getCachedSiteDomains)
@@ -40,7 +40,7 @@ export function SiteSwitcher({
         if (active) setLoaded(true)
       })
     return () => { active = false }
-  }, [readonly])
+  }, [readonly, domain])
 
   useEffect(() => {
     if (readonly) return
@@ -52,15 +52,16 @@ export function SiteSwitcher({
       if (n >= 1 && n <= 8 && sites[n - 1]) {
         e.preventDefault()
         setOpen(false)
-        void router.navigate(siteSwitchTarget(sites[n - 1].domain, activityWindow))
+        saveLastSiteDomain(sites[n - 1].domain)
+        void router.navigate(siteSwitchTarget(sites[n - 1].domain, activityWindow, settingsRoute))
       }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [readonly, sites, activityWindow, router])
+  }, [readonly, sites, activityWindow, settingsRoute, router])
 
-  const resolvedName = currentSite?.name || siteName || ""
-  const resolvedIconVersion = currentSite?.iconVersion ?? iconVersion
+  const resolvedName = siteName || currentSite?.name || ""
+  const resolvedIconVersion = iconVersion !== undefined ? iconVersion : currentSite?.iconVersion
   const displayName = resolvedName || domain
   const fullTitle = resolvedName && resolvedName.toLowerCase() !== domain.toLowerCase() ? `${resolvedName} (${domain})` : domain
   const resolvingName = !readonly && !hasKnownIdentity && !loaded
@@ -91,35 +92,34 @@ export function SiteSwitcher({
       </button>
       <DropdownPanel open={open} onClose={() => setOpen(false)} className="site-switcher-menu absolute top-full start-0 z-20 mt-2 origin-top-left rtl:origin-top-right" surfaceClassName="squircle dashboard-popover">
         <div className="flex flex-col gap-1">
-          {sites.map((site, index) => (
-            <Link
-              key={site.domain}
-              {...siteSwitchTarget(site.domain, activityWindow)}
-              data-selected={site.domain === domain}
-              aria-current={site.domain === domain ? "page" : undefined}
-              className="squircle control-menu-item flex items-center justify-between rounded-md px-4 py-2.5 text-sm leading-tight hover:bg-gray-100 hover:text-gray-900"
-              onClick={() => setOpen(false)}
-            >
-              <span className="flex min-w-0 flex-1 items-center">
-                <SiteFavicon domain={site.domain} version={site.iconVersion} className="me-2 size-4 shrink-0" />
-                <span className="truncate">{site.name || site.domain}</span>
-                {site.name && site.name.toLowerCase() !== site.domain.toLowerCase() ? (
-                  <span className="selection-detail ms-2 truncate text-xs font-normal text-gray-400">{site.domain}</span>
-                ) : null}
-              </span>
-              {sites.length > 1 && index < 8 ? <kbd className="ms-2 text-xs font-normal text-gray-400">{index + 1}</kbd> : null}
-            </Link>
-          ))}
+          {sites.map((site, index) => {
+            const isCurrent = site.domain === domain
+            const itemName = isCurrent ? resolvedName : site.name || ""
+            const itemIconVersion = isCurrent ? resolvedIconVersion : site.iconVersion
+            return (
+              <Link
+                key={site.domain}
+                {...siteSwitchTarget(site.domain, activityWindow, settingsRoute)}
+                data-selected={isCurrent}
+                aria-current={isCurrent ? "page" : undefined}
+                className="squircle control-menu-item flex items-center justify-between rounded-md px-4 py-2.5 text-sm leading-tight hover:bg-gray-100 hover:text-gray-900"
+                onClick={() => {
+                  saveLastSiteDomain(site.domain)
+                  setOpen(false)
+                }}
+              >
+                <span className="flex min-w-0 flex-1 items-center">
+                  <SiteFavicon domain={site.domain} version={itemIconVersion} className="me-2 size-4 shrink-0" />
+                  <span className="truncate">{itemName || site.domain}</span>
+                  {itemName && itemName.toLowerCase() !== site.domain.toLowerCase() ? (
+                    <span className="selection-detail ms-2 truncate text-xs font-normal text-gray-400">{site.domain}</span>
+                  ) : null}
+                </span>
+                {sites.length > 1 && index < 8 ? <kbd className="ms-2 text-xs font-normal text-gray-400">{index + 1}</kbd> : null}
+              </Link>
+            )
+          })}
         </div>
-        <div className="site-header-menu-line" />
-        <Link
-          to="/dashboard"
-          className="squircle control-menu-item flex items-center rounded-md px-4 py-2.5 text-sm leading-tight hover:bg-gray-100 hover:text-gray-900"
-          onClick={() => setOpen(false)}
-        >
-          <UIIcon name="globe" className="me-2 size-4 shrink-0" />
-          <span>{t("全部站点")}</span>
-        </Link>
       </DropdownPanel>
     </div>
   )

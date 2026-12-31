@@ -60,19 +60,47 @@ func siteAIBotsKey(siteID int64) string {
 	return "site_ai_bots:" + strconvID(siteID)
 }
 
-func (a *App) loadAIBotState(ctx context.Context, siteID int64) aiBotState {
+func (a *App) loadAIBotStateLocked(ctx context.Context, siteID int64) aiBotState {
+	if a.aiBotsCache == nil {
+		a.aiBotsCache = make(map[int64]aiBotState)
+	}
+	if cached, ok := a.aiBotsCache[siteID]; ok {
+		return cached
+	}
 	raw := a.setting(ctx, siteAIBotsKey(siteID), "")
 	if raw == "" {
+		a.aiBotsCache[siteID] = aiBotState{}
 		return aiBotState{}
 	}
 	var st aiBotState
 	if json.Unmarshal([]byte(raw), &st) != nil {
+		a.aiBotsCache[siteID] = aiBotState{}
 		return aiBotState{}
 	}
+	a.aiBotsCache[siteID] = st
 	return st
 }
 
+func (a *App) loadAIBotState(ctx context.Context, siteID int64) aiBotState {
+	a.aiBotsMu.Lock()
+	st := a.loadAIBotStateLocked(ctx, siteID)
+	out := aiBotState{
+		Buckets: append([]aiBotBucket(nil), st.Buckets...),
+		Recent:  append([]aiBotSample(nil), st.Recent...),
+	}
+	a.aiBotsMu.Unlock()
+	return out
+}
+
 func (a *App) deleteSiteAIBots(ctx context.Context, siteID int64) {
+	a.aiBotsFlushMu.Lock()
+	defer a.aiBotsFlushMu.Unlock()
+
+	a.aiBotsMu.Lock()
+	delete(a.aiBotsCache, siteID)
+	delete(a.aiBotsDirty, siteID)
+	a.aiBotsMu.Unlock()
+
 	_, _ = a.db.ExecContext(ctx, "DELETE FROM settings WHERE key=?", siteAIBotsKey(siteID))
 }
 
@@ -93,6 +121,9 @@ func normalizeBotPath(raw string) string {
 }
 
 func (a *App) recordAIBotHits(ctx context.Context, siteID int64, hits []aiBotHitInput) error {
+	if !a.plugin("bots", siteID) {
+		return nil
+	}
 	if len(hits) == 0 {
 		return nil
 	}
@@ -101,7 +132,7 @@ func (a *App) recordAIBotHits(ctx context.Context, siteID int64, hits []aiBotHit
 	a.aiBotsMu.Lock()
 	defer a.aiBotsMu.Unlock()
 
-	st := a.loadAIBotState(ctx, siteID)
+	st := a.loadAIBotStateLocked(ctx, siteID)
 	type bKey struct {
 		hour     int64
 		bot      string
@@ -184,16 +215,65 @@ func (a *App) recordAIBotHits(ctx context.Context, siteID int64, hits []aiBotHit
 		recent = recent[:aiBotsMaxRecent]
 	}
 
-	encoded, err := json.Marshal(aiBotState{Buckets: kept, Recent: recent})
-	if err != nil {
-		return err
+	a.aiBotsCache[siteID] = aiBotState{Buckets: kept, Recent: recent}
+	if a.aiBotsDirty == nil {
+		a.aiBotsDirty = make(map[int64]bool)
 	}
-	return a.setSetting(ctx, siteAIBotsKey(siteID), string(encoded))
+	a.aiBotsDirty[siteID] = true
+	return nil
+}
+
+func (a *App) flushAIBots(ctx context.Context) {
+	a.aiBotsFlushMu.Lock()
+	defer a.aiBotsFlushMu.Unlock()
+
+	type pendingBots struct {
+		siteID int64
+		state  aiBotState
+	}
+	a.aiBotsMu.Lock()
+	if len(a.aiBotsDirty) == 0 {
+		a.aiBotsMu.Unlock()
+		return
+	}
+	pending := make([]pendingBots, 0, len(a.aiBotsDirty))
+	for siteID := range a.aiBotsDirty {
+		cached := a.aiBotsCache[siteID]
+		pending = append(pending, pendingBots{
+			siteID: siteID,
+			state: aiBotState{
+				Buckets: append([]aiBotBucket(nil), cached.Buckets...),
+				Recent:  append([]aiBotSample(nil), cached.Recent...),
+			},
+		})
+	}
+	clear(a.aiBotsDirty)
+	a.aiBotsMu.Unlock()
+
+	for _, item := range pending {
+		encoded, err := json.Marshal(item.state)
+		if err == nil {
+			err = a.setSetting(ctx, siteAIBotsKey(item.siteID), string(encoded))
+		}
+		if err != nil {
+			a.aiBotsMu.Lock()
+			if _, exists := a.aiBotsCache[item.siteID]; exists {
+				if a.aiBotsDirty == nil {
+					a.aiBotsDirty = make(map[int64]bool)
+				}
+				a.aiBotsDirty[item.siteID] = true
+			}
+			a.aiBotsMu.Unlock()
+		}
+	}
 }
 
 // captureAIBotFromCollect best-effort logs AI crawler / scraper hits arriving on ingestion endpoints
 // without writing to events_v2 or ever delaying/failing the 202 response.
 func (a *App) captureAIBotFromCollect(r *http.Request, data map[string]json.RawMessage, ua string) {
+	if !a.plugin("bots", 0) {
+		return
+	}
 	bot, ok := eventingest.ClassifyGeneralBot(ua)
 	if !ok {
 		return
@@ -217,7 +297,7 @@ func (a *App) captureAIBotFromCollect(r *http.Request, data map[string]json.RawM
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	cached, found, err := a.lookupSite(ctx, domain, pageHost, epoch)
-	if err != nil || !found || !cached.matchesHost(pageHost) {
+	if err != nil || !found || !a.plugin("bots", cached.site.ID) || !cached.matchesHost(pageHost) {
 		return
 	}
 	var ipStr string
@@ -237,13 +317,16 @@ func (a *App) captureAIBotFromCollect(r *http.Request, data map[string]json.RawM
 }
 
 func (a *App) captureStealthCrawlerHit(r *http.Request, domain, pageHost, path string) {
+	if !a.plugin("bots", 0) {
+		return
+	}
 	a.mu.RLock()
 	epoch := a.epoch
 	a.mu.RUnlock()
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	cached, found, err := a.lookupSite(ctx, domain, pageHost, epoch)
-	if err != nil || !found || !cached.matchesHost(pageHost) {
+	if err != nil || !found || !a.plugin("bots", cached.site.ID) || !cached.matchesHost(pageHost) {
 		return
 	}
 	_ = a.recordAIBotHits(ctx, cached.site.ID, []aiBotHitInput{{
@@ -365,9 +448,10 @@ type aiBotReport struct {
 }
 
 func (a *App) buildAIBotsReport(ctx context.Context, site Site, rng Range, pageFilter string) aiBotReport {
-	a.aiBotsMu.Lock()
+	if !a.plugin("bots", site.ID) {
+		return aiBotReport{}
+	}
 	st := a.loadAIBotState(ctx, site.ID)
-	a.aiBotsMu.Unlock()
 
 	fromUnix := rng.From.Unix()
 	toUnix := rng.To.Unix()

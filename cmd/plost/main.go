@@ -27,6 +27,7 @@ func main() {
 	trusted := flag.String("trusted-proxies", "", "Comma-separated proxies and CDNs whose forwarding headers count: loopback, private (Docker, LAN), cloudflare, networks such as 203.0.113.0/24, or @file with one per line")
 	ipHeader := flag.String("client-ip-header", "", "Header a trusted proxy sets to the visitor's address alone, e.g. CF-Connecting-IP or Ali-CDN-Real-IP; by default X-Forwarded-For is read")
 	geoip := flag.String("geoip-db", "", "MaxMind-format database (GeoLite2 City or Country) you keep up to date yourself; without it Plost downloads and updates one (Settings → IP database)")
+	install := flag.Bool("install", false, "Choose a database in a local browser before creating the administrator (new -env-file required)")
 	configure := flag.Bool("configure", false, "Choose storage for a new installation and save to -env-file")
 	database := flag.String("database", "", "Storage engine: opendb, sqlite or postgres. Left out, an existing data directory keeps its engine and a new one uses opendb")
 	nativeLibrary := flag.String("opendb-library", "", "Native OpenDB shared-library path (or PLOST_OPENDB_LIBRARY); by default the library beside this program is used")
@@ -38,6 +39,9 @@ func main() {
 	if *showVersion {
 		fmt.Println("Plost", version)
 		return
+	}
+	if *install && *configure {
+		log.Fatal("Use either -install or -configure")
 	}
 	if *configure {
 		if err := runConfigure(*envFile, *data); err != nil {
@@ -71,19 +75,31 @@ func main() {
 		log.Fatal("-client-ip-header only applies behind a trusted proxy; add -trusted-proxies")
 	}
 	cfg := plost.Config{OpenDBLibrary: *nativeLibrary, DatabaseEngine: *database, DataDir: *data, Origin: *origin, TrustProxy: *proxy, TrustedProxies: trustedNets, TrustedProxyNames: trustedNames, ClientIPHeader: header, GeoIPPath: *geoip, Version: version, OutboundAllow: allow, EnvFile: *envFile}
-	if err := plost.DatabaseEnv(&cfg); err != nil {
-		log.Fatal(err)
-	}
 	if err := plost.EnvKeys(&cfg); err != nil {
 		log.Fatal(err)
 	}
-	app, err := plost.Open(cfg)
-	if err != nil {
-		log.Fatal("Cannot open Plost: ", err)
+	srv := &http.Server{Addr: *addr, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
+	if *install {
+		installer, err := newLocalInstaller(*addr, cfg)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer installer.close()
+		srv.Handler = installer
+		srv.RegisterOnShutdown(installer.stop)
+		log.Printf("Plost installation http://%s/install", *addr)
+	} else {
+		if err := plost.DatabaseEnv(&cfg); err != nil {
+			log.Fatal(err)
+		}
+		app, err := plost.Open(cfg)
+		if err != nil {
+			log.Fatal("Cannot open Plost: ", err)
+		}
+		defer app.Close()
+		srv.Handler = app.Handler()
+		srv.RegisterOnShutdown(app.BeginShutdown)
 	}
-	defer app.Close()
-	srv := &http.Server{Addr: *addr, Handler: app.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
-	srv.RegisterOnShutdown(app.BeginShutdown)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go func() {

@@ -59,6 +59,7 @@ func TestAuditFixesFaviconSaveDoesNotDeadlock(t *testing.T) {
 
 func TestAuditFixesBackupSettingsDestinationChangeRequiresKeys(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "cloud")
 	x.setup(t)
 	x.app.allowPrivateCloud = true
 	envPath := filepath.Join(t.TempDir(), ".env")
@@ -224,6 +225,7 @@ func TestAuditFixesExpiryStageAndHostFilter(t *testing.T) {
 
 func TestAuditFixesMCPValidationAndErrorSanitization(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "mcp")
 	x.setup(t)
 	x.addSite(t, "mcp.example")
 	key := createTestAPIKey(t, x, "mcp.example", "mcp")

@@ -21,6 +21,14 @@ const (
 	visitSQL   = "session_id"
 )
 
+// browserUserID is shared by collection and revenue attribution. The tracker
+// passes the original browser identifier to checkout, not the stored HMAC.
+func browserUserID(secret []byte, siteID int64, identity string) string {
+	h := hmac.New(sha256.New, secret)
+	h.Write([]byte(strconvID(siteID) + "|" + identity))
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 // sessionVisitorID hashes the address and user agent with the instance secret and the UTC month, so the raw address
 // is never stored and the same person cannot be followed from one month to the next.
 func (a *App) sessionVisitorID(site int64, ip, ua string, at time.Time) string {

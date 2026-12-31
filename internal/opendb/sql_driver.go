@@ -13,8 +13,16 @@ import (
 // OpenSQL owns one serialized native connection. A returned database/sql pool
 // must remain at one open connection; transaction and stream ownership is real.
 func OpenSQL(library, path string, create bool) (*sql.DB, error) {
+	// Reject an incompatible library before touching the database. Direct
+	// Open remains available for offline format/rollback checks.
+	api, err := load(library)
+	if err != nil {
+		return nil, err
+	}
+	if api.snapshotWithBudget == nil {
+		return nil, errSnapshotBudget
+	}
 	var native *DB
-	var err error
 	if create {
 		native, err = Create(library, path)
 	} else {

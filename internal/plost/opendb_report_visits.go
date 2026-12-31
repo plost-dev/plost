@@ -16,10 +16,19 @@ type nativeVisitQuery struct {
 	period, filters           string
 }
 type nativeVisitResult struct {
-	done chan struct{}
-	rows []nativeVisitRecord
-	err  error
+	done     chan struct{}
+	rows     []nativeVisitRecord
+	overflow bool
+	err      error
 }
+
+var errVisitCacheOverflow = errors.New("native visit cache row budget exceeded")
+
+func nativeVisitCacheLimit() int {
+	return max(250_000, int(nativeQueryBudget()/24))
+}
+
+var readVisitCacheLimit = nativeVisitCacheLimit
 type nativeVisitCache struct {
 	mu      sync.Mutex
 	results map[nativeVisitQuery]*nativeVisitResult
@@ -36,6 +45,9 @@ func (a *App) nativeVisitGroups(ctx context.Context, site int64, r Range, q url.
 	}
 	cache, _ := ctx.Value(nativeVisitCacheKey{}).(*nativeVisitCache)
 	if cache == nil {
+		if visit == nil {
+			return nil
+		}
 		return a.readNativeVisitGroups(ctx, site, r, q, func(n, first, last int64) error { visit(n, first, last); return nil })
 	}
 	watermark := int64(-1)
@@ -52,17 +64,23 @@ func (a *App) nativeVisitGroups(ctx context.Context, site int64, r Range, q url.
 	}
 	cache.mu.Unlock()
 	if leader {
-		result.err = a.readNativeVisitGroups(ctx, site, r, q, func(n, first, last int64) error {
-			// Three integer fields per group; keep the existing eight-million-row
-			// native retained-row budget rather than adding an unbounded Go cache.
-			if len(result.rows) >= 8_000_000 {
-				return errors.New("native visit cache row budget exceeded")
+		maxRows := readVisitCacheLimit()
+		err := a.readNativeVisitGroups(ctx, site, r, q, func(n, first, last int64) error {
+			if len(result.rows) >= maxRows {
+				return errVisitCacheOverflow
 			}
 			result.rows = append(result.rows, nativeVisitRecord{n, first, last})
 			return nil
 		})
-		if result.err != nil {
+		if errors.Is(err, errVisitCacheOverflow) {
+			result.overflow = true
 			result.rows = nil
+			result.err = nil
+		} else {
+			result.err = err
+			if result.err != nil {
+				result.rows = nil
+			}
 		}
 		close(result.done)
 	} else {
@@ -77,6 +95,15 @@ func (a *App) nativeVisitGroups(ctx context.Context, site int64, r Range, q url.
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if result.overflow {
+		if visit == nil {
+			return nil
+		}
+		return a.readNativeVisitGroups(ctx, site, r, q, func(n, first, last int64) error { visit(n, first, last); return nil })
+	}
+	if visit == nil {
+		return nil
 	}
 	for i, row := range result.rows {
 		if i%1024 == 0 {
@@ -97,7 +124,7 @@ func (a *App) primeNativeVisitCache(ctx context.Context, site int64, r Range, q 
 	ready, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = a.nativeVisitGroups(context.WithValue(child, nativeVisitReadyKey{}, ready), site, r, q, func(int64, int64, int64) {})
+		_ = a.nativeVisitGroups(context.WithValue(child, nativeVisitReadyKey{}, ready), site, r, q, nil)
 	}()
 	cleanup := func() { cancel(); <-done }
 	select {

@@ -319,6 +319,7 @@ func TestBackupScheduleDueRules(t *testing.T) {
 func TestBackupSettingsAPI(t *testing.T) {
 	f := newFakeS3(t)
 	x := newTestApp(t)
+	x.enablePlugins(t, "cloud")
 	x.useFakeS3(f)
 	for _, tc := range [][2]string{{"GET", "/api/backup/settings"}, {"PUT", "/api/backup/settings"}, {"POST", "/api/backup/cloud/test"}, {"POST", "/api/backup/cloud/scan"},
 		{"POST", "/api/backup/run"}, {"GET", "/api/backup/local"}, {"GET", "/api/backup/local/plost-go-20261031T000000Z-00000000.plostbk"}} {
@@ -382,6 +383,7 @@ func TestBackupSettingsAPI(t *testing.T) {
 func TestCloudTestReportsSafeErrors(t *testing.T) {
 	f := newFakeS3(t)
 	x := newTestApp(t)
+	x.enablePlugins(t, "cloud")
 	x.useFakeS3(f)
 	x.setup(t)
 	x.call(t, "PUT", "/api/backup/settings", f.settings(nil), 200)
@@ -413,6 +415,7 @@ func TestCloudTestReportsSafeErrors(t *testing.T) {
 func TestCloudBackupEndToEnd(t *testing.T) {
 	f := newFakeS3(t)
 	x := newTestApp(t)
+	x.enablePlugins(t, "cloud")
 	x.useFakeS3(f)
 	x.setup(t)
 	x.addSite(t, "example.com")
@@ -501,6 +504,7 @@ func TestFailedUploadIsReportedWithoutLeaks(t *testing.T) {
 	f := newFakeS3(t)
 	f.denyPut = true
 	x := newTestApp(t)
+	x.enablePlugins(t, "cloud")
 	x.useFakeS3(f)
 	x.setup(t)
 	x.call(t, "PUT", "/api/backup/settings", f.settings(map[string]any{"keep": 1}), 200)
@@ -591,6 +595,7 @@ func TestOneBackupAtATimeAndShutdown(t *testing.T) {
 func TestBackupKeysSavedToEnvFile(t *testing.T) {
 	f := newFakeS3(t)
 	x := newTestApp(t)
+	x.enablePlugins(t, "cloud")
 	x.useFakeS3(f)
 	x.app.cfg.BackupAccessKey, x.app.cfg.BackupSecretKey, x.app.cfg.BackupPassword = "", "", ""
 	env := filepath.Join(t.TempDir(), "plost.env")

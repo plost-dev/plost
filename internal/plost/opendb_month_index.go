@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"maps"
+	"math"
 	"runtime/debug"
 	"slices"
 	"sort"
@@ -54,10 +55,13 @@ type monthIndex struct {
 // Leave headroom on small personal installations that use a low -memory limit.
 func monthIndexBudget() int64 {
 	limit := debug.SetMemoryLimit(-1)
-	if limit > 0 && limit < 256<<20 {
-		return max(8<<20, limit/2)
+	if limit <= 0 || limit == math.MaxInt64 {
+		return 32 << 20
 	}
-	return min(768<<20, limit-limit/4)
+	if limit < 256<<20 {
+		return max(8<<20, limit/4)
+	}
+	return min(128<<20, limit/4)
 }
 
 var errMonthIndexSize = errors.New("calendar index size limit")

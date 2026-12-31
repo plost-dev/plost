@@ -27,6 +27,7 @@ func seedEventV2(t *testing.T, x *testApp, siteID int64, domain string, at int64
 
 func TestJourneysAndRetentionAccuracy(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "product")
 	x.setup(t)
 	x.addSite(t, "journey.example")
 	slug := makeShareSlug(t, x, "journey.example")
@@ -101,6 +102,7 @@ func TestJourneysAndRetentionAccuracy(t *testing.T) {
 
 func TestGEOFixAssetsGeneration(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "bots")
 	x.setup(t)
 	x.addSite(t, "geofix.example")
 
@@ -153,6 +155,7 @@ func TestGEOFixAssetsGeneration(t *testing.T) {
 
 func TestAnomalyDetectionAndAlerts(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "pulse", "notifications", "ai", "bots", "vitals")
 	x.setup(t)
 	x.addSite(t, "anom.example")
 
@@ -248,6 +251,7 @@ func TestAnomalyDetectionAndAlerts(t *testing.T) {
 
 func TestAskPlostToolCallingAndFallback(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "ai", "product")
 	x.setup(t)
 	x.addSite(t, "ask.example")
 
@@ -346,6 +350,7 @@ func TestAskPlostToolCallingAndFallback(t *testing.T) {
 
 func TestMCPReadOnlyToolsV2(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "mcp", "ai", "product", "bots", "vitals", "seo", "revenue", "pulse")
 	x.setup(t)
 	x.addSite(t, "mcpv2.example")
 	key := makeTestAPIKey(t, x, "mcpv2.example")
@@ -401,6 +406,7 @@ func TestAIConfigTestAndNormalizeEndpoint(t *testing.T) {
 	}
 
 	x := newTestApp(t)
+	x.enablePlugins(t, "ai")
 	x.setup(t)
 
 	var sawRetry atomic.Bool

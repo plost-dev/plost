@@ -126,6 +126,7 @@ func TestSEOGoogleBingYandexLiveSync(t *testing.T) {
 	defer srv.Close()
 
 	x := newTestApp(t)
+	x.enablePlugins(t, "seo", "mcp")
 	x.setup(t)
 	x.addSite(t, "seo.example")
 	env := filepath.Join(t.TempDir(), "seo.env")
@@ -228,6 +229,7 @@ func TestSEOPushCSVOrganicAndMCP(t *testing.T) {
 	defer srv.Close()
 
 	x := newTestApp(t)
+	x.enablePlugins(t, "seo", "mcp")
 	x.setup(t)
 	x.addSite(t, "seo2.example")
 	key := makeTestAPIKey(t, x, "seo2.example")

@@ -101,6 +101,7 @@ func (a *App) writeBackup(ctx context.Context, reason string) (string, error) {
 	a.mu.RLock()
 	s, err := a.loadSettings(ctx)
 	a.mu.RUnlock()
+	s.CloudEnabled = s.CloudEnabled && a.plugin("cloud", 0)
 	switch {
 	case err != nil:
 		return "", safeError("无法读取备份设置")
@@ -164,7 +165,7 @@ func (a *App) writeBackup(ctx context.Context, reason string) (string, error) {
 		_ = os.Remove(final + ".part")
 		return "", local
 	}
-	if s.CloudEnabled {
+	if s.CloudEnabled && a.plugin("cloud", 0) {
 		f, err := os.Open(final)
 		if err != nil {
 			return "", local
@@ -236,7 +237,7 @@ func (a *App) scheduleTick(now time.Time) {
 	s, err := a.loadSettings(ctx)
 	a.mu.RUnlock()
 	cancel()
-	if err != nil || s.Schedule == "off" || !backupDue(now, s) || !a.beginBackup() {
+	if err != nil || (s.Keep == 0 && !a.plugin("cloud", 0)) || s.Schedule == "off" || !backupDue(now, s) || !a.beginBackup() {
 		return
 	}
 	_, _ = a.runBackup(a.jobCtx, "schedule")
@@ -368,6 +369,9 @@ func (a *App) cloudTest(w http.ResponseWriter, r *http.Request) error {
 
 // savedCloud returns the stored destination for scanning and restoring; unsaved form values are never used.
 func (a *App) savedCloud(ctx context.Context) (cloudSettings, error) {
+	if !a.plugin("cloud", 0) {
+		return cloudSettings{}, pluginOff()
+	}
 	a.mu.RLock()
 	s, err := a.loadSettings(ctx)
 	a.mu.RUnlock()

@@ -1,8 +1,18 @@
 import { createRoot } from "react-dom/client"
 import { RouterProvider } from "@tanstack/react-router"
 import { getRouter } from "./router"
+import { InstallDatabase } from "./components/InstallDatabase"
+import { browserLocale, I18nProvider, loadLocale } from "./lib/i18n"
 import "./styles/app.css"
 
-const router=getRouter()
-declare module "@tanstack/react-router" {interface Register {router:typeof router}}
-createRoot(document.getElementById("root")!).render(<RouterProvider router={router}/> )
+declare module "@tanstack/react-router" {interface Register {router:ReturnType<typeof getRouter>}}
+const root = createRoot(document.getElementById("root")!)
+const install = document.querySelector<HTMLMetaElement>('meta[name="plost-install"]')
+if (install) {
+  const locale = browserLocale()
+  void loadLocale(locale).then(() => {
+    root.render(<I18nProvider locale={locale}><InstallDatabase limit={Number(install.content)} /></I18nProvider>)
+  })
+} else {
+  root.render(<RouterProvider router={getRouter()} />)
+}

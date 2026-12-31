@@ -11,8 +11,8 @@ html[data-theme="dark"] { --map-ocean: #242630; --map-empty: #3d4151; --map-bord
 .dashboard-health-inline::-webkit-scrollbar { display:none; }
 .health-inline-state { display:inline-flex; align-items:center; gap:6px; color:var(--color-gray-700); font-weight:500; }
 .health-inline-state i { width:7px; height:7px; border-radius:50%; background:var(--color-gray-400); }
-.health-inline-state.is-good i { background:var(--color-green-500); box-shadow:0 0 0 3px color-mix(in srgb,var(--color-green-500) 12%,transparent); }
-.health-inline-state.is-bad i { background:var(--color-red-500); box-shadow:0 0 0 3px color-mix(in srgb,var(--color-red-500) 12%,transparent); }
+.health-inline-state.is-good i { background:#1459e6; }
+.health-inline-state.is-bad i { background:var(--color-gray-900); }
 @media(max-width:767px) { .dashboard-health-inline { margin-inline-start:0; max-width:100%; } }
 .dash-identity > :first-child { flex:none; max-width:100%; }
 .dash-identity:has(.dash-active-filters) > :first-child { max-width:50%; }
@@ -84,7 +84,8 @@ html[data-theme="dark"] { --map-ocean: #242630; --map-empty: #3d4151; --map-bord
 .analytics-heading .analytics-title-icon { width:16px; height:16px; flex:none; color:var(--color-gray-500); }
 /* The same quiet line icon as the settings card titles. */
 .analytics-heading > span { font-size: var(--ui-text-caption); color: var(--color-gray-500); }
-.visitor-graph { padding: 8px 0 0; overflow: hidden; }
+.visitor-graph { padding: 8px 0 0; overflow: visible; }
+.motion-dropdown .app-dropdown-surface.squircle.trend-notes-dropdown { padding: 14px; box-shadow: 0 18px 44px -20px rgb(0 0 0 / .28); }
 .metric-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .metric-grid .metric-item { width: auto; margin: 0; padding: 0; border: 0; min-width: 0; }
 .trend-section { border-top: 1px solid var(--color-gray-100); padding: 16px var(--ui-card-padding) 8px; }

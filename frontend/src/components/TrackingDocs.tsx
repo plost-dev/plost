@@ -1,3 +1,4 @@
+import { usePlugins } from "~/lib/plugins"
 import { useEffect, useState, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { TrackingSnippet } from "./TrackingSnippet"
@@ -43,6 +44,8 @@ const Code = ({ children }: { children: string }) => <code className="squircle">
 
 export function TrackingDocs({ domain }: { domain: string }) {
   const { t } = useT()
+  const {config}=usePlugins()
+  const plugins=config.sites[domain] || []
   const [baseUrl, setBaseUrl] = useState("https://stats.example.com")
   useEffect(() => { setBaseUrl(window.location.origin) }, [])
 
@@ -71,10 +74,14 @@ export function TrackingDocs({ domain }: { domain: string }) {
             [<Code>data-api</Code>, optional, t("自定义上报地址，用于经自己的域名转发到 /api/event。")],
             [<Code>data-outbound</Code>, optional, t("设为 false 时不记录外链点击，默认记录。")],
             [<Code>data-file-downloads</Code>, optional, t("设为 false 时不记录文件下载，默认记录。")],
+            ...(plugins.includes("events") ? [
             [<Code>data-buttons</Code>, optional, t("设为 false 时不自动记录按钮点击，默认记录。")],
             [<Code>data-forms</Code>, optional, t("设为 false 时不自动记录表单提交，默认记录。")],
             [<Code>data-scroll</Code>, optional, t("设为 false 时不采集页面滚动深度，默认采集。")],
+            ] : []),
+            ...(plugins.includes("vitals") ? [
             [<Code>data-vitals</Code>, optional, t("设为 false 时不采集页面 Core Web Vitals 性能指标，默认采集。")],
+            ] : []),
           ]}
         />
       </Chapter>
@@ -87,9 +94,11 @@ export function TrackingDocs({ domain }: { domain: string }) {
             [<Code>404</Code>, t("页面标题包含 404 或 not found。"), <Code>path</Code>],
             [<Code>Outbound Link: Click</Code>, t("点击指向其他域名的链接（自动忽略 www. 前缀差异）。"), <Code>url</Code>],
             [<Code>File Download</Code>, t("点击 pdf、zip、csv、doc、xls、ppt、rar、7z、mp4、mp3、dmg、pkg、exe、msi、apk、deb、rpm、tgz、gz、epub 文件的链接。"), <Code>url</Code>],
+            ...(plugins.includes("events") ? [
             [<Code>Button Click</Code>, t("点击页面中的按钮或带有 data-plost-button 属性的链接，无需手动埋点。"), <Code>label, path</Code>],
             [<Code>Form Submit</Code>, t("提交页面中的表单，仅记录表单名称与路径，不读取任何输入内容。"), <Code>form, path</Code>],
             [<Code>Scroll Depth</Code>, t("离开或隐藏页面时上报最大阅读滚动百分比（10%–100%）。"), <Code>depth, path</Code>],
+            ] : []),
           ]}
         />
         <Rows rows={[
@@ -102,21 +111,21 @@ export function TrackingDocs({ domain }: { domain: string }) {
 
       <Chapter step={4} title={t("自定义事件")}>
         <TrackingSnippet
-          code={`// Record an event
+          code={plugins.includes("revenue") ? `// Record an event
 window.plost?.track("Signup")
 
 // Record an event with properties (include revenue/currency for ROI attribution)
 window.plost?.track("Purchase", { plan: "pro", revenue: 29, currency: "USD" })
 
 // Read the anonymous visitor id to attach to Stripe / Polar / Lemon Squeezy checkout metadata
-const visitorId = window.plost?.visitorId?.()`}
+const visitorId = window.plost?.visitorId?.()` : `window.plost?.track("Signup", { plan: "pro" })`}
           language="JavaScript"
         />
         <Rows rows={[
           { name: t("事件名称"), value: t("最长 255 字节。") },
           { name: t("属性数量"), value: t("每个事件最多 32 个。") },
           { name: t("属性名"), value: t("最长 300 字节。") },
-          { name: t("属性值"), value: t("字符串、数字、布尔值或 null；字符串超过 2000 字节会被截断（传 revenue 与 currency 可自动计入收入归因）。") },
+          { name: t("属性值"), value: !plugins.includes("revenue") ? t("字符串、数字、布尔值或 null，字符串最多 2000 字节。") : t("字符串、数字、布尔值或 null；字符串超过 2000 字节会被截断（传 revenue 与 currency 可自动计入收入归因）。") },
           { name: t("旧名称"), value: t("window.litestats.track 与 window.plost.track 相同。") },
         ]} />
       </Chapter>
@@ -187,7 +196,7 @@ const visitorId = window.plost?.visitorId?.()`}
       <Chapter step={7} title={t("读取统计数据")}>
         <Rows rows={[
           { name: t("认证"), value: <>{t("请求头带 Authorization: Bearer 加 API Key。")} <Link to="/settings/api" className="install-doc-link">{t("管理 API Key")}</Link></> },
-          { name: t("接口"), value: <><Code>/api/v1/stats</Code> <Code>/api/v1/metrics</Code> <Code>/api/v1/pages</Code> <Code>/api/v1/top</Code> <Code>/api/v1/badge.svg</Code> <Code>/api/v1/bot-hit</Code> <Code>/api/v1/revenue</Code> <Code>/api/v1/mcp</Code> <Code>/api/v1/openapi.json</Code></> },
+          { name: t("接口"), value: <><Code>/api/v1/stats</Code> <Code>/api/v1/metrics</Code> <Code>/api/v1/pages</Code> <Code>/api/v1/top</Code> <Code>/api/v1/badge.svg</Code> {plugins.includes("bots") && <Code>/api/v1/bot-hit</Code>} {plugins.includes("revenue") && <Code>/api/v1/revenue</Code>} {config.enabled.mcp && <Code>/api/v1/mcp</Code>} <Code>/api/v1/openapi.json</Code></> },
           { name: t("能力说明"), value: t("/api/v1/top 支持 15 个维度（含 channels、ai_sources、UTM 等）与看板筛选条件；详见 /api/v1/openapi.json。") },
         ]} />
       </Chapter>

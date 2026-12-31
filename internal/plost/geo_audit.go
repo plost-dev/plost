@@ -73,6 +73,9 @@ func siteGEOAuditKey(siteID int64) string {
 }
 
 func (a *App) loadGEOAudit(ctx context.Context, siteID int64) *geoAuditReport {
+	if !a.plugin("bots", siteID) {
+		return nil
+	}
 	raw := a.setting(ctx, siteGEOAuditKey(siteID), "")
 	if raw == "" {
 		return nil

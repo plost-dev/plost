@@ -42,6 +42,7 @@ func TestRestoreReloadsGoogleMapsWithoutRestoringEnvKeys(t *testing.T) {
 	for _, enabled := range []bool{true, false} {
 		t.Run(map[bool]string{true: "enabled", false: "disabled"}[enabled], func(t *testing.T) {
 			x := newTestApp(t)
+			x.enablePlugins(t, "maps")
 			x.setup(t)
 			a := x.app
 			env := filepath.Join(t.TempDir(), "plost.env")

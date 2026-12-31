@@ -132,7 +132,11 @@ func decryptBackup(w io.Writer, r io.Reader, password string) error {
 }
 
 func (a *App) snapshot(ctx context.Context, path string) error {
- if a.cfg.DatabaseEngine=="opendb" { return a.openDBSnapshot(ctx,path) }
+	a.flushVitals(ctx)
+	a.flushAIBots(ctx)
+	if a.cfg.DatabaseEngine == "opendb" {
+		return a.openDBSnapshot(ctx, path)
+	}
 	if a.cfg.DatabaseEngine == "postgres" {
 		return postgresSnapshot(ctx, a.rdb, path)
 	}
@@ -322,7 +326,7 @@ func (a *App) readBackupUpload(w http.ResponseWriter, r *http.Request) (upload, 
 	if err := validateDatabase(r.Context(), p); err != nil {
 		return upload{}, failure(400, err.Error())
 	}
-	if a.cfg.DatabaseEngine == "postgres" || a.cfg.DatabaseEngine=="opendb" {
+	if a.cfg.DatabaseEngine == "postgres" || a.cfg.DatabaseEngine == "opendb" {
 		a.mu.RLock()
 		err := preparePostgresRestore(r.Context(), a.db, p)
 		a.mu.RUnlock()
@@ -455,7 +459,15 @@ func (a *App) restoreBackup(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) replaceDatabase(ctx context.Context, incoming, safety string) error {
 	previousGeoSource, _, _ := a.geoSettings(ctx)
- if a.cfg.DatabaseEngine=="opendb" {if err:=a.replaceOpenDB(ctx,incoming);err!=nil{return err};a.epoch++;a.clearBackupTickets();a.reloadRestoredState(previousGeoSource);return nil}
+	if a.cfg.DatabaseEngine == "opendb" {
+		if err := a.replaceOpenDB(ctx, incoming); err != nil {
+			return err
+		}
+		a.epoch++
+		a.clearBackupTickets()
+		a.reloadRestoredState(previousGeoSource)
+		return nil
+	}
 	if a.cfg.DatabaseEngine == "postgres" {
 		key, err := restorePostgres(ctx, a.db, incoming)
 		if err != nil {

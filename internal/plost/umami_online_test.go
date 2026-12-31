@@ -42,6 +42,7 @@ func (f *fakeUmamiConn) Close() { f.closed = true }
 func onlineUmamiApp(t *testing.T, conn *fakeUmamiConn) *testApp {
 	t.Helper()
 	x := newTestApp(t)
+	x.enablePlugins(t, "import")
 	x.setup(t)
 	x.app.openUmami = func(context.Context, string) (umamiConnection, error) { return conn, nil }
 	return x
@@ -236,6 +237,7 @@ func TestOnlineUmamiImportRejectsBadInput(t *testing.T) {
 	x.call(t, "POST", "/api/import/umami/connect", map[string]any{"url": "mysql://root@localhost/umami"}, 400)
 	// Signed-out requests see nothing.
 	y := newTestApp(t)
+	y.enablePlugins(t, "import")
 	y.call(t, "GET", "/api/import/umami", nil, 401)
 }
 

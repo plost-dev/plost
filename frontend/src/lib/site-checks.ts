@@ -35,6 +35,6 @@ export type SiteCheckReport = {
   latest: HttpCheck | null
   checks: HttpCheck[]
   /** One entry per calendar day in the site's timezone, oldest first; percent is null without checks. */
-  uptime?: {days: UptimeDay[]}
+  uptime?: {days: UptimeDay[]; onlineSeconds?: number}
   now: string
 }

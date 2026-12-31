@@ -23,7 +23,7 @@ type Range struct {
 	Period string    `json:"period"`
 	// A dashboard snapshot can end before the last calendar bucket in a custom range.
 	eventCutoff int64
-	maxEventID  *int64 // Last committed event when this minute was counted, including delayed arrivals.
+	maxEventID  *int64 // Last committed event when this report was counted, including delayed arrivals.
 }
 
 func (r Range) asOf(t time.Time) Range {
@@ -265,7 +265,22 @@ func (a *App) rows(ctx context.Context, site int64, r Range, q url.Values, colum
 	if column == "country_code" {
 		limit = "300"
 	}
-	rows, err := a.rdb.QueryContext(ctx, "SELECT "+column+","+metric+" AS n FROM events_v2 WHERE "+w+" GROUP BY "+column+" ORDER BY n DESC,"+column+" LIMIT "+limit, args...)
+	if a.isOpenDB() {
+		n := 50
+		if column == "country_code" {
+			n = 300
+		}
+		extra := " AND name='pageview'"
+		if events {
+			extra = " AND name<>'pageview'"
+		}
+		return a.nativeRanking(ctx, site, r, q, column, extra, !pageviews && !events, n)
+	}
+	table := "events_v2"
+	if a.isSQLite() {
+		table = sqliteFilterTable(q)
+	}
+	rows, err := a.rdb.QueryContext(ctx, "SELECT "+column+","+metric+" AS n FROM "+table+" WHERE "+w+" GROUP BY "+column+" ORDER BY n DESC,"+column+" LIMIT "+limit, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -322,19 +337,7 @@ func seriesBounds(start, end time.Time, interval string) ([]time.Time, bool, err
 }
 
 func (a *App) series(ctx context.Context, site int64, r Range, q url.Values) ([]Point, error) {
-	start := r.From
-	if r.Period == "all" {
-		var earliest sql.NullInt64
-		if err := a.rdb.QueryRowContext(ctx, "SELECT min(timestamp) FROM events_v2 WHERE site_id=?", site).Scan(&earliest); err != nil {
-			return nil, err
-		}
-		if !earliest.Valid {
-			return []Point{}, nil
-		}
-		t := time.Unix(earliest.Int64, 0).In(start.Location())
-		start = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
-	}
-	bounds, _, err := seriesBounds(start, r.To, q.Get("interval"))
+	bounds, err := a.reportBounds(ctx, site, r, q)
 	if err != nil {
 		return nil, err
 	}
@@ -439,35 +442,119 @@ func (a *App) computeReport(ctx context.Context, site Site, rng Range, q url.Val
 	if ctx.Value(reportObserverKey{}) != nil {
 		ctx = context.WithValue(ctx, reportEngineKey{}, a.cfg.DatabaseEngine)
 	}
+	var work *historyUpdate
+	var calendarReady bool
+	sqliteAll := a.isSQLite() && rng.Period == "all"
+	longNative := a.isOpenDB() && (rng.Period == "all" || rng.To.Sub(rng.From) > 26*time.Hour)
 	if a.cfg.DatabaseEngine == "opendb" {
 		var err error
 		rng, err = a.nativeFrozenRange(ctx, rng)
 		if err != nil {
 			return Report{}, err
 		}
-		ctx = withNativeVisitCache(ctx)
-		cleanup, err := a.primeNativeVisitCache(ctx, site.ID, rng, q)
+		if !longNative {
+			ctx = withNativeVisitCache(ctx)
+			cleanup, err := a.primeNativeVisitCache(ctx, site.ID, rng, q)
+			if err != nil {
+				return Report{}, err
+			}
+			defer cleanup()
+		}
+		calendarReady = rng.Period == "all" && q.Get("ui") == "1" && rng.maxEventID != nil && *rng.maxEventID > 0 && *rng.maxEventID/4 < nativeQueryBudget()/2
+		if calendarReady {
+			ctx, work, err = a.startHistory(ctx, site.ID, rng, q, historyFull)
+			if err != nil {
+				return Report{}, err
+			}
+		}
+		if work == nil || !work.reusePages && work.coldRows["country_code"] == nil {
+			ctx = a.withNativeDimensions(ctx, site.ID, rng, q, nativeQueryBudget())
+			dimensionsCleanup, err := a.primeNativeDimensions(ctx, site.ID, rng, q)
+			if err != nil {
+				return Report{}, err
+			}
+			defer dimensionsCleanup()
+		}
+	}
+	var panels map[string]any
+	if sqliteAll {
+		var err error
+		rng, err = a.frozenRange(ctx, rng)
 		if err != nil {
 			return Report{}, err
 		}
-		defer cleanup()
-		ctx = a.withNativeDimensions(ctx, site.ID, rng, q, 768<<20)
-		dimensionsCleanup, err := a.primeNativeDimensions(ctx, site.ID, rng, q)
-		if err != nil {
-			return Report{}, err
-		}
-		defer dimensionsCleanup()
 	}
 	result := Report{Site: site, Range: rng}
+	if sqliteAll {
+		// The calendar and rankings share the same event cutoff. Bound the
+		// number of scans irrespective of the number of standard dimensions.
+		err := parallel(ctx, func(ctx context.Context) (err error) {
+			result.Overview, result.Series, err = a.sqliteCalendar(ctx, site.ID, rng, q)
+			return
+		}, func(ctx context.Context) (err error) {
+			panels, err = a.sqliteRankings(ctx, site.ID, rng, q, nil)
+			return
+		})
+		if err != nil {
+			return Report{}, err
+		}
+		calendarReady = true
+	} else if work != nil && work.ready {
+		if work.reusePages {
+			result = work.next.panels
+			result.Site, result.Range = site, rng
+		} else if work.next.ends != nil {
+			ctx = a.withHistoryEnds(ctx, site.ID, rng, q, work.next.ends)
+		}
+		result.Overview, result.Series = work.calendar()
+	} else if calendarReady {
+		var err error
+		ctx, result.Overview, result.Series, err = a.historyCalendar(ctx, site.ID, rng, q)
+		if err != nil {
+			return Report{}, err
+		}
+	}
 	tasks := []func(context.Context) error{
-		func(ctx context.Context) (err error) { result.Overview, err = a.overview(ctx, site.ID, rng, q); return },
-		func(ctx context.Context) (err error) { result.Series, err = a.series(ctx, site.ID, rng, q); return },
-		func(ctx context.Context) (err error) { result.Regions, err = a.regions(ctx, site.ID, rng, q); return },
-		func(ctx context.Context) (err error) { result.Cities, err = a.cities(ctx, site.ID, rng, q); return },
+		func(ctx context.Context) (err error) {
+			if longNative || sqliteAll {
+				if !calendarReady {
+					result.Overview, result.Series, err = a.reportCalendar(ctx, site.ID, rng, q)
+				}
+				if err == nil {
+					result.Overview.Online, err = a.onlineNow(ctx, site.ID, q)
+				}
+			} else {
+				result.Overview, err = a.overview(ctx, site.ID, rng, q)
+			}
+			return
+		},
+		func(ctx context.Context) (err error) {
+			if rows, ok := panels["region"].([]RegionRow); ok {
+				result.Regions = rows
+			} else if work == nil || !work.reusePages || work.changedGeo {
+				result.Regions, err = a.regions(ctx, site.ID, rng, q)
+			}
+			return
+		},
+		func(ctx context.Context) (err error) {
+			if rows, ok := panels["city"].([]CityRow); ok {
+				result.Cities = rows
+			} else if work == nil || !work.reusePages || work.changedGeo {
+				result.Cities, err = a.cities(ctx, site.ID, rng, q)
+			}
+			return
+		},
+	}
+	if !longNative && !sqliteAll {
+		tasks = append(tasks, func(ctx context.Context) (err error) { result.Series, err = a.series(ctx, site.ID, rng, q); return })
 	}
 	if rng.Period != "all" {
 		prev := previousReportRange(rng)
 		tasks = append(tasks, func(ctx context.Context) (err error) {
+			if longNative {
+				result.Previous, _, err = a.boundedCalendar(ctx, site.ID, prev, q, nil)
+				return
+			}
 			result.Previous, err = a.rangeOverview(ctx, site.ID, prev, q)
 			return
 		})
@@ -479,6 +566,19 @@ func (a *App) computeReport(ctx context.Context, site Site, rng Range, q url.Val
 	}{
 		{"referrer_source", &result.Sources, false, false}, {"pathname", &result.Pages, true, false}, {"country_code", &result.Countries, false, false}, {"browser", &result.Browsers, false, false}, {"os", &result.OS, false, false}, {"device", &result.Devices, false, false}, {"language", &result.Languages, false, false}, {"screen", &result.Screens, false, false}, {"name", &result.Events, false, true},
 	} {
+		if rows, ok := panels[v.col].([]Row); ok {
+			*v.out = rows
+			continue
+		}
+		if work != nil {
+			if v.events && work.reuseEvents {
+				result.Events = work.next.panels.Events
+				continue
+			}
+			if !v.events && work.reusePages {
+				continue
+			}
+		}
 		tasks = append(tasks, func(ctx context.Context) (err error) {
 			*v.out, err = a.rows(ctx, site.ID, rng, q, v.col, v.pv, v.events)
 			return
@@ -491,6 +591,9 @@ func (a *App) computeReport(ctx context.Context, site Site, rng Range, q url.Val
 		})
 	}
 	err := parallel(ctx, tasks...)
+	if err == nil {
+		a.publishHistory(work, result)
+	}
 	return result, err
 }
 
@@ -1077,4 +1180,31 @@ func (a *App) liveCountries(ctx context.Context, site int64, q url.Values) ([]Ro
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+func (a *App) reportBounds(ctx context.Context, site int64, r Range, q url.Values) ([]time.Time, error) {
+	start := r.From
+	if r.Period == "all" {
+		var earliest sql.NullInt64
+		// A backfill committed after the snapshot must not move the chart's first day.
+		query := "SELECT min(timestamp) FROM events_v2 WHERE site_id=?"
+		args := []any{site}
+		if r.maxEventID != nil {
+			query += " AND id<=?"
+			args = append(args, *r.maxEventID)
+		}
+		if err := a.rdb.QueryRowContext(ctx, query, args...).Scan(&earliest); err != nil {
+			return nil, err
+		}
+		if !earliest.Valid {
+			return nil, nil
+		}
+		t := time.Unix(earliest.Int64, 0).In(start.Location())
+		start = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+	}
+	bounds, _, err := seriesBounds(start, r.To, q.Get("interval"))
+	if err != nil {
+		return nil, err
+	}
+	return bounds, nil
 }

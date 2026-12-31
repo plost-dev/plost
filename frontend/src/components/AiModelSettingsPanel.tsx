@@ -124,7 +124,7 @@ export function AiModelSettingsPanel() {
               <input
                 required={enabled}
                 type="url"
-                className="squircle input"
+                className="squircle input font-mono"
                 value={baseUrl}
                 onChange={e => setBaseUrl(e.target.value)}
                 placeholder="https://api.openai.com/v1"

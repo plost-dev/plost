@@ -42,9 +42,9 @@
 - **分享。** 公开仪表盘开关，以及每个站点一条可关闭的只读链接。只读 API Key 读同一组数字。
 - **登录。** 密码、验证器两步验证和恢复码、Passkey。
 - **备份。** 加密的 `.plostbk`（scrypt 与 AES-256-GCM），手动或定时，可选上传到 Cloudflare R2 或 S3。恢复前先留一份当前数据库。
-- **界面。** 六种语言、深色和浅色、四种强调色，手机上同样可用。语言按钮在页脚：未登录记在浏览器，登录后记在账号。
+- **界面。** 十二种语言、深色和浅色、四种强调色，手机上同样可用。语言按钮在页脚：未登录记在浏览器，登录后记在账号。
 
-没有漏斗、留存、关键词排名，也没有多账号团队。
+默认界面保持精简；收入分析、转化目标与漏斗、留存与路径、异常与标注、自动事件、Web Vitals、AI 分析、AI 爬虫与 GEO、搜索引擎与 SEO、通知推送、第三方地图、数据导入、云备份和 MCP 作为内置可选插件默认关闭，可在「设置 → 插件管理」按需启用。没有多账号团队。
 
 ## 三步开始
 
@@ -61,13 +61,17 @@ cd plost
 go build -trimpath -ldflags='-s -w' -o plost ./cmd/plost
 cp ../OpenDB/target/release/libopendb_ffi.* .
 
-# 3. 启动
-./plost -listen 127.0.0.1:3101 -data ./data
+# 3. 首次在本机安装
+./plost -install -listen 127.0.0.1:3101 -data ./data -env-file ./plost.env
 ```
+
+按所有网站的日均浏览量合计，**不超过 10,000 PV 推荐 OpenDB，超过 10,000 PV 推荐 PostgreSQL**。不确定可以留空，默认选中 OpenDB，也可以手动改选。以后启动用 `./plost -data ./data -env-file ./plost.env`，去掉 `-install`。
+
+使用 OpenDB 升级时，请同时更新 Plost 程序和配套原生库。Plost 会在打开 SQL 数据库前检查 `odb_read_snapshot_with_budget` 接口。旧库缺少该接口时无法限制读快照保留的内存，程序会停止启动。
 
 不想装 Rust 的话，`./plost -database sqlite -listen 127.0.0.1:3101 -data ./data` 用内置的 SQLite，只需要上面的 Go 编译。
 
-打开 <http://127.0.0.1:3101>，创建管理员，再添加网站。密码至少 8 个字符，不限制字符类型，最长 72 字节（bcrypt 的上限）。这个账号创建之后，`/setup` 就不再开放。
+打开 <http://127.0.0.1:3101/install>，选择数据库，创建管理员，再添加网站。密码至少 8 个字符，不限制字符类型，最长 72 字节（bcrypt 的上限）。这个账号创建之后，`/setup` 就不再开放。
 
 仓库不提供预编译的发布包。[从源码构建](#从源码构建)是取得程序的方式，`./build.sh` 会打出 Linux 和 macOS 的二进制。
 
@@ -85,7 +89,7 @@ cp ../OpenDB/target/release/libopendb_ffi.* .
 
 OpenDB 的库放在 `plost` 程序旁边或当前目录就能找到。放在别处时用 `-opendb-library /绝对路径/libopendb_ffi.so` 或 `PLOST_OPENDB_LIBRARY` 指定。找不到库时程序停止并说明原因，不会悄悄改用别的引擎。库请从 OpenDB 的 `main` 分支构建，并和 Plost 一起更新：旧库可能打不开新库写出的数据库文件。
 
-`./plost -configure -env-file ./plost.env -data ./data` 会问几个关于预计规模和负载的问题，给出建议（多数安装建议 OpenDB，每年约 50 GB 以上或并发很高时建议 PostgreSQL），并把选择写进 env 文件。之后用相同的 `-env-file` 和 `-data` 启动。
+`-install` 仅限可信本机回环地址，需使用新数据目录和未创建的配置文件。选 PostgreSQL 时请准备专用空数据库。服务器或需要高级连接选项时，可用终端向导 `./plost -configure -env-file ./plost.env -data ./data`。两个向导都会把选择写入私有配置文件，之后用相同的 `-env-file` 和 `-data` 启动。
 
 更换引擎不会搬数据。请用新的数据目录再导入备份，或用 `plost-migrate-opendb` 把 SQLite 安装转成 OpenDB。详见[数据库指南](docs/guide.md#选择数据库)和 [OpenDB 部署与迁移](docs/opendb.md)。
 
@@ -103,7 +107,7 @@ Plost 听在本机，TLS 放在前面。`-origin` 写成对外的地址，登录
 
 [`deploy/plost.service`](deploy/plost.service) 是 systemd 单元（用户 `plost`，数据目录 `/var/lib/plost`，env 文件 `/etc/plost/plost.env`）。[`deploy/Caddyfile`](deploy/Caddyfile) 是对应的 Caddy 配置。nginx 或其他代理同样可用：把站点转过去，并原样转发 `/api/send`、`/api/event` 和 `/e`，追踪请求才到得了。
 
-仓库里没有 Docker 镜像，也没有 compose 文件。二进制是静态链接（`CGO_ENABLED=0`），可以放进你自己写的容器。目前支持的方式是二进制加反向代理。
+仓库不发布预构建 Docker 镜像；官方支持的方式是二进制加反向代理。二进制是静态链接（`CGO_ENABLED=0`），如需自行构建 SQLite 容器，可参考 [deploy/Dockerfile](deploy/Dockerfile) 与 [deploy/docker-compose.yml](deploy/docker-compose.yml)（使用 OpenDB 需同时将原生库打入镜像）。
 
 ### 访客 IP 与代理
 
@@ -119,6 +123,7 @@ Plost 听在本机，TLS 放在前面。`-origin` 写成对外的地址，登录
 
 | 参数 | 默认 | |
 | --- | --- | --- |
+| `-install` | `false` | 在本机浏览器中选择数据库，然后创建管理员 |
 | `-configure` | `false` | 选择数据库、写入配置后退出 |
 | `-database` | 空 | `opendb`、`sqlite` 或 `postgres`。留空时，已有数据目录沿用原引擎，新目录用 `opendb` |
 | `-opendb-library` | 空 | OpenDB 原生库的路径。留空时用程序旁边的那一个 |
@@ -165,6 +170,12 @@ Plost 听在本机，TLS 放在前面。`-origin` 写成对外的地址，登录
 
 不要提交或公开这个目录。里面有账号、会话和统计。
 
+## 可选插件
+
+在**设置 → 插件管理**安装并启用随程序提供的扩展模块。全新安装以及此前未保存插件选择的升级，默认不安装任何插件。升级后请检查既有集成配置，尤其是定时云备份上传、通知推送与收入上报；本地备份与基础流量统计始终可用。暂停或卸载插件会保留已有配置与历史数据。站点监控属于站点设置中的独立开关。
+
+如需通过站点 API 接入外部工具或贡献内置插件，见[插件开发指南](docs/plugin-development.md)。
+
 ## 加上追踪脚本
 
 放进网站的 `<head>`，只放一次：
@@ -201,7 +212,7 @@ Plost 听在本机，TLS 放在前面。`-origin` 写成对外的地址，登录
 
 ## HTTP API
 
-在**设置 → API** 申请 Key。形式是 `plst_` 加 48 位十六进制，只存哈希，完整内容只显示一次。一把 Key 只读一个站点。
+在**设置 → API** 申请 Key。形式是 `plst_` 加 48 位十六进制，只存哈希，完整内容只显示一次。一把 Key 只读一个站点。启用收入分析或 AI 爬虫插件后，站点 Key 也可用于提交对应记录。
 
 ```sh
 curl --fail-with-body 'https://stats.example.com/api/v1/stats?period=summary' \
@@ -297,7 +308,7 @@ Plost 是小的那一种：一个程序、一个数据库、一个主人。口�
 
 ## 界面语言
 
-界面保留简体中文、繁体中文、英文、日文、韩文、俄文六种语言。简体中文是原文，英文和其他语言文件翻译它。什么都没保存时，按浏览器语言选择（读的是 `navigator.languages`，不看 `Accept-Language` 头）。英文浏览器进英文，中文浏览器进中文，认不出的语言用简体中文。页脚的语言按钮马上切换。创建管理员时，当时屏幕上的语言会写进账号，进入后台后不会跳回中文。繁体中文用 OpenCC 生成，不要手改 `frontend/src/locales/zh-TW.json`。
+界面提供十二种语言：简体中文、繁体中文、英文、日文、韩文、俄文、德文、法文、西班牙文、印尼文、泰文、越南文。简体中文是原文，英文和其他语言文件翻译它。什么都没保存时，按浏览器语言选择（读的是 `navigator.languages`，不看 `Accept-Language` 头）。英文浏览器进英文，中文浏览器进中文，认不出的语言用简体中文。页脚的语言按钮马上切换。创建管理员时，当时屏幕上的语言会写进账号，进入后台后不会跳回中文。繁体中文用 OpenCC 生成，不要手改 `frontend/src/locales/zh-TW.json`。
 
 ## 许可证
 

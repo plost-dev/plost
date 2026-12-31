@@ -1,7 +1,32 @@
+import { useEffect, useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
+import { readLastSiteDomain, useHeaderPortal } from "~/components/Shell"
+import { SiteSwitcher } from "~/components/SiteSwitcher"
 import { UIIcon } from "~/components/UIIcon"
-import { SiteFavicon } from "~/components/SiteFavicon"
 import { useT } from "~/lib/i18n"
-import type { ReactNode } from "react"
+import { getCachedSiteDomains, refreshSiteDomains, type CachedSiteIdentity } from "~/lib/site-domains-cache"
+import type { SiteSettingsRouteTo } from "~/lib/site-switch-target"
+
+/** Resolves the active or last-visited site domain for settings header navigation and sidebar links. */
+export function useSettingsSiteDomain(currentDomain?: string): string {
+  const [sites, setSites] = useState<CachedSiteIdentity[]>(getCachedSiteDomains)
+
+  useEffect(() => {
+    let active = true
+    void refreshSiteDomains()
+      .then((list) => {
+        if (active) setSites(list)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [currentDomain])
+
+  const lastDomain = readLastSiteDomain()
+  const hasLast = lastDomain && sites.some(site => site.domain === lastDomain)
+  return currentDomain || (hasLast ? lastDomain : sites[0]?.domain || "")
+}
 
 /** Header contract for management pages; analytics keeps its own toolbar. */
 export function ManagementHeader({title,description,icon,children}: {title:ReactNode;description?:string;icon?:string;children?:ReactNode}) {
@@ -10,21 +35,39 @@ export function ManagementHeader({title,description,icon,children}: {title:React
 
 export function SettingsHeader({
   title,
-  domain,
-  name,
   back,
-  iconVersion = 0,
+  siteDomain,
+  siteName,
+  iconVersion,
+  settingsRoute,
 }: {
   title: string
-  domain?: string
-  name?: string
   back: ReactNode
-  /** When the site's uploaded icon last changed, so the icon beside the address is current. */
+  siteDomain?: string
+  siteName?: string
+  /** When the site's uploaded icon last changed, so the top-bar icon is current. */
   iconVersion?: number
+  settingsRoute?: SiteSettingsRouteTo
 }) {
   const { t } = useT()
-  const display = domain ? (name && name.toLowerCase() !== domain.toLowerCase() ? `${name} (${domain})` : domain) : ""
+  const portal = useHeaderPortal()
   return (
-    <ManagementHeader icon="settings" title={domain ? <span className="site-settings-title"><span>{t(title)}</span><span className="site-settings-domain"><SiteFavicon domain={domain} version={iconVersion} className="site-settings-favicon"/><span>{display}</span></span></span> : t(title || "")}>{back}</ManagementHeader>
+    <>
+      {portal.left && siteDomain
+        ? createPortal(
+            <>
+              <span className="site-header-sep" aria-hidden="true">/</span>
+              <SiteSwitcher
+                domain={siteDomain}
+                siteName={siteName}
+                iconVersion={iconVersion}
+                settingsRoute={settingsRoute || "/sites/$domain/settings"}
+              />
+            </>,
+            portal.left,
+          )
+        : null}
+      <ManagementHeader icon="settings" title={t(title || "")}>{back}</ManagementHeader>
+    </>
   )
 }

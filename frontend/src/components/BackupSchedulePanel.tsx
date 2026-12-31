@@ -1,3 +1,4 @@
+import { usePlugins } from "~/lib/plugins"
 import { Select } from "~/components/Select"
 import { useCallback, useEffect, useState } from "react"
 import { Tile } from "./Tile"
@@ -41,6 +42,7 @@ export function BackupSchedulePanel() {
   const [secrets, setSecrets] = useState<Secrets>(NO_SECRETS)
   const [loadError, setLoadError] = useState("")
   const [local, setLocal] = useCachedState<BackupFile[]>("backupLocal", [])
+  const cloudPlugin=!!usePlugins().config.enabled.cloud
   const [cloud, setCloud] = useState<BackupFile[] | null>(null)
   const [connection, setConnection] = useState<{ bucket: string } | null>(null)
   const [connectionError, setConnectionError] = useState("")
@@ -73,7 +75,7 @@ export function BackupSchedulePanel() {
   useEffect(() => { if (loaded) void loadLocal() }, [loaded, running, attempt, loadLocal])
 
   if (!saved || !form) {
-    return <Tile icon="cloud" id="storage" title={t("对象存储")}>
+    return <Tile icon="clock" id="schedule" title={t("自动备份")}>
       {loadError ? <p role="alert" className="squircle settings-feedback is-error">{t(loadError)}</p> : <p className="settings-hint">{t("加载中…")}</p>}
     </Tile>
   }
@@ -123,7 +125,7 @@ export function BackupSchedulePanel() {
   return <>
     <SettingsForm onSubmit={save}>
       <fieldset disabled={!!busy || restorePending} className="backup-form-fields">
-        <Tile icon="cloud" brand={form.provider === "r2" ? "cloudflare" : undefined} id="storage" title={t("对象存储")}
+        {cloudPlugin && <Tile icon="cloud" brand={form.provider === "r2" ? "cloudflare" : undefined} id="storage" title={t("对象存储")}
           actions={<Toggle checked={form.cloudEnabled} onChange={next => set("cloudEnabled", next)} labelFirst>{t("每次备份后上传到云存储")}</Toggle>}>
           <div className="backup-fields">
             <Field label={t("存储服务")}>
@@ -135,7 +137,7 @@ export function BackupSchedulePanel() {
               <input className="squircle input" maxLength={63} value={form.bucket} placeholder="plost-backups" autoCapitalize="none" spellCheck={false} onChange={e => set("bucket", e.target.value)} />
             </Field>
             <Field wide label={t("服务地址（Endpoint）")} hint={form.provider === "r2" ? t("在 R2 存储桶概览中复制 S3 API 地址；不要填写公开访问域名。") : t("标准 Amazon S3 可留空；使用自定义地址时请填写完整的 HTTPS 地址。")}>
-              <input className="squircle input" type="url" required={form.provider === "r2" && form.cloudEnabled} maxLength={2048} value={form.endpoint} placeholder={form.provider === "r2" ? "https://<ACCOUNT_ID>.r2.cloudflarestorage.com" : "https://s3.us-east-1.amazonaws.com"} autoCapitalize="none" spellCheck={false} onChange={e => set("endpoint", e.target.value)} />
+              <input className="squircle input font-mono" type="url" required={form.provider === "r2" && form.cloudEnabled} maxLength={2048} value={form.endpoint} placeholder={form.provider === "r2" ? "https://<ACCOUNT_ID>.r2.cloudflarestorage.com" : "https://s3.us-east-1.amazonaws.com"} autoCapitalize="none" spellCheck={false} onChange={e => set("endpoint", e.target.value)} />
             </Field>
             <Field label={t("区域（Region）")}>
               <input className="squircle input" title={form.provider === "r2" ? t("R2 使用 auto，系统自动选择区域。") : t("填写存储桶所在的 AWS 区域，例如 us-east-1。")} maxLength={64} readOnly={form.provider === "r2"} value={form.region} placeholder="us-east-1" spellCheck={false} onChange={e => set("region", e.target.value)} />
@@ -173,7 +175,7 @@ export function BackupSchedulePanel() {
           </div>
           {connection ? <div role="status" className="squircle backup-connection-result"><UIIcon name="check" /><div className="min-w-0"><strong>{t("连接成功，可以读取备份目录")}</strong><p>{t("已验证 {0} 的读取权限，未上传或删除文件。", { 0: connection.bucket })}</p><p>{t("上传权限将在执行备份时验证。")}</p></div></div> : null}
           {connectionError ? <p role="alert" className="squircle settings-feedback is-error">{connectionError}</p> : null}
-        </Tile>
+        </Tile>}
         <Tile icon="clock" id="schedule" title={t("自动备份")}>
           <div className="backup-fields">
             <Field label={t("备份频率")} hint={frequency === "hourly" ? t("距离上次成功备份满一小时后执行，服务每 30 秒检查一次。") : undefined}>
@@ -194,7 +196,7 @@ export function BackupSchedulePanel() {
               }} />
             </Field> : null}
             <Field label={t("本地保留份数")}>
-              <input className="squircle input" type="number" min={0} max={90} step={1} required value={form.keep} onChange={e => set("keep", Math.max(0, Math.min(90, Math.trunc(Number(e.target.value) || 0))))} />
+              <input className="squircle input" type="number" min={cloudPlugin && form.cloudEnabled ? 0 : 1} max={90} step={1} required value={form.keep} onChange={e => set("keep", Math.max(0, Math.min(90, Math.trunc(Number(e.target.value) || 0))))} />
             </Field>
             {saved.editable ? <Field wide label={t("计划备份密码")} hint={t("用来加密自动备份的文件，恢复时需要它。至少 12 个字符，不能含引号、反斜杠和 $。")}>
               <PasswordInput className="squircle input" autoComplete="new-password" minLength={12} maxLength={256} value={secrets.backupPassword}
@@ -227,14 +229,14 @@ export function BackupSchedulePanel() {
           setSaved(cur => cur && { ...cur, running: true })
           setMsg(t("已开始备份，完成后会显示在这里。"))
         })}>{t(saved.running ? "备份中" : "立即备份")}</ActionButton>
-        <ActionButton loading={busy === "scan"} disabled={!!busy || restorePending || dirty || !saved.cloudConfigured} onClick={() => perform("scan", async () => {
+        {cloudPlugin && <ActionButton loading={busy === "scan"} disabled={!!busy || restorePending || dirty || !saved.cloudConfigured} onClick={() => perform("scan", async () => {
           const rows = await rpc<BackupFile[]>("/api/backup/cloud/scan", "POST", {})
           setCloud(rows)
           setMsg(rows.length ? t("找到 {0} 份备份", { 0: rows.length }) : t("这个桶里还没有 Plost 备份"))
-        })}>{t(busy === "scan" ? "扫描中" : "扫描云端备份")}</ActionButton>
+        })}>{t(busy === "scan" ? "扫描中" : "扫描云端备份")}</ActionButton>}
       </div>
       <BackupList title="本地备份" empty="还没有本地备份。" items={local} source="local" onDownload={name => location.assign("/api/backup/local/" + encodeURIComponent(name))} onRestore={setRestoring} disabled={!!busy || restorePending || dirty} />
-      {cloud ? <BackupList title="云端备份" empty="这个目录下还没有 Plost 备份" items={cloud} source="cloud" onRestore={setRestoring} disabled={!!busy || restorePending || dirty} /> : null}
+      {cloudPlugin && cloud ? <BackupList title="云端备份" empty="这个目录下还没有 Plost 备份" items={cloud} source="cloud" onRestore={setRestoring} disabled={!!busy || restorePending || dirty} /> : null}
       {restoring ? <RestoreForm key={restoring.source} source={restoring.source} label={restoring.label} onPendingChange={setRestorePending} onCancel={() => setRestoring(null)} /> : null}
       <p className="backup-restore-note"><UIIcon name="warn" />{t("恢复会覆盖当前数据库。请确认备份后再操作。")}</p>
     </Tile>

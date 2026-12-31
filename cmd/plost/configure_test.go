@@ -14,13 +14,18 @@ func TestInstallationDatabaseRecommendation(t *testing.T) {
 	for _, tc := range []struct {
 		name, answers, driver string
 	}{
-		{"unknown small instance", "\n\n\n\n\n", "opendb"},
-		{"small instance preferring SQLite", "\n\n\nsqlite\n", "sqlite"},
-		{"seventy five GB a year", "75\n\n\n", "postgres"},
-		{"annual page views estimate", "\n100000000\nn\n\n", "postgres"},
-		{"writer concurrency", "1\ny\n\n", "postgres"},
-		{"explicit override", "75\nn\nsqlite\n", "sqlite"},
-		{"invalid numeric retry", "NaN\n-2\n+Inf\n1\nno\n\n\n", "opendb"},
+		{"unknown daily PV", "\n\n\n", "opendb"},
+		{"no traffic", "0\n\n\n", "opendb"},
+		{"below threshold", "9999\n\n\n", "opendb"},
+		{"boundary", "10000\n\n\n", "opendb"},
+		{"grouped PV", "10,001\n\n", "postgres"},
+		{"above threshold", "10001\n\n", "postgres"},
+		{"manual postgres", "1\n2\n", "postgres"},
+		{"manual OpenDB", "90000\n1\n\n", "opendb"},
+		{"manual SQLite", "50000\n3\n", "sqlite"},
+		{"name override", "15000\nOpenDB\n\n", "opendb"},
+		{"postgres alias", "1\nPostgreSQL\n", "postgres"},
+		{"invalid numeric retry", "NaN\n-2\n+Inf\n3.1\n10001\ninvalid\n\n", "postgres"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := t.TempDir()
@@ -50,6 +55,11 @@ func TestInstallationDatabaseRecommendation(t *testing.T) {
 			if err != nil || info.Mode().Perm() != 0600 {
 				t.Fatal("insecure config permissions")
 			}
+			for _, label := range []string{"日均 PV", "10,000", "OpenDB（自研）", "PostgreSQL", "SQLite", "推荐", "第 3 步"} {
+				if !strings.Contains(out.String(), label) {
+					t.Fatalf("missing %s", label)
+				}
+			}
 			if strings.Contains(out.String(), secret) || strings.Contains(out.String(), "private@") {
 				t.Fatal("connection URL was disclosed")
 			}
@@ -68,13 +78,13 @@ func TestInstallationWizardLeavesOldStateOnError(t *testing.T) {
 		name, secret, input, envDriver string
 		oldDB                          bool
 	}{
-		{"existing SQLite", "postgres://localhost/example", "75\ny\npostgres\n", "", true},
-		{"existing SQLite to OpenDB", "", "1\nn\nopendb\n\n", "", true},
-		{"missing OpenDB library", "", "1\nn\nopendb\n/nonexistent/libopendb_ffi.so\n", "", false},
-		{"relative OpenDB library", "", "1\nn\nopendb\nlibopendb_ffi.so\n", "", false},
-		{"URI with newline", "postgres://u:private@localhost/example\nX=1", "75\ny\n\n", "", false},
+		{"existing SQLite", "postgres://localhost/example", "postgres\n", "", true},
+		{"existing SQLite to OpenDB", "", "opendb\n\n", "", true},
+		{"missing OpenDB library", "", "1\nopendb\n/nonexistent/libopendb_ffi.so\n", "", false},
+		{"relative OpenDB library", "", "1\nopendb\nlibopendb_ffi.so\n", "", false},
+		{"URI with newline", "postgres://u:private@localhost/example\nX=1", "10001\n\n", "", false},
 		{"unfinished setup", "", "", "", false},
-		{"conflicting driver", "", "1\nn\nsqlite\n", "postgres", false},
+		{"conflicting driver", "", "1\nsqlite\n", "postgres", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -103,13 +113,13 @@ func TestInstallationWizardSavesOpenDBLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := filepath.Join(dir, "plost.env")
-	w := setupWizard{input: bufio.NewReader(strings.NewReader("\n\n\n\n" + library + "\n")), output: &bytes.Buffer{}}
+	w := setupWizard{input: bufio.NewReader(strings.NewReader("\n\n" + library + "\n")), output: &bytes.Buffer{}}
 	if err := w.configure(env, filepath.Join(dir, "data"), ""); err != nil {
 		t.Fatal(err)
 	}
 	content, err := os.ReadFile(env)
 	if err != nil || string(content) != driverKey+"=opendb\n"+libraryKey+"=\""+library+"\"\n" {
-		t.Fatalf("OpenDB choice or library path not saved: %q", content)
+		t.Fatal("OpenDB choice or library path not saved")
 	}
 	if err = w.configure(env, filepath.Join(dir, "data"), ""); err == nil {
 		t.Fatal("existing OpenDB configuration replaced")

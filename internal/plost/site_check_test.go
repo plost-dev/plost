@@ -130,8 +130,8 @@ func TestSiteCheckSettingsAndReport(t *testing.T) {
 	if !strings.Contains(raw, `"checks":[]`) || !strings.Contains(raw, `"latest":null`) || !strings.Contains(raw, `"expiry":null`) {
 		t.Fatalf("an unconfigured site has empty lists, not nulls where the page expects arrays: %s", raw)
 	}
-	// A new site starts with its checks on.
-	if r := x.checks(t, "example.com"); !r.Enabled || r.Path != "/" || r.URL != "https://example.com/" {
+	// Probes require explicit opt-in.
+	if r := x.checks(t, "example.com"); r.Enabled || r.Path != "/" || r.URL != "https://example.com/" {
 		t.Fatalf("defaults: %+v", r)
 	}
 	x.call(t, "GET", "/api/sites/unknown.example.org/checks", nil, 404)

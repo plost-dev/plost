@@ -65,7 +65,7 @@ func (a *App) exactWindowMetrics(ctx context.Context, site, from, to int64) (win
 		return counts, 0, err
 	}
 	if a.cfg.DatabaseEngine == "opendb" {
-		counts, err = a.nativeWindowMetrics(ctx, site, r, 768<<20)
+		counts, err = a.nativeWindowMetrics(ctx, site, r, nativeQueryBudget())
 		if err != nil {
 			return counts, 0, err
 		}
@@ -112,23 +112,30 @@ func (a *App) latestMetricEventAt(ctx context.Context, site int64, now time.Time
 	return last.Int64, err
 }
 
-// Stream only needed fields and retain bounded exact sets, never a wide
-// materialized native aggregate of the complete history.
+// Keep both exact counts on one snapshot. Merge by key so even visits
+// split across multiple sorted runs contribute to the bounce count once.
 func (a *App) nativeWindowMetrics(ctx context.Context, site int64, r Range, budget int64) (windowMetrics, error) {
+	release, err := nativeMergeSlot(ctx)
+	if err != nil {
+		return windowMetrics{}, err
+	}
+	defer release()
+	visitors, sessions := a.newNativeRuns(ctx), a.newNativeRuns(ctx)
+	defer visitors.close()
+	defer sessions.close()
+	visitors.limit = min(visitors.limit, budget/2)
+	sessions.limit = min(sessions.limit, budget/2)
 	var out windowMetrics
 	w, args := where(site, r, nil)
-	rows, err := a.rdb.QueryContext(ctx, "SELECT name,session_visitor_id,user_id,session_id FROM events_v2 WHERE "+w, args...)
+	rows, err := a.rdb.QueryContext(ctx, "SELECT name,session_visitor_id,user_id,"+visitSQL+" FROM events_v2 WHERE "+w, args...)
 	if err != nil {
-		return out, err
+		return windowMetrics{}, err
 	}
 	defer rows.Close()
-	visitors := make(map[string]struct{})
-	sessions := make(map[string]int64)
-	var retained int64
 	var name, hash, user, session string
 	for rows.Next() {
 		if err = rows.Scan(&name, &hash, &user, &session); err != nil {
-			return out, err
+			return windowMetrics{}, err
 		}
 		if name != "pageview" {
 			out.Events++
@@ -138,29 +145,40 @@ func (a *App) nativeWindowMetrics(ctx context.Context, site int64, r Range, budg
 		if hash == "" {
 			hash = user
 		}
-		if _, ok := visitors[hash]; !ok {
-			visitors[hash] = struct{}{}
-			out.Visitors++
-			retained += 96 + int64(len(hash))
+		if err = visitors.add(nativeKey(hash), ""); err != nil {
+			return windowMetrics{}, err
 		}
-		n, ok := sessions[session]
-		if !ok {
-			out.Visits++
-			out.Bounces++
-			retained += 96 + int64(len(session))
-		} else if n == 1 {
-			out.Bounces--
-		}
-		sessions[session] = n + 1
-		if retained > budget {
-			return windowMetrics{}, failure(503, "统计范围超过内存预算，请缩小时间范围")
+		if err = sessions.add(nativeKey(session), ""); err != nil {
+			return windowMetrics{}, err
 		}
 	}
 	if err = rows.Err(); err != nil {
 		return windowMetrics{}, err
 	}
-	return out, ctx.Err()
+	if err = rows.Close(); err != nil {
+		return windowMetrics{}, err
+	}
+	if err = visitors.each(func(runItem) error {
+		out.Visitors++
+		return nil
+	}); err != nil {
+		return windowMetrics{}, err
+	}
+	if err = sessions.each(func(item runItem) error {
+		out.Visits++
+		if item.n == 1 {
+			out.Bounces++
+		}
+		return nil
+	}); err != nil {
+		return windowMetrics{}, err
+	}
+	if err = ctx.Err(); err != nil {
+		return windowMetrics{}, err
+	}
+	return out, nil
 }
+
 func (a *App) nativeMetricLatest(ctx context.Context, site int64, cutoff *int64) (int64, bool, error) {
 	query := "SELECT timestamp FROM events_v2 WHERE site_id=?"
 	args := []any{site}

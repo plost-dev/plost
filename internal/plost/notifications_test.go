@@ -18,6 +18,7 @@ import (
 
 func TestNotificationConfiguration(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "notifications")
 	for _, method := range []string{"GET", "PUT", "POST"} {
 		path := "/api/notifications"
 		if method == "POST" {
@@ -73,10 +74,14 @@ func TestProbeContentWithHTTP200(t *testing.T) {
 }
 func TestUptimeNotificationTransitions(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "notifications")
 	x.useProbes(&probeFakes{})
 	x.setup(t)
 	x.addSite(t, "example.com")
 	id := x.siteID(t, "example.com")
+	if _, err := x.app.db.Exec("UPDATE site_check_settings SET enabled=1 WHERE site_id=?", id); err != nil {
+		t.Fatal(err)
+	}
 	var version int64
 	_ = x.app.db.QueryRow("SELECT version FROM site_check_settings WHERE site_id=?", id).Scan(&version)
 	c, _ := decodeNotifications("")
@@ -152,6 +157,7 @@ func TestUptimeNotificationTransitions(t *testing.T) {
 }
 func TestDailyNotificationIsDurable(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "notifications")
 	x.setup(t)
 	x.addSite(t, "example.com")
 	c, _ := decodeNotifications("")

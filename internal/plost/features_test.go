@@ -55,6 +55,7 @@ func TestWebhookPlatformPayloads(t *testing.T) {
 
 func TestDailyDigestMultiChannelAndSpikeAlerts(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "notifications")
 	x.setup(t)
 	x.addSite(t, "digest.example")
 
@@ -69,7 +70,7 @@ func TestDailyDigestMultiChannelAndSpikeAlerts(t *testing.T) {
 
 	// Seed 60 baseline events spread across the past 7 days (~0.35/hr), then 55 events in the last hour.
 	for i := 0; i < 60; i++ {
-		at := now.Add(-time.Duration(2+i*2)*time.Hour).Unix()
+		at := now.Add(-time.Duration(2+i*2) * time.Hour).Unix()
 		if _, err := x.app.db.Exec(
 			"INSERT INTO events_v2(site_id,timestamp,name,hostname,pathname,user_id,session_id,session_visitor_id) VALUES(?,?,'pageview','digest.example','/',?,?,?)",
 			siteID, at, fmt.Sprintf("base-v-%d", i), fmt.Sprintf("base-s-%d", i), fmt.Sprintf("base-v-%d", i),
@@ -78,7 +79,7 @@ func TestDailyDigestMultiChannelAndSpikeAlerts(t *testing.T) {
 		}
 	}
 	for i := 0; i < 55; i++ {
-		at := now.Add(-time.Duration(i%45+1)*time.Minute).Unix()
+		at := now.Add(-time.Duration(i%45+1) * time.Minute).Unix()
 		if _, err := x.app.db.Exec(
 			"INSERT INTO events_v2(site_id,timestamp,name,hostname,pathname,user_id,session_id,session_visitor_id) VALUES(?,?,'pageview','digest.example','/launch',?,?,?)",
 			siteID, at, fmt.Sprintf("spike-v-%d", i), fmt.Sprintf("spike-s-%d", i), fmt.Sprintf("spike-v-%d", i),
@@ -136,6 +137,7 @@ func TestDailyDigestMultiChannelAndSpikeAlerts(t *testing.T) {
 
 func TestCSVImportRegionCityAndRawEventsExport(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "import")
 	x.setup(t)
 	x.addSite(t, "csv.example")
 
@@ -213,6 +215,7 @@ func TestCSVImportRegionCityAndRawEventsExport(t *testing.T) {
 
 func TestGoalsAndFunnelsLifecycle(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "product")
 	x.setup(t)
 	x.addSite(t, "goals.example")
 	x.call(t, "PUT", "/api/sites/goals.example/share", map[string]any{"enabled": true}, 200)
@@ -237,7 +240,7 @@ func TestGoalsAndFunnelsLifecycle(t *testing.T) {
 
 	now := time.Now().Unix()
 	events := []struct {
-		at                           int64
+		at                            int64
 		name, path, vis, ses, country string
 	}{
 		// v1 (CN): full funnel /, /pricing, /docs/intro, Signup
@@ -341,6 +344,7 @@ func TestGoalsAndFunnelsLifecycle(t *testing.T) {
 
 func TestGoalsSessionEntryFilterAccuracy(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "product")
 	x.setup(t)
 	x.addSite(t, "goals-entry.example")
 
@@ -351,7 +355,7 @@ func TestGoalsSessionEntryFilterAccuracy(t *testing.T) {
 
 	now := time.Now().Unix()
 	events := []struct {
-		at                       int64
+		at                        int64
 		name, path, src, vis, ses string
 	}{
 		// v1 enters from chatgpt.com; subsequent hops and conversion are Direct (normal browser behavior).

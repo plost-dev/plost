@@ -66,3 +66,13 @@ func migrateOpenDB(db *sql.DB) error {
 	}
 	return tx.Commit()
 }
+
+func configureOpenDB(db *sql.DB) error {
+	if _, err := db.Exec("PRAGMA synchronous = NORMAL"); err != nil {
+		return err
+	}
+	if _, err := db.Exec("PRAGMA wal_autocheckpoint = 4096"); err != nil {
+		return err
+	}
+	return nil
+}

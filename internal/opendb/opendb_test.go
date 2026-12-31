@@ -162,7 +162,7 @@ func TestRejectedInputsAndSQLAreNotSilentlyEmulated(t *testing.T) {
 			t.Fatal("invalid parameter accepted")
 		}
 	}
-	if _, err := d.Execute("WITH RECURSIVE x AS (SELECT id FROM events) SELECT * FROM x"); err == nil {
+	if _, err := d.Execute("CREATE TRIGGER t_ins AFTER INSERT ON events BEGIN SELECT 1; END"); err == nil {
 		t.Fatal("unsupported SQL was silently emulated")
 	}
 	if _, err := d.Execute("SELECT * FROM events\x00ignored"); err == nil {

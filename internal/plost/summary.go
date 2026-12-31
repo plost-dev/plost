@@ -12,6 +12,8 @@ import (
 // Summary is everything needed for the six headline figures, comparison and trend chart.
 // AsOf freezes the reporting window for the panels loaded after the summary.
 type Summary struct {
+	Snapshot       string    `json:"snapshot,omitempty"`
+	Plugins        []string  `json:"plugins"`
 	Site           Site      `json:"site"`
 	Range          Range     `json:"range"`
 	Overview       Overview  `json:"overview"`
@@ -39,7 +41,7 @@ func (a *App) computeSummary(ctx context.Context, site Site, rng Range, q url.Va
 		}
 	}
 	multiDay := rng.Period != "all" && rng.To.Sub(rng.From) > 26*time.Hour && q.Get("interval") != "hour" && q.Get("interval") != "minute"
-	if a.isOpenDB() || multiDay {
+	if a.isOpenDB() || multiDay || a.isSQLite() && rng.Period == "all" {
 		var err error
 		rng, err = a.frozenRange(ctx, rng)
 		if err != nil {
@@ -49,6 +51,15 @@ func (a *App) computeSummary(ctx context.Context, site Site, rng Range, q url.Va
 	s := Summary{Range: rng, AsOf: now.Unix()}
 	rng = rng.asOf(now)
 	wantCompare := q.Get("compare") == "1" && rng.Period != "all"
+	if !a.isPostgres() && rng.Period == "all" {
+		var err error
+		s.Overview, s.Series, err = a.reportCalendar(ctx, site.ID, rng, q)
+		if err == nil {
+			s.Overview.Online, err = a.onlineNow(ctx, site.ID, q)
+		}
+		s.ComputedAt = time.Now().UTC()
+		return s, err
+	}
 	if multiDay {
 		bounds, _, err := seriesBounds(rng.From, rng.To, q.Get("interval"))
 		if err != nil {
@@ -78,7 +89,7 @@ func (a *App) computeSummary(ctx context.Context, site Site, rng Range, q url.Va
 				if view != nil {
 					return view.summary(ctx, site.ID, r, bounds, filters)
 				}
-				return a.nativeCalendarSummary(ctx, site.ID, r, q, bounds, 768<<20)
+				return a.boundedCalendar(ctx, site.ID, r, q, bounds)
 			}
 			err = parallel(ctx, func(ctx context.Context) error {
 				var e error
@@ -137,10 +148,11 @@ func isMinuteReport(q url.Values) bool {
 // The core cache is bounded separately from the complete long-range reports. Viewer permissions
 // and site metadata are resolved when serving an entry, never preserved in the cached value.
 type summaryCache struct {
-	mu      sync.Mutex
-	entries map[string]summaryEntry
-	flights map[string]*summaryFlight
-	viewed  []int64 // Recently opened sites, newest first; background work never changes this order.
+	snapshots historySnapshots
+	mu        sync.Mutex
+	entries   map[string]summaryEntry
+	flights   map[string]*summaryFlight
+	viewed    []int64 // Recently opened sites, newest first; background work never changes this order.
 }
 
 type summaryEntry struct {
@@ -208,6 +220,7 @@ func (a *App) startSummaryLocked(key string, site Site, rng Range, q url.Values,
 	if len(c.flights) >= reportCacheSize || !a.mu.TryRLock() {
 		return nil
 	}
+	generation := c.snapshots.generation
 	f := &summaryFlight{done: make(chan struct{})}
 	if !a.startJob(func(ctx context.Context) {
 		defer a.mu.RUnlock()
@@ -216,6 +229,13 @@ func (a *App) startSummaryLocked(key string, site Site, rng Range, q url.Values,
 		f.value, f.err = a.computeSummary(ctx, site, rng, q, now)
 		c.mu.Lock()
 		defer c.mu.Unlock()
+		if f.err == nil && a.isOpenDB() && rng.Period == "all" {
+			if generation != c.snapshots.generation || f.value.Range.maxEventID == nil {
+				f.err = snapshotExpired()
+			} else {
+				c.snapshots.remember(key, &f.value)
+			}
+		}
 		if f.err == nil {
 			if c.entries == nil {
 				c.entries = make(map[string]summaryEntry)
@@ -284,6 +304,10 @@ func (a *App) lookupSummaryAt(site Site, q url.Values, now time.Time) (Summary, 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e, ok := c.entries[key]
+	if ok && e.value.Snapshot != "" {
+		_, err := c.snapshots.find(key, e.value.AsOf, e.value.Snapshot)
+		ok = err == nil
+	}
 	if ok {
 		e.lastUsed = now
 		c.entries[key] = e
@@ -312,6 +336,7 @@ func (a *App) lookupSummaryAt(site Site, q url.Values, now time.Time) (Summary, 
 func (a *App) warmSummary(site Site, q url.Values, readonly bool) (Summary, bool) {
 	s, _, ok, _ := a.lookupSummary(site, q)
 	s.Site, s.Readonly = site, readonly
+	s.Plugins = a.plugins.Load().forSite(site.ID)
 	return s, ok
 }
 
@@ -336,5 +361,6 @@ func (a *App) siteSummary(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	s.Site, s.Readonly = site, readonly
+	s.Plugins = a.plugins.Load().forSite(site.ID)
 	return jsonResponse(w, s)
 }

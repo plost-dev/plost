@@ -26,6 +26,7 @@ func TestClassifyGeneralBotAndScraperCapture(t *testing.T) {
 	}
 
 	x := newTestApp(t)
+	x.enablePlugins(t, "bots")
 	x.setup(t)
 	x.addSite(t, "guard.example")
 
@@ -57,6 +58,7 @@ func TestClassifyGeneralBotAndScraperCapture(t *testing.T) {
 
 func TestInlineAIConfigPreservesNotifications(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "ai", "notifications")
 	x.setup(t)
 	env := filepath.Join(t.TempDir(), "ai-inline.env")
 	_ = os.WriteFile(env, []byte{}, 0o600)
@@ -103,6 +105,7 @@ func TestInlineAIConfigPreservesNotifications(t *testing.T) {
 
 func TestBotAnalyzeBuiltinAndLLMAndPrompt(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "bots", "ai")
 	x.setup(t)
 	x.addSite(t, "defense.example")
 	env := filepath.Join(t.TempDir(), "defense.env")

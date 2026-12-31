@@ -70,7 +70,7 @@ func validExactCheckpointAudit(a NativeDataAudit) bool {
 }
 
 func sameCheckpointOrigin(a, b NativeSnapshotOrigin) bool {
-	return a.Source == b.Source && a.Binary == b.Binary && a.BinarySHA256 == b.BinarySHA256 && a.Device == b.Device && a.Inode == b.Inode && a.SchemaVersion == b.SchemaVersion && a.BinaryLiteralEventMutationsAbsent && b.BinaryLiteralEventMutationsAbsent
+	return a.Source == b.Source && a.Binary == b.Binary && a.BinarySHA256 == b.BinarySHA256 && a.Device == b.Device && a.Inode == b.Inode && a.SchemaSHA256 == b.SchemaSHA256 && a.BinaryLiteralEventMutationsAbsent && b.BinaryLiteralEventMutationsAbsent
 }
 
 func checkpointPrefix(ctx context.Context, src *sql.DB, p NativeCutoverProof) error {
@@ -158,8 +158,8 @@ func AdvanceNativeCutoverCheckpoint(ctx context.Context, snapshot, target, libra
 		if err != nil {
 			return err
 		}
-		var schema, objects int64
-		err = live.QueryRowContext(ctx, "PRAGMA schema_version").Scan(&schema)
+		var objects int64
+		schemaHash, err := migrationSchemaSHA(ctx, live)
 		if err == nil {
 			err = live.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type IN ('trigger','view')").Scan(&objects)
 		}
@@ -170,7 +170,7 @@ func AdvanceNativeCutoverCheckpoint(ctx context.Context, snapshot, target, libra
 		if closeErr != nil {
 			return closeErr
 		}
-		if schema != p.Origin.SchemaVersion || objects != 0 {
+		if schemaHash != p.Origin.SchemaSHA256 || objects != 0 {
 			return errors.New("live source schema changed")
 		}
 		if err = checkpointPrefix(ctx, src, p); err != nil {

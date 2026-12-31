@@ -11,6 +11,7 @@ import (
 
 func TestGoogleMapsSettings(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "maps")
 	x.setup(t)
 	x.addSite(t, "example.com")
 	csp := func() string {
@@ -77,6 +78,7 @@ func TestEnvKeys(t *testing.T) {
 		})
 	}
 	x := newTestApp(t)
+	x.enablePlugins(t, "maps")
 	x.setup(t)
 	x.call(t, "PUT", "/api/mapbox", map[string]any{"token": "pk.from-the-page"}, 400) // No env file to save it in.
 	// With an env file, a key saved on the page goes into it, in place of its old line, and is used at once.

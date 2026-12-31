@@ -127,6 +127,10 @@ func scheduleZone() string {
 }
 
 func (a *App) publicSettings(s backupSettings) map[string]any {
+	if !a.plugin("cloud", 0) {
+		s.CloudEnabled = false
+		s.cloudSettings = cloudSettings{}
+	}
 	configured := requireCloud(s.cloudSettings) == nil
 	prefix := strings.Trim(s.Prefix, "/")
 	if prefix == "" {
@@ -300,14 +304,18 @@ func (a *App) backupSettingsPut(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	next := saved
-	if next.cloudSettings, err = resolveCloud(in.cloudInput, saved.cloudSettings, a.allowPrivateCloud); err != nil {
-		return err
-	}
-	next.CloudEnabled = in.CloudEnabled
-	if next.CloudEnabled {
-		if err = requireCloud(next.cloudSettings); err != nil {
-			return failure(400, err.Error())
+	if a.plugin("cloud", 0) {
+		if next.cloudSettings, err = resolveCloud(in.cloudInput, saved.cloudSettings, a.allowPrivateCloud); err != nil {
+			return err
 		}
+		next.CloudEnabled = in.CloudEnabled
+		if next.CloudEnabled {
+			if err = requireCloud(next.cloudSettings); err != nil {
+				return failure(400, err.Error())
+			}
+		}
+	} else if in.CloudEnabled || in.SecretKey != "" || in.AccessKey != "" {
+		return pluginOff()
 	}
 	if (in.Schedule != "off" && in.Schedule != "hourly" && in.Schedule != "daily" && in.Schedule != "weekly") ||
 		in.Hour < 0 || in.Hour > 23 || in.Minute < 0 || in.Minute > 59 || in.Weekday < 0 || in.Weekday > 6 || in.Keep < 0 || in.Keep > 90 {
@@ -321,7 +329,7 @@ func (a *App) backupSettingsPut(w http.ResponseWriter, r *http.Request) error {
 		if len(next.BackupPassword) < 12 {
 			return failure(400, "请先填写计划备份密码，自动备份需要它加密文件")
 		}
-		if next.Keep == 0 && !next.CloudEnabled {
+		if next.Keep == 0 && (!next.CloudEnabled || !a.plugin("cloud", 0)) {
 			return failure(400, "本地保留 0 份时，需要启用云存储上传")
 		}
 	}

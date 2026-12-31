@@ -29,7 +29,7 @@ function NewSitePage() {
   const [name, setName] = useState("")
   const [domain, setDomain] = useState("")
   const [timezone, setTimezone] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai")
-  const [check, setCheck] = useState(true)
+  const [check, setCheck] = useState(false)
   const ZONES = useMemo(() => timezoneOptions(timezone), [timezone])
   const [created, setCreated] = useState("")
   const [draft, setDraft] = useState("")
@@ -93,7 +93,7 @@ function NewSitePage() {
               <span className="mt-1 block text-xs font-normal text-gray-500">{t("site.domain_hint")}</span>
               <span className="login-input mt-2">
                 <UIIcon name="globe" className="login-input-icon" />
-                <input className="squircle input" autoFocus autoCapitalize="none" spellCheck={false} placeholder="example.com" value={domain} onChange={(e) => setDomain(e.target.value)}
+                <input className="squircle input font-mono" autoFocus autoCapitalize="none" spellCheck={false} placeholder="example.com" value={domain} onChange={(e) => setDomain(e.target.value)}
                   // A pasted address shows as its bare host at once; anything typed is tidied on leaving the field.
                   onPaste={(e) => { e.preventDefault(); setDomain(cleanDomainInput(e.clipboardData.getData("text"))) }}
                   onBlur={() => setDomain(cleanDomainInput(domain))} required />

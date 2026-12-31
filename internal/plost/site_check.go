@@ -32,7 +32,8 @@ type SiteCheckReport struct {
 // SiteUptime is one entry per calendar day in the site's timezone, oldest first, ending today.
 // Percent is null on a day without any check.
 type SiteUptime struct {
-	Days []UptimeDay `json:"days"`
+	OnlineSeconds int64       `json:"onlineSeconds"`
+	Days          []UptimeDay `json:"days"`
 }
 
 type UptimeDay struct {
@@ -57,17 +58,26 @@ func (a *App) siteUptime(ctx context.Context, site Site, target string, now time
 		days[i].Date = date
 		index[date] = i
 	}
-	rows, err := a.db.QueryContext(ctx, "SELECT checked_at,ok FROM site_check_results WHERE site_id=? AND target_url=? AND checked_at>=?", site.ID, target, first.Unix())
+	rows, err := a.db.QueryContext(ctx, "SELECT checked_at,ok FROM site_check_results WHERE site_id=? AND target_url=? AND checked_at>=? ORDER BY checked_at", site.ID, target, first.Unix())
 	if err != nil {
 		return SiteUptime{}, err
 	}
 	defer rows.Close()
+	// Gaps over two probe intervals break the streak, including downtime of the monitor itself.
+	const maxGap = int64(2 * siteCheckInterval / time.Second)
+	var since, last int64
 	for rows.Next() {
 		var at int64
 		var ok bool
 		if err := rows.Scan(&at, &ok); err != nil {
 			return SiteUptime{}, err
 		}
+		if !ok {
+			since = 0
+		} else if since == 0 || at-last > maxGap {
+			since = at
+		}
+		last = at
 		if i, found := index[time.Unix(at, 0).In(loc).Format("2006-01-02")]; found {
 			days[i].Total++
 			if !ok {
@@ -84,7 +94,11 @@ func (a *App) siteUptime(ctx context.Context, site Site, target string, now time
 			days[i].Percent = &percent
 		}
 	}
-	return SiteUptime{Days: days}, nil
+	var online int64
+	if since > 0 && now.Unix()-last <= maxGap {
+		online = last - since
+	}
+	return SiteUptime{Days: days, OnlineSeconds: online}, nil
 }
 
 func parseExpiry(text string) *ExpirySnapshot {

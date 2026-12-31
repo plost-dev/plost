@@ -3,17 +3,30 @@ package plost
 import (
 	"context"
 	"net/url"
+	"runtime/debug"
 	"sort"
 	"time"
 
 	eventingest "github.com/plost-dev/plost/internal/ingest"
 )
 
+func nativeQueryBudget() int64 {
+	limit := debug.SetMemoryLimit(-1)
+	switch {
+	case limit > 0 && limit <= 128<<20:
+		return 16 << 20
+	case limit > 0 && limit < 512<<20:
+		return 32 << 20
+	default:
+		return 64 << 20
+	}
+}
+
 // Stream the two necessary fields once rather than externally sorting a wide
 // multi-million-row grouping. The bounded map keeps exact session semantics;
 // histories exceeding its budget retain the native external aggregation path.
 func (a *App) readNativeVisitGroups(ctx context.Context, site int64, r Range, q url.Values, visit func(int64, int64, int64) error) error {
-	return a.readNativeVisitGroupsWithBudget(ctx, site, r, q, 512<<20, visit)
+	return a.readNativeVisitGroupsWithBudget(ctx, site, r, q, nativeQueryBudget(), visit)
 }
 func (a *App) readNativeVisitGroupsWithBudget(ctx context.Context, site int64, r Range, q url.Values, budget int64, visit func(int64, int64, int64) error) error {
 	w, args := where(site, r, q)
@@ -147,7 +160,7 @@ func (a *App) nativeSeries(ctx context.Context, site int64, r Range, q url.Value
 	}}
 	// Pageviews and distinct visitors per bucket, hourly ones included (visitors are distinct within each bucket).
 	tasks = append(tasks, func(ctx context.Context) error {
-		pv, uv, err := a.nativeCalendarCountsWithBudget(ctx, site, r, q, bounds, 512<<20)
+		pv, uv, err := a.nativeCalendarCountsWithBudget(ctx, site, r, q, bounds, nativeQueryBudget())
 		if err != nil {
 			return err
 		}
@@ -184,7 +197,10 @@ func minTime(a, b time.Time) time.Time {
 // One unordered scan chooses each visit's exact first/last timestamp and id.
 // Large session state falls back to the existing native external-sort path.
 func (a *App) nativePageEnds(ctx context.Context, site int64, r Range, q url.Values) ([]Row, []Row, error) {
-	return a.nativePageEndsWithBudget(ctx, site, r, q, 768<<20)
+	if pages, err := a.historyPages(ctx, site, r, q); pages != nil || err != nil {
+		return pages["entryPages"], pages["exitPages"], err
+	}
+	return a.nativePageEndsWithBudget(ctx, site, r, q, nativeQueryBudget())
 }
 func (a *App) nativePageEndsWithBudget(ctx context.Context, site int64, r Range, q url.Values, budget int64) ([]Row, []Row, error) {
 	w, args := where(site, r, q)
@@ -254,7 +270,7 @@ func (a *App) nativePageEndsWithBudget(ctx context.Context, site int64, r Range,
 				return nil, nil, err
 			}
 			state = nil
-			return a.nativeSortedPageEnds(ctx, site, r, q)
+			return a.mergePageEnds(ctx, site, r, q)
 		}
 	}
 	if err = rows.Err(); err != nil {
@@ -356,6 +372,16 @@ func nativeChannel(source, utmMedium string) string {
 	return eventingest.ClassifyChannel(source, utmMedium)
 }
 func (a *App) nativeChannels(ctx context.Context, site int64, r Range, q url.Values) ([]Row, []Row, error) {
+	if ch, used, err := a.nativeDimensionRows(ctx, site, r, q, "channels"); used {
+		if err != nil {
+			return nil, nil, err
+		}
+		ai, _, err := a.nativeDimensionRows(ctx, site, r, q, "aiSources")
+		return ch, ai, err
+	}
+	return a.nativeChannelsWithBudget(ctx, site, r, q, nativeQueryBudget())
+}
+func (a *App) nativeChannelsWithBudget(ctx context.Context, site int64, r Range, q url.Values, budget int64) ([]Row, []Row, error) {
 	w, args := where(site, r, q)
 	rows, err := a.rdb.QueryContext(ctx, "SELECT referrer_source,utm_medium,session_visitor_id,user_id FROM events_v2 WHERE "+w+" AND name='pageview'", args...)
 	if err != nil {
@@ -367,6 +393,7 @@ func (a *App) nativeChannels(ctx context.Context, site int64, r Range, q url.Val
 	channels, ai := map[pair]struct{}{}, map[pair]struct{}{}
 	counts, sources := map[string]int64{}, map[string]int64{}
 	classified := map[key]string{}
+	var retained int64
 	for rows.Next() {
 		var source, medium, hash, user string
 		if err = rows.Scan(&source, &medium, &hash, &user); err != nil {
@@ -380,24 +407,88 @@ func (a *App) nativeChannels(ctx context.Context, site int64, r Range, q url.Val
 		if !ok {
 			channel = nativeChannel(source, medium)
 			classified[k] = channel
+			retained += 64 + int64(len(source)+len(medium))
 		}
 		p := pair{channel, hash}
 		if _, ok := channels[p]; !ok {
 			channels[p] = struct{}{}
+			if _, exists := counts[channel]; !exists {
+				retained += 64 + int64(len(channel))
+			}
 			counts[channel]++
+			retained += 96 + int64(len(channel)+len(hash))
 		}
 		if channel == "ai" {
 			p = pair{source, hash}
 			if _, ok := ai[p]; !ok {
 				ai[p] = struct{}{}
+				if _, exists := sources[source]; !exists {
+					retained += 64 + int64(len(source))
+				}
 				sources[source]++
+				retained += 96 + int64(len(source)+len(hash))
 			}
+		}
+		if retained > budget {
+			channels, ai, counts, sources, classified = nil, nil, nil, nil, nil
+			if err = rows.Close(); err != nil {
+				return nil, nil, err
+			}
+			return a.nativeChannelsSQL(ctx, site, r, q)
 		}
 	}
 	if err = rows.Err(); err != nil {
 		return nil, nil, err
 	}
 	return nativeRankedRows(counts, len(counts)), nativeRankedRows(sources, 200), nil
+}
+func (a *App) nativeChannelsSQL(ctx context.Context, site int64, r Range, q url.Values) ([]Row, []Row, error) {
+	release, err := nativeMergeSlot(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer release()
+	channels, sources := a.newNativeRuns(ctx), a.newNativeRuns(ctx)
+	defer channels.close()
+	defer sources.close()
+	w, args := where(site, r, q)
+	rows, err := a.rdb.QueryContext(ctx, "SELECT session_visitor_id,user_id,referrer_source,utm_medium FROM events_v2 WHERE "+w+" AND name='pageview'", args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	var visitor, user, source, medium string
+	var lastSource, lastMedium, channel string
+	for rows.Next() {
+		if err = rows.Scan(&visitor, &user, &source, &medium); err != nil {
+			return nil, nil, err
+		}
+		if visitor == "" {
+			visitor = user
+		}
+		visitor = nativeKey(visitor)
+		if channel == "" || source != lastSource || medium != lastMedium {
+			channel = nativeChannel(source, medium)
+			lastSource, lastMedium = source, medium
+		}
+		if err = channels.add(channel, visitor); err != nil {
+			return nil, nil, err
+		}
+		if channel == "ai" {
+			if err = sources.add(source, visitor); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	if err = rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	ch, err := channels.rank(true, 200)
+	if err != nil {
+		return nil, nil, err
+	}
+	src, err := sources.rank(true, 200)
+	return ch, src, err
 }
 
 func (a *App) nativeFrozenRange(ctx context.Context, r Range) (Range, error) {

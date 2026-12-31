@@ -1,3 +1,4 @@
+import { usePlugins } from "~/lib/plugins"
 import { Select } from "~/components/Select"
 import { useCallback, useEffect, useState } from "react"
 import { ActionButton } from "./ActionButton"
@@ -26,11 +27,19 @@ export function ApiKeyPanel() {
   const [removing, setRemoving] = useState<ApiKey | null>(null)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
-  const [snippetTab, setSnippetTab] = useState<"claude" | "cursor" | "worker" | "revenue">("claude")
+  const [selectedTab, setSnippetTab] = useState<"claude" | "cursor" | "worker" | "revenue">("claude")
   const { copied: copiedSnippet, copy: copySnippet } = useClipboardFeedback(2000)
 
   const origin = typeof window === "undefined" ? "https://your-plost.example" : window.location.origin
-  const activeDomain = sites[0]?.domain || "example.com"
+  const {config}=usePlugins()
+  const activeDomain = domain || sites[0]?.domain || "example.com"
+  const tabs = [
+    {id:"claude",label:"Claude MCP",enabled:config.enabled.mcp},
+    {id:"cursor",label:"Cursor MCP",enabled:config.enabled.mcp},
+    {id:"worker",label:"Cloudflare Worker (AI Bot)",enabled:config.sites[activeDomain]?.includes("bots")},
+    {id:"revenue",label:"Revenue API",enabled:config.sites[activeDomain]?.includes("revenue")},
+  ].filter(item=>item.enabled)
+  const snippetTab=tabs.find(item=>item.id===selectedTab)?.id || tabs[0]?.id
   const snippetCode = snippetTab === "claude"
     ? JSON.stringify({
         mcpServers: {
@@ -60,7 +69,7 @@ export function ApiKeyPanel() {
   }, [load, setSites])
 
   return <>
-    <Tile icon="key" title="API Key" subtitle="只读，每个 Key 只能读取一个站点的在线人数、访客、访问次数和浏览量。"
+    <Tile icon="key" title="API Key" subtitle={t("每个密钥仅适用于一个站点。开启收入或爬虫插件后，密钥也可用于对应的数据上报。")}
       titleAddon={<a className="settings-heading-link" href={API_DOCS_URL} target="_blank" rel="noreferrer">{t("查看 API 文档")}</a>}>
       {created ? <div className="space-y-4">
         <p role="status" className="text-sm font-medium text-gray-900">{t("API Key 已创建，请现在复制保存，关闭后无法再次查看。")}</p>
@@ -103,21 +112,16 @@ export function ApiKeyPanel() {
     }}>
       <p>{t("删除后，使用 {0} 的程序会立即无法读取统计。", { 0: removing?.name || "" })}</p>
     </ConfirmModal>
-    <Tile icon="sparkles" title={t("AI 助手与开发者集成")} subtitle={t("一键复制 Claude Desktop / Cursor MCP 配置、AI 爬虫边缘推送脚本与收入回调示例。")}>
+    {tabs.length>0 && <Tile icon="sparkles" title={t("AI 助手与开发者集成")}>
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="report-tabs flex flex-wrap gap-1">
-            {[
-              { id: "claude", label: "Claude MCP" },
-              { id: "cursor", label: "Cursor MCP" },
-              { id: "worker", label: "Cloudflare Worker (AI Bot)" },
-              { id: "revenue", label: "Revenue API" },
-            ].map(item => (
+            {tabs.map(item => (
               <button
                 key={item.id}
                 type="button"
                 className={`squircle report-tab-trigger rounded-md ${snippetTab === item.id ? "bg-gray-100 text-gray-900" : ""}`}
-                onClick={() => setSnippetTab(item.id as typeof snippetTab)}
+                onClick={() => setSnippetTab(item.id as typeof selectedTab)}
               >
                 <span>{item.label}</span>
               </button>
@@ -134,6 +138,6 @@ export function ApiKeyPanel() {
         </div>
         <pre className="squircle overflow-x-auto rounded-xl border border-gray-200 bg-gray-50 p-3 font-mono text-xs text-gray-800">{snippetCode}</pre>
       </div>
-    </Tile>
+    </Tile>}
   </>
 }

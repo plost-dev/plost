@@ -612,6 +612,7 @@ func (a *App) removeUmamiRows(ctx context.Context, job *umamiJob, siteID, after 
 			var res sql.Result
 			res, err = a.db.ExecContext(ctx, "DELETE FROM events_v2 WHERE id IN ("+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+")", ids...)
 			if err == nil {
+				a.clearHistorySnapshots()
 				n, _ := res.RowsAffected()
 				removed += n
 			}

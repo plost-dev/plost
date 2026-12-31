@@ -47,7 +47,7 @@ export function BadgeGenerator({ domain, isPublic }: { domain: string; isPublic:
         </p>
       ) : null}
       <div className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="backup-fields">
           <Field label={t("展示指标")}>
             <Select aria-label={t("展示指标")} className="squircle input" value={metric} onValueChange={v => setMetric(v as BadgeMetric)}>
               <option value="visitors">{t("访客")}</option>
@@ -65,7 +65,7 @@ export function BadgeGenerator({ domain, isPublic }: { domain: string; isPublic:
               </Select>
             </Field>
           ) : (
-            <div />
+            <div aria-hidden="true" />
           )}
           <Field label={t("徽章标签")} hint={t("留空使用默认英文标签")}>
             <input
@@ -77,7 +77,7 @@ export function BadgeGenerator({ domain, isPublic }: { domain: string; isPublic:
             />
           </Field>
           <Field as="div" label={t("主题配色")}>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-h-10 flex-wrap items-center gap-2">
               {COLORS.map(hex => (
                 <button
                   key={hex}
@@ -110,7 +110,7 @@ export function BadgeGenerator({ domain, isPublic }: { domain: string; isPublic:
             <input className="squircle input min-w-0 flex-1 font-mono text-xs" readOnly value={markdown} aria-label="Markdown" onFocus={e => e.target.select()} />
             <ActionButton
               type="button"
-              className="btn btn-secondary shrink-0"
+              className="btn btn-secondary shrink-0 min-w-28"
               icon={copiedMd ? "check" : "copy"}
               onClick={() => void copyMd(markdown, () => showToast("无法复制，请手动选中链接", "error"))}
             >
@@ -121,7 +121,7 @@ export function BadgeGenerator({ domain, isPublic }: { domain: string; isPublic:
             <input className="squircle input min-w-0 flex-1 font-mono text-xs" readOnly value={html} aria-label="HTML" onFocus={e => e.target.select()} />
             <ActionButton
               type="button"
-              className="btn btn-secondary shrink-0"
+              className="btn btn-secondary shrink-0 min-w-28"
               icon={copiedHtml ? "check" : "copy"}
               onClick={() => void copyHtml(html, () => showToast("无法复制，请手动选中链接", "error"))}
             >

@@ -85,13 +85,13 @@ func TestSiteIcon(t *testing.T) {
 	}
 }
 
-// A new site has its checks on until its settings turn them off.
-func TestNewSiteChecksOn(t *testing.T) {
+// New sites do not make unsolicited requests.
+func TestNewSiteChecksOff(t *testing.T) {
 	x := newTestApp(t)
 	x.setup(t)
 	x.addSite(t, "example.com")
-	if !x.checks(t, "example.com").Enabled {
-		t.Fatal("checks are off for a new site")
+	if x.checks(t, "example.com").Enabled {
+		t.Fatal("checks are on for a new site")
 	}
 	x.call(t, "PUT", "/api/sites/example.com/checks", map[string]any{"enabled": false, "path": "/"}, 200)
 	if x.checks(t, "example.com").Enabled {

@@ -77,7 +77,13 @@ func (a *App) mcpAPI(w http.ResponseWriter, r *http.Request) error {
 	case "ping":
 		return writeMCPResult(w, req.ID, map[string]any{})
 	case "tools/list":
-		return writeMCPResult(w, req.ID, map[string]any{"tools": mcpToolDefinitions()})
+		tools := []map[string]any{}
+		for _, tool := range mcpToolDefinitions() {
+			if a.mcpToolEnabled(site.ID, tool["name"].(string)) {
+				tools = append(tools, tool)
+			}
+		}
+		return writeMCPResult(w, req.ID, map[string]any{"tools": tools})
 	case "tools/call":
 		var call struct {
 			Name      string         `json:"name"`
@@ -217,10 +223,10 @@ func mcpToolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "plost_get_revenue",
-			"description": "Get revenue attribution metrics (totalRevenue, orders, RPV, AOV) broken down by channel, source, campaign, and page.",
+			"description": "Revenue by currency, with orders, RPV, AOV, channel, source, campaign and page for one currency. Defaults to the currency with the most orders. Never add different currencies.",
 			"inputSchema": map[string]any{
 				"type":       "object",
-				"properties": map[string]any{"period": mcpPeriodProp},
+				"properties": map[string]any{"period": mcpPeriodProp, "currency": map[string]any{"type": "string", "description": "Three-letter currency code from byCurrency, such as USD or JPY."}},
 			},
 		},
 		{
@@ -267,6 +273,9 @@ func mcpToolDefinitions() []map[string]any {
 }
 
 func (a *App) runMCPTool(r *http.Request, site Site, name string, args map[string]any) (any, error) {
+	if !a.mcpToolEnabled(site.ID, name) {
+		return nil, pluginOff()
+	}
 	ctx := r.Context()
 	siteInfo := map[string]string{"domain": site.Domain, "timezone": site.Timezone}
 	switch name {
@@ -392,7 +401,11 @@ func (a *App) runMCPTool(r *http.Request, site Site, name string, args map[strin
 		case "plost_get_web_vitals":
 			return a.buildVitalsReport(ctx, site, rng, nil), nil
 		case "plost_get_revenue":
-			return a.computeRevenue(ctx, site, rng, nil)
+			currency, ok := args["currency"].(string)
+			if !ok && args["currency"] != nil {
+				return nil, failure(400, "invalid currency")
+			}
+			return a.computeRevenue(ctx, site, rng, url.Values{"currency": {currency}})
 		case "plost_get_seo_overview":
 			return a.buildSEOOverview(ctx, site, rng, nil)
 		case "plost_get_goals":

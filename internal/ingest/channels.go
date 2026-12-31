@@ -64,9 +64,11 @@ func Short(s string, max int) string {
 }
 
 func hostIn(domains []string) string {
-	parts := make([]string, 0, len(domains)*2)
+	// Keep the native parser budget for the surrounding report query.
+	// Exact names share an IN list, while suffixes still require a dot boundary.
+	parts := []string{"lower(referrer_source) IN ('" + strings.Join(domains, "','") + "')"}
 	for _, d := range domains {
-		parts = append(parts, "lower(referrer_source)='"+d+"'", "lower(referrer_source) LIKE '%."+d+"'")
+		parts = append(parts, "lower(referrer_source) LIKE '%."+d+"'")
 	}
 	return "(" + strings.Join(parts, " OR ") + ")"
 }
@@ -94,13 +96,14 @@ func ChannelExpression(_ bool) string {
 	socialMatch := hostIn(SocialReferrers)
 	paidGeneric := mediumIn("paid", "ad", "ads")
 	return "CASE WHEN " + hostIn(AIReferrers) + " THEN 'ai' " +
-		"WHEN " + mediumIn("cpc", "ppc", "paidsearch", "paid_search", "paid-search", "sem") + " OR (" + paidGeneric + " AND " + searchMatch + ") THEN 'paid_search' " +
-		"WHEN " + mediumIn("paid_social", "paid-social", "paidsocial", "social_paid", "social-paid") + " OR (" + paidGeneric + " AND " + socialMatch + ") THEN 'paid_social' " +
+		"WHEN " + mediumIn("cpc", "ppc", "paidsearch", "paid_search", "paid-search", "sem") + " THEN 'paid_search' " +
+		"WHEN " + mediumIn("paid_social", "paid-social", "paidsocial", "social_paid", "social-paid") + " THEN 'paid_social' " +
 		"WHEN " + mediumIn("email", "e-mail", "mail", "newsletter", "edm") + " THEN 'email' " +
-		"WHEN " + mediumIn("display", "banner", "cpm", "cpm_display", "programmatic", "interstitial", "native", "paid", "ad", "ads") + " THEN 'display' " +
+		"WHEN " + mediumIn("display", "banner", "cpm", "cpm_display", "programmatic", "interstitial", "native") + " THEN 'display' " +
 		"WHEN " + mediumIn("affiliate", "affiliates", "partner", "partners") + " THEN 'affiliate' " +
-		"WHEN " + searchMatch + " OR " + mediumIn("organic", "organic_search", "organic-search", "search", "seo") + " THEN 'organic_search' " +
-		"WHEN " + socialMatch + " OR " + mediumIn("social", "social-network", "social_network", "social-media", "social_media", "organic_social", "organic-social", "sm") + " THEN 'organic_social' " +
+		"WHEN " + searchMatch + " OR " + mediumIn("organic", "organic_search", "organic-search", "search", "seo") + " THEN CASE WHEN " + paidGeneric + " THEN 'paid_search' ELSE 'organic_search' END " +
+		"WHEN " + socialMatch + " OR " + mediumIn("social", "social-network", "social_network", "social-media", "social_media", "organic_social", "organic-social", "sm") + " THEN CASE WHEN " + paidGeneric + " THEN 'paid_social' ELSE 'organic_social' END " +
+		"WHEN " + paidGeneric + " THEN 'display' " +
 		"WHEN referrer_source IN ('','Direct') THEN 'direct' " +
 		"ELSE 'referral' END"
 }

@@ -1,5 +1,5 @@
 import { SiteUptimeStrip } from "./SiteHealthPanel"
-import {useEffect,useMemo,useRef,useState,type ReactNode} from "react"
+import {lazy,Suspense,useEffect,useMemo,useRef,useState,type ReactNode} from "react"
 import {ActionButton} from "./ActionButton"
 import {MapSkeleton} from "./DashboardSkeleton"
 import {Surface} from "./Surface"
@@ -9,12 +9,7 @@ import {DashTopBar} from "./DashTopBar"
 import {VisitorGraph} from "./VisitorGraph"
 import {MapCard} from "./WorldMap"
 import {TrafficHeatmap} from "./TrafficHeatmap"
-import {RecentVisitors} from "./RecentVisitors"
 import {List,ReportCard,type DetailsSpec} from "./ui"
-import {GoalsCard} from "./GoalsCard"
-import {SitePulseCard} from "./SitePulseCard"
-import {IntelligenceHub} from "./IntelligenceHub"
-import {AskPlostDialog} from "./AskPlostDialog"
 import {ChannelPieChart} from "./ChannelPieChart"
 import {PageReport} from "./PageReport"
 import {RowIcon} from "./icons"
@@ -35,6 +30,12 @@ import {useMapLive,useReportParts,useVisibleReportGroups,sourceParts,deviceParts
 import {showToast} from "~/lib/toast"
 import type {SiteCheckReport} from "~/lib/site-checks"
 
+const GoalsCard=lazy(()=>import("./report-plugins").then(m=>({default:m.GoalsCard})))
+const SitePulseCard=lazy(()=>import("./report-plugins").then(m=>({default:m.SitePulseCard})))
+const IntelligenceHub=lazy(()=>import("./report-plugins").then(m=>({default:m.IntelligenceHub})))
+const AskPlostDialog=lazy(()=>import("./report-plugins").then(m=>({default:m.AskPlostDialog})))
+const RecentVisitors=lazy(()=>import("./report-plugins").then(m=>({default:m.RecentVisitors})))
+
 type Summary=Awaited<ReturnType<typeof dashboardSummary>>
 
 // Original card, chart, map, toolbar and report primitives are reused verbatim.
@@ -47,6 +48,12 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
   const [eventMode,setEventMode]=useState("count")
   const [locationTab,setLocationTab]=useState("countries")
   const [deviceTab,setDeviceTab]=useState("browser")
+  const plugins=summary.plugins
+  const ai=plugins.includes("ai")
+  const product=plugins.includes("product")
+  const pulse=plugins.includes("pulse")
+  const income=plugins.includes("revenue")
+  const hasHub=plugins.some(id=>["ai","bots","vitals","revenue","seo"].includes(id)) || (product&&!readonly)
   const [visitorsOpen,setVisitorsOpen]=useState(false)
   const [channelView,setChannelView]=useState<ChannelView>(readChannelView)
   const toggleChannelView=()=>{const next:ChannelView=channelView==="donut"?"list":"donut";setChannelView(next);saveChannelView(next)}
@@ -71,6 +78,7 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
   const [filterKey,setFilterKey]=useState<keyof DashSearch|null>(null)
   const pageSelection=pagePart(pageTab,pageMode,eventMode)
   const query=dashboardQuery(dataSearch)
+  const [currency,selectCurrency]=useState("")
   const panels=useReportParts(base,query,readonly,summary.asOf,[
     visible.has("map") ? "map" : undefined,
     visible.has("source") ? sourceParts[sourceTab] : undefined,
@@ -78,7 +86,7 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
     visible.has("location") ? locationParts[locationTab] : undefined,
     visible.has("device") ? deviceParts[deviceTab] : undefined,
     filterKey ? filterParts[filterKey] : undefined,
-  ],loading)
+  ],loading,summary.snapshot)
   const live=useMapLive(base,query,readonly,visible.has("map")&&!loading)
   const [health,setHealth]=useState<SiteCheckReport|null>(null)
   const [annotations,setAnnotations]=useState<SiteAnnotation[]>([])
@@ -94,9 +102,10 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
   },[domain,readonly,healthMinute])
   useEffect(()=>{
     let active=true
+    if(!pulse){setAnnotations([]);return}
     void siteAnnotationsFn(base).then(res=>{if(active)setAnnotations(res.annotations||[])},()=>{if(active)setAnnotations([])})
     return ()=>{active=false}
-  },[base])
+  },[base,pulse])
   useEffect(()=>{
     if(!compareOn||dataSearch.period==="all"||chartType!=="line"){setCompareSeriesBy(undefined);return}
     if(summary.previousSeriesBy){setCompareSeriesBy(summary.previousSeriesBy);return}
@@ -105,10 +114,15 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
     return ()=>{controller.abort()}
   },[compareOn,chartType,base,query,summary.asOf,dataSearch.period])
   useEffect(()=>{
+    if(!income){setRevenue(null);return}
     const controller=new AbortController()
-    void siteRevenueFn(base,dataSearch,controller.signal).then(res=>{if(!controller.signal.aborted)setRevenue(res)},()=>{if(!controller.signal.aborted)setRevenue(null)})
+    void siteRevenueFn(base,dataSearch,controller.signal,currency).then(res=>{
+      if(controller.signal.aborted)return
+      if(currency && !res.orders && res.byCurrency?.length){selectCurrency("");return}
+      setRevenue(res)
+    },()=>{if(!controller.signal.aborted)setRevenue(null)})
     return ()=>{controller.abort()}
-  },[base,query,summary.asOf])
+  },[base,query,summary.asOf,currency,income])
   const revenueSeries=useMemo(()=>adaptRevenueSeries(revenue?.series,summary.site.timezone),[revenue?.series,summary.site.timezone])
   const data={...summary,...panels.data}
   function panelStatus(part:ReportPart|undefined){
@@ -196,11 +210,11 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
       filterOptions={{page:data.pages,hostname:data.hostnames,title:data.titles,source:data.sources.map(r=>({...r,label:reportValueLabel("source",r.name,locale)})),channel:data.channels,utm_source:data.utm,utm_medium:data.utmMediums,utm_campaign:data.campaigns,country:countries,region:data.regions,city:data.cities,language:data.languages.map(r=>({...r,label:languageName(r.name,locale)})),device:data.devices,screen:data.screens,browser:data.browsers,os:data.os}}
       filters={chips.length?<div className="dash-active-filters" role="group" aria-label={t("筛选")}>{chips.map(c=><button key={c.key} type="button" title={c.label} className="squircle active-filter-chip flex min-h-8 items-center gap-1.5 rounded-md px-2.5 py-1 text-sm" onClick={()=>go({[c.key]:""})}>{c.icon?<span className="report-value-icon">{c.icon}</span>:null}<span className="filter-chip-label">{c.label}</span><UIIcon name="close" className="ms-1.5 size-3"/></button>)}{/* With one filter its own × clears it; a square button clears them all once there are two or more. */}{chips.length>1?<button type="button" className="squircle dash-clear-filters" aria-label={t("清除筛选")} title={t("清除筛选")} onClick={()=>go({source:"",channel:"",utm_source:"",utm_medium:"",utm_campaign:"",page:"",hostname:"",title:"",country:"",region:"",city:"",language:"",browser:"",os:"",device:"",screen:""})}><UIIcon name="filter-clear"/></button>:null}</div>:null}
       onExport={loading ? undefined : exportReport} exporting={exporting}/>
-    <VisitorGraph computedAt={summary.computedAt} timezone={summary.site.timezone} overview={data.overview} compare={data.compare} seriesBy={data.seriesBy} compareSeriesBy={compareSeriesBy} compareEnabled={compareOn} onToggleCompare={dataSearch.period==="all"?undefined:toggleCompare} chartType={chartType} hiddenSeries={hiddenSeries} onToggleSeries={toggleSeries} revenue={revenue} revenueSeries={revenueSeries} showRevenue={showRevenue} onToggleRevenue={()=>{const next=!showRevenue;if(!next&&hiddenSeries.length>=3)return;setShowRevenue(next)}} interval={dataSearch.interval} realtime={dataSearch.period==="realtime"} annotations={annotations} onAddAnnotation={readonly?undefined:async(date,note)=>{const res=await addSiteAnnotationFn(domain,date,note);setAnnotations(res.annotations||[])}} onDeleteAnnotation={readonly?undefined:async id=>{const res=await deleteSiteAnnotationFn(domain,id);setAnnotations(res.annotations||[])}} onZoom={date=>{const day=date.slice(0,10);if(dataSearch.interval==="month"){const start=parseDate(day);go({period:"custom",from:isoDate(new Date(start.getFullYear(),start.getMonth(),1)),to:isoDate(new Date(start.getFullYear(),start.getMonth()+1,0))})}else go({period:"custom",from:day,to:day})}}/>
+    <VisitorGraph computedAt={summary.computedAt} timezone={summary.site.timezone} overview={data.overview} compare={data.compare} seriesBy={data.seriesBy} compareSeriesBy={compareSeriesBy} compareEnabled={compareOn} onToggleCompare={dataSearch.period==="all"?undefined:toggleCompare} chartType={chartType} hiddenSeries={hiddenSeries} onToggleSeries={toggleSeries} revenue={revenue} onCurrency={selectCurrency} revenueSeries={revenueSeries} showRevenue={showRevenue} onToggleRevenue={()=>{const next=!showRevenue;if(!next&&hiddenSeries.length>=3)return;setShowRevenue(next)}} interval={dataSearch.interval} realtime={dataSearch.period==="realtime"} annotations={annotations} onAddAnnotation={!pulse||readonly?undefined:async(date,note)=>{const res=await addSiteAnnotationFn(domain,date,note);setAnnotations(res.annotations||[])}} onDeleteAnnotation={!pulse||readonly?undefined:async id=>{const res=await deleteSiteAnnotationFn(domain,id);setAnnotations(res.annotations||[])}} onZoom={date=>{const day=date.slice(0,10);if(dataSearch.interval==="month"){const start=parseDate(day);go({period:"custom",from:isoDate(new Date(start.getFullYear(),start.getMonth(),1)),to:isoDate(new Date(start.getFullYear(),start.getMonth()+1,0))})}else go({period:"custom",from:day,to:day})}}/>
     <div data-report-group="map" className="col-span-full min-w-0">
-      {panels.entries.get("map")?.error ? <Surface className="analytics-panel col-span-full">{panelStatus("map")}</Surface> : panels.entries.get("map")?.ready ? <MapCard outline={data.mapOutline} mapboxToken={data.mapboxToken} googleMapsKey={data.googleMapsKey} rows={countries} regions={data.regions} focus={search.country||""} onBack={()=>go({country:""})} live={live?.liveGeo} livePoints={live?.livePoints} liveRegions={live?.liveRegions} liveCount={live?.online ?? data.overview.live} onViewVisitors={readonly?undefined:()=>setVisitorsOpen(true)} onCountryClick={code=>{setLocationTab("regions");go({country:code})}}/> : <MapSkeleton/>}
+      {panels.entries.get("map")?.error ? <Surface className="analytics-panel col-span-full">{panelStatus("map")}</Surface> : panels.entries.get("map")?.ready ? <MapCard outline={data.mapOutline} mapboxToken={data.mapboxToken} googleMapsKey={data.googleMapsKey} rows={countries} regions={data.regions} focus={search.country||""} onBack={()=>go({country:""})} live={live?.liveGeo} livePoints={live?.livePoints} liveRegions={live?.liveRegions} liveCount={live?.online ?? data.overview.live} onViewVisitors={!product||readonly?undefined:()=>setVisitorsOpen(true)} onCountryClick={code=>{setLocationTab("regions");go({country:code})}}/> : <MapSkeleton/>}
     </div>
-    {visitorsOpen&&!readonly?<RecentVisitors domain={domain} onClose={()=>setVisitorsOpen(false)}/>:null}
+    {product&&visitorsOpen&&!readonly?<Suspense fallback={null}><RecentVisitors domain={domain} onClose={()=>setVisitorsOpen(false)}/></Suspense>:null}
     <div data-report-group="source" className="grid min-w-0">
       <ReportCard
         placeholder={panelStatus(sourceParts[sourceTab])}
@@ -235,7 +249,7 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
         )}
       </ReportCard>
     </div>
-    <div data-report-group="page" className="grid min-w-0"><PageReport placeholder={panelStatus(pageSelection)} data={data} domain={domain} overviewVisitors={data.overview.visitors} active={pageTab} onChange={setPageTab} mode={pageMode} onMode={setPageMode} eventMode={eventMode} onEventMode={setEventMode} onPick={name=>go({page:name})} onPickHostname={name=>go({hostname:name})} onPickTitle={name=>go({title:name})}/></div>
+    <div data-report-group="page" className="grid min-w-0"><PageReport autoEvents={plugins.includes("events")} placeholder={panelStatus(pageSelection)} data={data} domain={domain} overviewVisitors={data.overview.visitors} active={pageTab} onChange={setPageTab} mode={pageMode} onMode={setPageMode} eventMode={eventMode} onEventMode={setEventMode} onPick={name=>go({page:name})} onPickHostname={name=>go({hostname:name})} onPickTitle={name=>go({title:name})}/></div>
     <div data-report-group="location" className="grid min-w-0">
       <ReportCard placeholder={panelStatus(locationParts[locationTab])} className="location-report" tabs={[{id:"countries",label:"国家/地区"},{id:"regions",label:"地区"},{id:"cities",label:"城市"}]} active={locationTab} onChange={setLocationTab} details={locationReport}>
         <List {...locationReport}/>
@@ -250,19 +264,21 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
         )}
       </ReportCard>
     </div>
-    <GoalsCard base={base} domain={domain} search={dataSearch} asOf={summary.asOf} readonly={readonly} onPickPage={page=>go({page})}/>
-    <SitePulseCard
+    <Suspense fallback={null}>
+    {product && <GoalsCard base={base} domain={domain} search={dataSearch} asOf={summary.asOf} readonly={readonly} onPickPage={page=>go({page})}/>}
+    {pulse && <SitePulseCard
       base={base}
       asOf={summary.asOf}
       readonly={readonly}
       annotations={annotations}
-      onAddAnnotation={readonly?undefined:async(date,note)=>{const res=await addSiteAnnotationFn(domain,date,note);setAnnotations(res.annotations||[])}}
-      onDeleteAnnotation={readonly?undefined:async id=>{const res=await deleteSiteAnnotationFn(domain,id);setAnnotations(res.annotations||[])}}
-      onAskAI={readonly?undefined:openAskAI}
-    />
-    <IntelligenceHub base={base} domain={domain} search={dataSearch} asOf={summary.asOf} readonly={readonly} initialRevenue={revenue} onPickPage={page=>go({page})}/>
+      onAddAnnotation={!pulse||readonly?undefined:async(date,note)=>{const res=await addSiteAnnotationFn(domain,date,note);setAnnotations(res.annotations||[])}}
+      onDeleteAnnotation={!pulse||readonly?undefined:async id=>{const res=await deleteSiteAnnotationFn(domain,id);setAnnotations(res.annotations||[])}}
+      onAskAI={!ai||readonly?undefined:openAskAI}
+    />}
+    {hasHub && <IntelligenceHub plugins={plugins} key={plugins.join(",")+readonly} base={base} domain={domain} search={dataSearch} asOf={summary.asOf} readonly={readonly} initialRevenue={revenue} onCurrency={selectCurrency} onPickPage={page=>go({page})}/>}
+    </Suspense>
     {!readonly && health?.enabled ? <SiteUptimeStrip report={health}/> : null}
-    {!readonly ? (
+    {ai && !readonly ? (
       <button
         type="button"
         className="squircle ask-ai-fab"
@@ -273,13 +289,13 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
         <span>{t("问 AI")}</span>
       </button>
     ) : null}
-    {!readonly && askOpen ? (
-      <AskPlostDialog
+    {ai && !readonly && askOpen ? (
+      <Suspense fallback={null}><AskPlostDialog
         domain={domain}
         search={dataSearch}
         initialPrompt={askPrompt}
         onClose={()=>{setAskOpen(false);setAskPrompt("")}}
-      />
+      /></Suspense>
     ) : null}
   </div>
 }

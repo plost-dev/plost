@@ -36,12 +36,23 @@ func (a *App) withNativeDimensions(ctx context.Context, site int64, r Range, q u
 	return context.WithValue(ctx, nativeDimensionsKey{}, &nativeDimensionsResult{done: make(chan struct{}), budget: budget, key: nativeDimensionQuery(a, site, r, q)})
 }
 func (a *App) nativeDimensionRows(ctx context.Context, site int64, r Range, q url.Values, column string) ([]Row, bool, error) {
+	if h := historyWork(ctx); h != nil && h.coldRows != nil && h.coldQuery == nativeDimensionQuery(a, site, r, q) {
+		if rows, ok := h.coldRows[column]; ok {
+			return rows, true, nil
+		}
+	}
 	cache, _ := ctx.Value(nativeDimensionsKey{}).(*nativeDimensionsResult)
 	if cache == nil {
 		return nil, false, nil
 	}
 	if cache.key != nativeDimensionQuery(a, site, r, q) {
 		return nil, false, nil
+	}
+	if column == "pathname" || column == "pageVisitors" {
+		pages, err := a.historyPages(ctx, site, r, q)
+		if err != nil || pages != nil {
+			return pages[column], true, err
+		}
 	}
 	cache.mu.Lock()
 	leader := !cache.started
@@ -51,6 +62,9 @@ func (a *App) nativeDimensionRows(ctx context.Context, site int64, r Range, q ur
 	cache.mu.Unlock()
 	if leader {
 		cache.rows, cache.err = a.readNativeDimensions(ctx, site, r, q, cache.budget)
+		if cache.err == nil && cache.rows == nil && r.Period == "all" && cache.budget >= 1<<20 {
+			cache.rows, cache.err = a.historyDimensions(ctx, site, r, q, cache.budget)
+		}
 		close(cache.done)
 	}
 	select {

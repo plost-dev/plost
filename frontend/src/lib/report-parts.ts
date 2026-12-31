@@ -1,3 +1,4 @@
+import {useRouter} from "@tanstack/react-router"
 import {useCallback, useEffect, useMemo, useReducer, useRef, useState} from "react"
 import {adaptParts, type GoParts, type GoReport} from "./actions"
 import {rpc} from "./rpc"
@@ -50,8 +51,10 @@ type Entry={at:number,ready:boolean,error?:string}
 type PanelState={raw:GoParts;entries:Map<ReportPart,Entry>;flight:AbortController|null}
 
 /** One visible batch at a time. A new summary can arrive while a long-range batch is still working. */
-export function useReportParts(base:string,query:string,readonly:boolean,asOf:number,parts:ReadonlyArray<ReportPart|undefined>,paused:boolean){
-  const state=useMemo<PanelState>(()=>({raw:{},entries:new Map(),flight:null}),[base,query,readonly])
+export function useReportParts(base:string,query:string,readonly:boolean,asOf:number,parts:ReadonlyArray<ReportPart|undefined>,paused:boolean,snapshot?:string){
+  const router=useRouter()
+  // A new generation must discard both pending requests and hidden panels.
+  const state=useMemo<PanelState>(()=>({raw:{},entries:new Map(),flight:null}),[base,query,readonly,snapshot])
   const [revision,update]=useReducer((x:number)=>x+1,0)
   const selection=[...new Set(parts.filter((p):p is ReportPart=>!!p))].sort().join(",")
   useEffect(()=>()=>{state.flight?.abort();state.flight=null},[state])
@@ -67,7 +70,7 @@ export function useReportParts(base:string,query:string,readonly:boolean,asOf:nu
     if(!missing.length)return
     const controller=new AbortController()
     state.flight=controller
-    const url=base+"/parts?"+query+"&asOf="+asOf+"&parts="+missing.join(",")
+    const url=base+"/parts?"+query+"&asOf="+asOf+"&parts="+missing.join(",")+(snapshot?"&snapshot="+encodeURIComponent(snapshot):"")
     void rpc<GoParts>(url,"GET",undefined,controller.signal).then(raw=>{
       if(controller.signal.aborted)return
       state.raw={...state.raw,...raw,details:{...state.raw.details,...raw.details}}
@@ -76,14 +79,15 @@ export function useReportParts(base:string,query:string,readonly:boolean,asOf:nu
     },(err:Error)=>{
       if(controller.signal.aborted)return
       const status=(err as Error & {status?:number}).status
-      if(status===401||status===403||status===404){state.raw={};state.entries.clear()}
+      if(status===401||status===403||status===404||status===409){state.raw={};state.entries.clear()}
+      if(status===409 && snapshot)void router.invalidate().catch(()=>{})
       for(const part of missing)state.entries.set(part,{at:asOf,ready:state.entries.get(part)?.ready??false,error:err.message})
     }).finally(()=>{
       if(state.flight!==controller)return
       state.flight=null
       update()
     })
-  },[state,base,query,selection,asOf,paused,revision])
+  },[state,base,query,selection,asOf,paused,revision,snapshot,router])
   const raw=state.raw
   const data=useMemo(()=>adaptParts(raw),[raw])
   const retry=useCallback((part:ReportPart)=>{state.entries.delete(part);update()},[state])

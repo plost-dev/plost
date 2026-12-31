@@ -2,7 +2,7 @@ import { Surface } from "./Surface"
 import { UIIcon } from "./UIIcon"
 import { useT, intlLocale } from "~/lib/i18n"
 import { expiryState } from "~/lib/site-check-view"
-import { formatTimestamp } from "~/lib/format"
+import { formatDuration, formatTimestamp } from "~/lib/format"
 import type { SiteCheckReport } from "~/lib/site-checks"
 
 function ExpiryCard({kind, date, error, stale, lastSuccessAt, now, registeredAt, registrar, validation}: {
@@ -43,14 +43,20 @@ export function SiteUptimeStrip({report}: {report: SiteCheckReport}) {
   const {t} = useT()
   const days = report.uptime?.days || []
   if (!days.length) return null
+  const latest = report.latest
+  const fresh = latest && Date.parse(report.now) - Date.parse(latest.checkedAt) <= 120_000
   const total = days.reduce((sum, day) => sum + day.total, 0)
   const failed = days.reduce((sum, day) => sum + day.failed, 0)
   const overall = total ? (total - failed) / total * 100 : null
   const percent = (value: number) => `${value >= 99.995 ? "100" : value.toFixed(2)}%`
   return <Surface className="health-uptime col-span-full">
     <div className="analytics-heading health-uptime-heading">
-      <h3><UIIcon name="calendar" className="analytics-title-icon"/>{t("近 90 天在线")}</h3>
-      <strong>{overall === null ? "—" : percent(overall)}</strong>
+      <h3>{t("近 90 天在线")}</h3>
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {fresh && latest?.status ? <span className="text-sm md:hidden">HTTP {latest.status}</span> : null}
+        {report.uptime?.onlineSeconds ? <span className="text-sm text-gray-600">{t("连续在线")} {formatDuration(report.uptime.onlineSeconds)}</span> : null}
+        <strong>{overall === null ? "—" : percent(overall)}</strong>
+      </div>
     </div>
     <div className="health-uptime-days" role="list" aria-label={t("近 90 天在线")}>
       {days.map(day => <span key={day.date} role="listitem" className={`squircle health-tone-${uptimeTone(day.percent)}`}

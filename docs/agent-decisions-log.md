@@ -351,3 +351,43 @@
 - **补全 AI 简写与大小写 UTM 解析**：在 `taggedSites` 补充 `kimi`、`doubao`、`qwen`、`yuanbao`、`mistral`、`poe`、`phind`、`you`、`notebooklm`、`yiyan`、`chatglm`、`metaso`、`pplx` 等常见 AI 标记；在 `collect.go` 为 `utm_source`/`utm_medium`/`utm_campaign` 增加大小写不敏感参数提取（真引荐域名仍不被 `utm_source` 覆盖）。
 - **统一 UTM 卡片为独立访客口径**：修复 `internal/plost/ui.go` 中 `utm`、`utmMediums`、`campaigns` 漏传访客去重开关导致的 `count(*)` 重复计数问题，统一按 `count(DISTINCT visitor)` 统计。
 - **打通渠道 / AI / UTM 点击下钻与筛选**：后端 `report.go` / `summary.go` / `opendb_month_dimensions.go` 支持 `channel`、`utm_source`、`utm_medium`、`utm_campaign` 过滤并在涉及 `channel`/UTM 筛选时自动回退精确查询；前端 `range.ts`、`actions.ts`、`report-parts.ts`、`DashTopBar.tsx`、`AnalyticsDashboard.tsx` 支持从 `渠道`、`AI`、`UTM` 列表点击筛选及筛选器弹窗过滤。
+
+## 2026-12-13 多币种收入、归因一致性和 OpenDB 404 定位
+
+- 用户要求修复多币种混算、客户与收入报表归因不一致、OpenDB 下 404 高频路径为空。保留原始事件和现有访客、访问统计口径。
+- 收入用原币种分组，不做汇率折算。报表的 `byCurrency` 列出各币种总额和订单数。查询参数及 MCP 工具 `plost_get_revenue` 的 `currency` 选择要查看的币种。省略时默认选订单最多的币种，数量相同按币种代码升序。金额、客户、订单、来源拆分、趋势和平均值均对应当前币种。Stripe 零小数币种按支付原始单位读取，既有入库金额不回写。
+- 收入查询先按客户关联支付前的首次访问，再按来源、渠道、推广活动和落地页筛选。同站匹配兼容采集时的访客哈希及已存标识。订单明确传入的来源和推广字段优先，缺少可匹配信息时不把默认的直接访问或结账页当作获客证据。
+- 404 异常取最近 24 小时内次数最高的路径，并列时按路径升序。回归测试覆盖多路径、并列和时间范围。
+
+## 2026-12-13 个人部署版插件与监控
+
+- 用户要求将收入、数据导入等复杂功能移出默认后台，插件默认关闭。设置中提供可安装列表、安装并启用、已安装、暂停和卸载。报表类支持按站点停用，集成类按实例设置。仅注册内置模块，停用与卸载均保留历史和配置。
+- 保留独立的 HTTP 200 检查、90 天在线率和连续在线时长。新站点通过添加流程或常规设置按需开启，已有站点保持原检查配置。
+- 用户要求提供第三方插件开发指南。首版记录源码注册与站点 API 两种接入方式。预览仅用外置浏览器，在本机唯一端口 3313 上验证。
+
+## 2026-12-14 单机 OpenDB 历史报表
+
+- 用户要求在本地优化重启缓存恢复、首次全历史查询和临时磁盘写入，以统计准确为前提，沿用上轮 Linux x86_64 的数据量和内存限制做持续对照。保留原访客、访问和浏览量口径。此次未授权发布。
+
+## 2026-12-14 个人部署版安装选库
+
+- OpenDB 用于本机存储。安装时按所有网站合计的日均 PV 推荐，不超过 10,000 选 OpenDB，超过 10,000 选 PostgreSQL。用户可以自行改选，保留 SQLite。该数值用于选型，流量变化不会触发迁移。
+- 本机全新安装用 `-install`，第一步选择数据库，第二步创建管理员。终端 `-configure` 采用相同建议，取代原来的年增长量估算。已有安装沿用原启动方式。
+- 安装向导在 OpenDB 名称右侧固定显示“自研”。“推荐”单独跟随日均 PV 变化，PostgreSQL 和 SQLite 不显示“自研”。
+
+## 2026-12-31 站点卡片走势图时间范围切换不弹保存提示
+
+- 用户反馈在「设置 → 界面外观 → 站点卡片走势图」中切换「24 小时」与「30 天」时右下角弹出保存通知不合理。改为切换时间范围静默保存并刷新预览（不弹 Toast）；仅在点击下方具体走势图样式卡片保存后才弹出提示。
+- 站点设置「可见性」的「实时访客徽章」表单改用共享 `.backup-fields` 双列网格（消除 `.settings-field` 仅对 `:first-child` 归零 `margin-top` 造成的上下错位，并将「留空使用默认英文标签」提示移至输入框下方），主题配色色块行高对齐输入框（`min-h-10`），并统一 `LinkRow` 与徽章 `Markdown`/`HTML` 复制按钮最小宽度（`min-w-28`）。
+- 全站等宽字体由 Space Mono 更换为 OpenMono v1.002（`https://github.com/anomalyco/openmono`，内置 Regular 400 / Medium 500 / Bold 700 WOFF2 与 `OFL-OpenMono.txt`），`management.css` 统一复用 `var(--ui-font-mono)`，并将公开仪表盘/共享链接、添加网站域名、PostgreSQL/Webhook/S3/AI/SEO URL 及 Umami 新建域名等输入框统一加上 `font-mono`。
+- 设置左侧边栏 `.settings-sidebar` 滚动条平时透明隐藏，仅在鼠标悬停或键盘 `:focus-visible` 时显示（保留 `scrollbar-gutter: stable` 避免布局抖动）。
+- 左侧设置边栏改为单开手风琴（`UnifiedSettingsSidebar.tsx`）：默认展开当前路由所在分组（当前站点 / 系统设置 / 账户），支持点击分组标题或桌面端在边栏滚轮滚动到边界时自动切换到上一/下一组并折叠原分组（带 420ms 冷却防惯性连跳，收起且包含当前页的分组显示强调色圆点）；复用 `motion.css` 的 `--acc-*` 参数和 `.t-acc-panel` 动效，不改动 `motion.css`。
+
+## 2026-12-31 站点切换器移至全局顶栏 Logo 右侧并修复侧栏悬浮跳动
+
+- 用户希望设置页的站点切换器与统计/活动页保持一致，移至全局吸顶顶栏 Logo 右侧加 `/`；并确认是否需要把 `/sites/{domain}/settings` 的域名移至末尾。决定保留 `/sites/{domain}/settings/...` 与 `/settings/...` 路由结构不变（避免破坏子页面层级、路由白名单与命名隔离）。
+- `siteSwitchTarget` 与 `SiteSwitcher` 新增可选 `settingsRoute`，设置页切换站点或按数字键 `1–8` 时保留当前站点设置子页并更新 `lastSiteDomain`；切换/重命名/上传图标时实时刷新显示。`SettingsHeader` 通过 `useHeaderPortal()` 将 `/ + SiteSwitcher` 挂载到 `.site-header-left-slot`（`/settings/*` 默认指向最近站点并跳至 `/sites/$domain/settings`，`/sites/$domain/settings/*` 保持当前子页），下方卡片顶栏简化为「标题 — 返回按钮」。`UnifiedSettingsSidebar` 不再内嵌下拉框。
+- 修复 `auth.css` 中 `.settings-sidebar:hover`（`(0,2,0)`）覆盖 `@supports selector(::-webkit-scrollbar)` 下 `.settings-sidebar { scrollbar-color: auto; }`（`(0,1,0)`）导致悬停时 Chromium 切换滚动条渲染模式引起 6px 宽度抖动的问题：在 `@supports` 内同样以 `:hover` / `:has(:focus-visible)` 锁死 `scrollbar-color: auto`，并通过 `--sidebar-pad-end` 统一分组标题、分隔线与导航项的左右视觉边距。
+- 在 `settings.css` 增加 `.dropdown-chevron.t-acc[data-open="false"|"true"] > .t-acc-chevron` 防护规则，防止嵌套在已展开 `.t-acc` 容器内的 `DropdownChevron` 被外层规则反向翻转（不修改 `motion.css`）。
+- 移除顶栏 `SiteSwitcher` 下拉底部的分隔线与「全部站点」链接（点击左侧 `O` Logo 即可回到 `/dashboard` 全部站点）。
+- 活动日志（`ActivityLog.tsx`）改为纯平铺单行展示，取消 `<details>` 折叠展开与重复明细卡片：有省/市时并入「国家/地区」列（悬停显示完整省市），有 UTM 时在来源旁显示轻量标签（悬停显示完整 `utm_source/medium/campaign`），屏幕分辨率拼入设备摘要；保留 `RecentVisitors.tsx` 共用的 `.activity-record-details`。

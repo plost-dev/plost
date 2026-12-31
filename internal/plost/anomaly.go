@@ -30,6 +30,9 @@ type siteAnomaliesReport struct {
 }
 
 func (a *App) detectSiteAnomalies(ctx context.Context, site Site, now time.Time) (siteAnomaliesReport, error) {
+	if !a.plugin("pulse", site.ID) {
+		return siteAnomaliesReport{}, nil
+	}
 	qDB := a.readQueryDB()
 	nowUnix := now.Unix()
 	winStart := nowUnix - 24*3600
@@ -111,10 +114,13 @@ func (a *App) detectSiteAnomalies(ctx context.Context, site Site, now time.Time)
 	baseNF := float64(nfBase7d) / 7.0
 	if nf24 >= 15 && (baseNF < 2 || float64(nf24) >= baseNF*3.0) {
 		var top404 string
-		_ = qDB.QueryRowContext(ctx,
-			"SELECT pathname FROM events_v2 WHERE site_id=? AND name='404' AND timestamp>=? AND timestamp<? GROUP BY pathname ORDER BY count(*) DESC LIMIT 1",
+		var hits int64
+		if err := qDB.QueryRowContext(ctx,
+			"SELECT pathname,count(*) AS hits FROM events_v2 WHERE site_id=? AND name='404' AND timestamp>=? AND timestamp<? GROUP BY pathname ORDER BY hits DESC,pathname LIMIT 1",
 			site.ID, winStart, winEnd,
-		).Scan(&top404)
+		).Scan(&top404, &hits); err != nil {
+			return rep, err
+		}
 		ratio := float64(nf24)
 		if baseNF > 0 {
 			ratio = roundRate(float64(nf24) / baseNF)
@@ -261,7 +267,7 @@ func (a *App) runAnomalyAlerts(ctx context.Context, c notificationSettings, now 
 		for _, an := range it.list {
 			subject := fmt.Sprintf("Plost · 异常波动告警 / Anomaly alert · %s", it.site.Domain)
 			body := fmt.Sprintf("[%s] %s\n%s", it.site.Domain, an.Title, an.Detail)
-			if aiConfigured(c) {
+			if a.plugin("ai", it.site.ID) && aiConfigured(c) {
 				subCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 				hint, llmErr := a.callConfiguredLLM(
 					subCtx,

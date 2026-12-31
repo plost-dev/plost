@@ -20,13 +20,13 @@ export function SparklineStylePicker() {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   useEffect(() => setSelected(saved), [saved])
-  async function choose(next: SparklinePreference) {
+  async function choose(next: SparklinePreference, notify: boolean) {
     if (pending || (next.style === saved.style && next.range === saved.range)) return
     setSelected(next); setPending(true); setError("")
     try {
       setSelected(await saveSparklineFn(next))
       await router.invalidate({ sync: true })
-      showToast("走势图样式已保存，站点列表将使用此样式。")
+      if (notify) showToast("走势图样式已保存，站点列表将使用此样式。")
     } catch (err) {
       setSelected(saved)
       setError(err instanceof Error ? err.message : t("保存失败"))
@@ -38,12 +38,12 @@ export function SparklineStylePicker() {
       <span>{t("时间范围")}</span>
       <div className="squircle segmented-control flex rounded-md bg-gray-100">
         {SPARKLINE_RANGES.map(range => <button key={range.id} type="button" role="radio" aria-checked={selected.range === range.id} aria-pressed={selected.range === range.id}
-          className="squircle rounded px-2.5 py-1 text-xs font-medium text-gray-600 hover:text-gray-900" onClick={() => void choose({ ...selected, range: range.id })}>{t(range.label)}</button>)}
+          className="squircle rounded px-2.5 py-1 text-xs font-medium text-gray-600 hover:text-gray-900" onClick={() => void choose({ ...selected, range: range.id }, false)}>{t(range.label)}</button>)}
       </div>
     </div>
     <div className="map-style-options sparkline-style-options">
       {SPARKLINE_STYLES.map(style => <label key={style.id} className={`squircle map-style-option${selected.style === style.id ? " is-selected" : ""}`}>
-        <input className="sr-only" type="radio" name="sparkline-style" value={style.id} checked={selected.style === style.id} onChange={() => void choose({ ...selected, style: style.id })} />
+        <input className="sr-only" type="radio" name="sparkline-style" value={style.id} checked={selected.style === style.id} onChange={() => void choose({ ...selected, style: style.id }, true)} />
         <span className="squircle sparkline-style-preview"><SiteSparkline values={SAMPLE[selected.range]} style={style.id} className="h-10 w-full" /></span>
         <span className="map-style-option-caption"><span>{t(style.label)}</span>{selected.style === style.id ? <UIIcon name="check" className="size-3.5" /> : null}</span>
       </label>)}

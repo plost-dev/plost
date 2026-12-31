@@ -288,6 +288,7 @@ func TestPhase1DataLifecycleClearAndRetention(t *testing.T) {
 
 func TestPhase1WebhookExpiryAndZeroTrafficAlerts(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "notifications")
 	x.setup(t)
 	x.app.cfg.EnvFile = filepath.Join(t.TempDir(), "plost.env")
 	x.addSite(t, "alerts.example")

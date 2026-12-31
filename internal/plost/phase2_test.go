@@ -161,6 +161,7 @@ func TestPhase2V1PagesTopBadgeAndOpenAPI(t *testing.T) {
 
 func TestPhase2MCPEndpoint(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "mcp")
 	x.setup(t)
 	x.addSite(t, "alpha.example")
 	x.addSite(t, "beta.example")
@@ -281,6 +282,7 @@ func TestPhase2SystemStatusAndPageServing(t *testing.T) {
 
 func TestPhase2TrendAnnotations(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "pulse")
 	x.setup(t)
 	x.addSite(t, "notes.example")
 
@@ -336,6 +338,7 @@ func TestPhase2TrendAnnotations(t *testing.T) {
 
 func TestPhase2CSVImport(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "import")
 	x.setup(t)
 	x.addSite(t, "csv.example")
 

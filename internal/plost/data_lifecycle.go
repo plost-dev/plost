@@ -17,12 +17,10 @@ const (
 var allowedRetentionDays = []int{0, 90, 180, 365, 730}
 
 func (a *App) invalidateComputedCaches() {
+	a.clearHistorySnapshots()
 	a.trendMu.Lock()
 	clear(a.trends)
 	a.trendMu.Unlock()
-	a.reports.mu.Lock()
-	clear(a.reports.entries)
-	a.reports.mu.Unlock()
 	a.summaries.mu.Lock()
 	clear(a.summaries.entries)
 	a.summaries.mu.Unlock()
@@ -62,7 +60,16 @@ func (a *App) deleteEventBatch(ctx context.Context, epoch uint64, limit int, whe
 		return 0, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, "SELECT id FROM events_v2 WHERE "+where+" LIMIT ?", append(args, limit)...)
+	// Older OpenDB libraries materialize every matching ID for a bound LIMIT.
+	// Use the internal batch size as a literal, keeping all filters parameterized.
+	query := "SELECT id FROM events_v2 WHERE " + where
+	if a.isOpenDB() && limit == 64 {
+		query += " LIMIT 64"
+	} else {
+		query += " LIMIT ?"
+		args = append(args, limit)
+	}
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return 0, err
 	}
@@ -90,6 +97,7 @@ func (a *App) deleteEventBatch(ctx context.Context, epoch uint64, limit int, whe
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
+	a.clearHistorySnapshots()
 	n, _ := res.RowsAffected()
 	return n, nil
 }
@@ -213,7 +221,13 @@ func (a *App) runRetention(ctx context.Context, now time.Time) {
 			break
 		}
 	}
+	if hadErr {
+		a.retentionFailures.Add(1)
+	} else {
+		a.retentionSuccess.Store(now.Unix())
+	}
 	if totalDeleted > 0 {
+		a.retentionDeleted.Add(totalDeleted)
 		a.invalidateHistory(0)
 	}
 	if !hadErr && totalDeleted < int64(maxRetentionBatches*batchSize) {

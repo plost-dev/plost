@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { ActionButton, ActionLink } from "./ActionButton"
 import { AIAnalyzeButton, AISparkleBadge } from "./AIIndicators"
 import { BotDefensePanel, loadSavedBotTarget } from "./BotDefensePanel"
+import { RevenueCurrencyPicker } from "./RevenueCurrencyPicker"
 import { ReportDialog } from "./ReportDialog"
 import { ReportValue } from "./ReportValue"
 import { SeoWorkspaceTab } from "./SeoWorkspaceTab"
@@ -122,7 +123,7 @@ function SplitActionPair({
   aiBusyLabel: string
   aiBusy: boolean
   onBuiltin: () => void
-  onAI: () => void
+  onAI?: () => void
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -135,13 +136,13 @@ function SplitActionPair({
       >
         {builtinLabel}
       </ActionButton>
-      <AIAnalyzeButton
+      {onAI && <AIAnalyzeButton
         label={aiLabel}
         busyLabel={aiBusyLabel}
         busy={aiBusy}
         disabled={builtinBusy}
         onClick={onAI}
-      />
+      />}
     </div>
   )
 }
@@ -519,12 +520,14 @@ function DialogHeader({
 }
 
 export function IntelligenceHub({
+  plugins,
   base,
   domain,
   search,
   asOf,
   readonly,
   initialRevenue,
+  onCurrency,
   onPickPage,
 }: {
   base: string
@@ -532,16 +535,21 @@ export function IntelligenceHub({
   search: DashSearch
   asOf: number
   readonly: boolean
+  plugins: string[]
   initialRevenue?: RevenueReport | null
+  onCurrency?: (currency: string) => void
   onPickPage?: (pathname: string) => void
 }) {
   const { t, locale } = useT()
   const number = useMemo(() => new Intl.NumberFormat(intlLocale(locale)), [locale])
   const dialogTitleId = useId()
   const tabsElement = useRef<HTMLDivElement>(null)
-  const visibleTabs = useMemo(() => (readonly ? TABS.filter(item => item.id !== "visitors") : TABS), [readonly])
+  const visibleTabs = useMemo(() => TABS.filter(({id})=>{
+    if (id==="visitors") return !readonly && plugins.includes("product")
+    return plugins.includes(id==="geo" ? "bots" : id)
+  }), [readonly,plugins])
 
-  const [tab, setTab] = useState<HubTab>("ai")
+  const [tab, setTab] = useState<HubTab>(visibleTabs[0].id)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
 
@@ -820,7 +828,7 @@ export function IntelligenceHub({
     const max = top.reduce((m, r) => Math.max(m, r.revenue), 1)
     return top.map(item => ({
       key: item.name,
-      label: reportValueLabel(kind, item.name, locale),
+      label: item.name.toLowerCase() === "unattributed" ? t("未归因") : reportValueLabel(kind, item.name, locale),
       pct: (item.revenue / max) * 100,
       meta: `${item.revenue.toFixed(2)} ${activeRevenue.currency} · ${item.orders} ${t("单")}`,
     }))
@@ -832,11 +840,11 @@ export function IntelligenceHub({
     const max = top.reduce((m, r) => Math.max(m, r.revenue), 1)
     return top.map(item => ({
       key: item.name,
-      label: item.name,
+      label: item.name === "Unattributed" ? t("未归因") : item.name,
       mono: true,
       pct: (item.revenue / max) * 100,
       meta: `${item.revenue.toFixed(2)} ${activeRevenue.currency} · ${item.orders} ${t("单")}`,
-      onClick: onPickPage ? () => onPickPage(item.name) : undefined,
+      onClick: onPickPage && item.name !== "Unattributed" ? () => onPickPage(item.name) : undefined,
     }))
   }, [activeRevenue, t, onPickPage])
 
@@ -995,7 +1003,7 @@ export function IntelligenceHub({
                   aiBusyLabel={t("AI 分析中")}
                   aiBusy={botAIAnalyzing}
                   onBuiltin={() => void runBotAnalyze("builtin")}
-                  onAI={() => void runBotAnalyze("llm")}
+                  onAI={plugins.includes("ai") ? () => void runBotAnalyze("llm") : undefined}
                 />
               ) : null}
             </>
@@ -1286,6 +1294,7 @@ export function IntelligenceHub({
 
         {tab === "revenue" && activeRevenue ? (
           <div className="flex flex-1 flex-col gap-4">
+            <RevenueCurrencyPicker report={activeRevenue} onChange={onCurrency} />
             <RevenueMetricGrid revenue={activeRevenue} locale={locale} number={number} t={t} />
             <ProviderBreakdownStrip
               providers={activeRevenue.byProvider || []}
@@ -1453,7 +1462,7 @@ export function IntelligenceHub({
                     aiBusyLabel={t("AI 分析中")}
                     aiBusy={botAIAnalyzing}
                     onBuiltin={() => void runBotAnalyze("builtin")}
-                    onAI={() => void runBotAnalyze("llm")}
+                    onAI={plugins.includes("ai") ? () => void runBotAnalyze("llm") : undefined}
                   />
                 ) : dialog === "geoDetail" ? (
                   <>
@@ -1765,6 +1774,7 @@ export function IntelligenceHub({
 
               {dialog === "revenueDetail" && activeRevenue ? (
                 <div className="space-y-4">
+                  <RevenueCurrencyPicker report={activeRevenue} onChange={onCurrency} />
                   <RevenueMetricGrid revenue={activeRevenue} locale={locale} number={number} t={t} />
                   <ProviderBreakdownStrip
                     providers={activeRevenue.byProvider || []}
@@ -1792,7 +1802,7 @@ export function IntelligenceHub({
                           <ul className="divide-y divide-gray-100 text-xs tabular-nums">
                             {panel.rows.map(r => (
                               <li key={r.name} className="flex items-center justify-between gap-2 py-1.5">
-                                {panel.key === "page" && onPickPage ? (
+                                {panel.key !== "campaign" && r.name.toLowerCase() === "unattributed" ? <span>{t("未归因")}</span> : panel.key === "page" && onPickPage ? (
                                   <button
                                     type="button"
                                     className="min-w-0 truncate font-mono text-gray-800 hover:text-gray-900"

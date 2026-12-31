@@ -2,10 +2,7 @@ package plost
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -132,7 +129,7 @@ func (r *recentEvents) clear() {
 	}
 }
 
-func short(s string, max int) string   { return eventingest.Short(s, max) }
+func short(s string, max int) string { return eventingest.Short(s, max) }
 func first(v map[string]json.RawMessage, names ...string) string {
 	for _, name := range names {
 		var s string
@@ -275,6 +272,20 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	site := cached.site
+	// Negotiate optional listeners with the pageview, without another request.
+	if r.URL.Path == "/api/send" || r.URL.Path == "/api/event" {
+		flags := ""
+		if a.plugin("events", site.ID) {
+			flags += "e"
+		}
+		if a.plugin("vitals", site.ID) {
+			flags += "v"
+		}
+		if flags != "" {
+			w.Header().Set("Access-Control-Expose-Headers", "X-Plost-Collect")
+			w.Header().Set("X-Plost-Collect", flags)
+		}
+	}
 	if len(cached.rules.excludeNets) > 0 {
 		if addr, _ := a.visitorAddr(r); cached.matchesExcludedIP(addr) {
 			a.ingestStats.excluded.Add(1)
@@ -301,9 +312,7 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 	secret := a.secret
 	epoch = a.epoch
 	a.mu.RUnlock()
-	h := hmac.New(sha256.New, secret)
-	h.Write([]byte(strconvID(site.ID) + "|" + identity))
-	userID := hex.EncodeToString(h.Sum(nil))
+	userID := browserUserID(secret, site.ID, identity)
 	sessionVisitor := a.sessionVisitor(r, site.ID, ua, now)
 	name := first(data, "n", "name")
 	if name == "" {
@@ -371,6 +380,20 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !a.plugin("events", site.ID) && (name == "Scroll Depth" || name == "Button Click" || name == "Form Submit") {
+		accepted(w, r)
+		return
+	}
+	if !a.plugin("revenue", site.ID) {
+		// Non-monetary custom events may use "value" for a score or "amount" for a quantity.
+		_, explicit := props["revenue"]
+		_, currency := props["currency"]
+		if explicit || currency || strings.EqualFold(name, "purchase") || strings.EqualFold(name, "revenue") {
+			for _, key := range []string{"revenue", "amount", "value", "currency", "customer_id", "customer_name", "customer_email", "order_id"} {
+				delete(props, key)
+			}
+		}
+	}
 	propsJSON, _ := json.Marshal(props)
 	country := a.requestCountry(r, now)
 	browser, osName, device := parseUA(ua)
@@ -421,6 +444,9 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 	if id := first(data, "i"); eventIDPattern.MatchString(id) {
 		claimed = strconvID(site.ID) + ":" + id
 		if !a.recent.claim(claimed, now.Unix()) {
+			if name == "pageview" {
+				a.ingestStats.pageviewDuplicates.Add(1)
+			}
 			accepted(w, r)
 			return
 		}
@@ -466,6 +492,9 @@ func (a *App) collect(w http.ResponseWriter, r *http.Request) {
 		accepted(w, r)
 	case <-ctx.Done():
 		// The worker may still store it, so the id stays claimed.
+		if name == "pageview" {
+			a.ingestStats.pageviewWaitEnded.Add(1)
+		}
 		writeError(w, failure(503, "采集超时"))
 	}
 }
@@ -477,11 +506,22 @@ func (a *App) ingestLoop() {
 		case req := <-a.queue:
 			batch := []*ingest{req}
 			timer := time.NewTimer(4 * time.Millisecond)
+			extended := false
 		gather:
 			for len(batch) < 256 {
 				select {
 				case next := <-a.queue:
 					batch = append(batch, next)
+					if !extended {
+						extended = true
+						if !timer.Stop() {
+							select {
+							case <-timer.C:
+							default:
+							}
+						}
+						timer.Reset(46 * time.Millisecond)
+					}
 				case <-timer.C:
 					break gather
 				case <-a.stop:
@@ -496,6 +536,7 @@ func (a *App) ingestLoop() {
 			}
 			errs := a.persistBatchResults(batch)
 			for i, r := range batch {
+				a.ingestStats.pageviewResult(&r.event, errs[i])
 				r.done <- errs[i]
 			}
 		case <-a.stop:
@@ -503,6 +544,7 @@ func (a *App) ingestLoop() {
 				select {
 				case req := <-a.queue:
 					errs := a.persistBatchResults([]*ingest{req})
+					a.ingestStats.pageviewResult(&req.event, errs[0])
 					req.done <- errs[0]
 				default:
 					return

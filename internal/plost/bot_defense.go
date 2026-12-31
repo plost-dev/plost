@@ -449,7 +449,10 @@ func (a *App) siteBotsAnalyzePost(w http.ResponseWriter, r *http.Request) error 
 	res := buildBuiltinBotAnalysis(s.Domain, rep, anomalies, scanPaths, in.Locale)
 	zh := isZhLocale(in.Locale)
 
-	if mode != "builtin" && aiConfigured(cfg) {
+	if mode == "llm" && !a.plugin("ai", s.ID) {
+		return pluginOff()
+	}
+	if mode != "builtin" && a.plugin("ai", s.ID) && aiConfigured(cfg) {
 		llmPayload, _ := json.Marshal(map[string]any{
 			"domain":    s.Domain,
 			"totalHits": rep.TotalHits,

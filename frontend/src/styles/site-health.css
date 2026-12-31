@@ -1,9 +1,9 @@
 .health-cards { --health-value-height:46px; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--ui-grid-gap); }
 .health-card, .health-uptime { padding:var(--ui-card-padding); background:var(--surface); border:1px solid var(--color-gray-200); }
 .health-card { min-width:0; position:relative; overflow:hidden; }
-.health-tone-good { --health-tone:#0d9488; }
-.health-tone-bad { --health-tone:#e45368; }
-.health-tone-warning { --health-tone:#d78a1a; }
+.health-tone-good { --health-tone:#1459e6; }
+.health-tone-bad { --health-tone:var(--color-gray-900); }
+.health-tone-warning { --health-tone:var(--color-gray-500); }
 .health-tone-unknown { --health-tone:var(--color-gray-400); }
 .health-card-heading { display:flex; justify-content:space-between; align-items:center; font-size:13px; font-weight:500; color:var(--color-gray-500); }
 .health-card-heading .ui-icon { width:18px; height:18px; color:var(--health-tone); }
@@ -23,8 +23,8 @@
 .health-chart-legend { display:flex; align-items:center; flex-wrap:wrap; gap:16px; font-size:var(--ui-text-caption); color:var(--color-gray-500); margin-top:12px; }
 .health-chart-legend span { display:flex; align-items:center; gap:5px; }
 .health-chart-legend i { width:6px; height:6px; --sq-r:4px; background:var(--health-tone); }
-.health-uptime-days .health-tone-good,.health-chart-legend .health-tone-good { --health-tone:#22c55e; }
-html[data-theme="dark"] :is(.health-uptime-days,.health-chart-legend) .health-tone-good { --health-tone:#4ade80; }
+.health-uptime-days .health-tone-good,.health-chart-legend .health-tone-good { --health-tone:#1459e6; }
+html[data-theme="dark"] :is(.health-uptime-days,.health-chart-legend) .health-tone-good { --health-tone:#336dff; }
 .health-chart-legend .health-check-count { margin-inline-start:auto; }
 .whoga-credit { display:inline-flex; align-items:center; gap:6px; font-size:12px; line-height:18px; color:var(--color-gray-500); text-decoration:none; white-space:nowrap; transition:color .15s; }
 .settings-content a.whoga-credit:hover, .whoga-credit:hover { color:var(--color-gray-900); text-decoration:none; }

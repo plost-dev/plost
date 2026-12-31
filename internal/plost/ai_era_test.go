@@ -78,6 +78,7 @@ func TestAIBotClassificationAndPushAPI(t *testing.T) {
 
 	// 2. Live collection captures AI bots without inserting into events_v2 + /api/v1/bot-hit batch push works.
 	x := newTestApp(t)
+	x.enablePlugins(t, "bots")
 	x.setup(t)
 	x.addSite(t, "bots.example")
 	slug := makeShareSlug(t, x, "bots.example")
@@ -166,6 +167,7 @@ func TestGEOAuditAndScoring(t *testing.T) {
 	targetParsed, _ := url.Parse(srv.URL)
 
 	x := newTestApp(t)
+	x.enablePlugins(t, "bots")
 	x.setup(t)
 	x.addSite(t, "geo.example")
 	x.app.geoAuditHTTP = &http.Client{
@@ -218,6 +220,7 @@ func TestGEOAuditAndScoring(t *testing.T) {
 
 func TestAIInsightsQualityAndLandingPages(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "ai", "product")
 	x.setup(t)
 	x.addSite(t, "insights.example")
 
@@ -226,7 +229,7 @@ func TestAIInsightsQualityAndLandingPages(t *testing.T) {
 	now := time.Now().Unix()
 
 	rows := []struct {
-		at int64
+		at                      int64
 		nm, path, src, vis, ses string
 	}{
 		// AI visitor 1: chatgpt.com -> /docs -> /pricing -> Signup (120s, converted)
@@ -259,6 +262,7 @@ func TestAIInsightsQualityAndLandingPages(t *testing.T) {
 
 func TestWebVitalsCollectAndP75(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "vitals")
 	x.setup(t)
 	x.addSite(t, "vitals.example")
 
@@ -321,6 +325,7 @@ func TestWebVitalsCollectAndP75(t *testing.T) {
 
 func TestRevenueAttributionAndStripeWebhook(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "revenue")
 	x.setup(t)
 	x.addSite(t, "rev.example")
 	key := makeTestAPIKey(t, x, "rev.example")
@@ -400,6 +405,7 @@ func TestRevenueAttributionAndStripeWebhook(t *testing.T) {
 
 func TestAISummaryBuiltinAndLLMAndMCPTools(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "ai", "mcp", "bots", "revenue", "vitals", "product", "seo", "pulse")
 	x.setup(t)
 	x.addSite(t, "aihub.example")
 	key := makeTestAPIKey(t, x, "aihub.example")
@@ -470,6 +476,7 @@ func TestAISummaryBuiltinAndLLMAndMCPTools(t *testing.T) {
 
 func TestAIInsightsAccuracy(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "ai", "product")
 	x.setup(t)
 
 	// 1. Live /api/event ingest with utm_source=chatgpt.com and empty Referer.
@@ -509,7 +516,7 @@ func TestAIInsightsAccuracy(t *testing.T) {
 	}
 	now := time.Now().Unix()
 	rows := []struct {
-		at                       int64
+		at                      int64
 		nm, path, src, vis, ses string
 	}{
 		// ChatGPT session: /guides -> Direct /pricing -> Direct /thanks (60s total duration, 3 pageviews)

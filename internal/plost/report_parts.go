@@ -54,6 +54,9 @@ func (a *App) reportParts(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if (selected["buttons"] || selected["forms"]) && !a.plugin("events", site.ID) {
+		return pluginOff()
+	}
 	asOf := time.Now()
 	if values, ok := q["asOf"]; ok {
 		t, err := strconv.ParseInt(q.Get("asOf"), 10, 64)
@@ -67,8 +70,20 @@ func (a *App) reportParts(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var cache *minuteRankings
+	var generation uint64
+	pinned := a.isOpenDB() && rng.Period == "all" && q.Has("asOf")
+	if q.Has("snapshot") && (!pinned || len(q["snapshot"]) != 1 || len(q.Get("snapshot")) != 32) {
+		return snapshotExpired()
+	}
 	if q.Has("asOf") {
 		reportQuery := summaryQuery(q)
+		if pinned {
+			key := summaryKey(a.epoch, site, reportQuery, rng)
+			rng.maxEventID, generation, err = a.historyBoundary(key, asOf, q.Get("snapshot"))
+			if err != nil {
+				return err
+			}
+		}
 		if isMinuteReport(reportQuery) {
 			cache = a.defaultReportParts(site, asOf.Unix())
 			if cache != nil {
@@ -81,6 +96,14 @@ func (a *App) reportParts(w http.ResponseWriter, r *http.Request) error {
 	result, err := a.computeReportParts(r.Context(), site, rng.asOf(asOf), q, selected, asOf, cache)
 	if err != nil {
 		return err
+	}
+	if pinned {
+		a.summaries.mu.Lock()
+		changed := generation != a.summaries.snapshots.generation
+		a.summaries.mu.Unlock()
+		if changed {
+			return snapshotExpired()
+		}
 	}
 	return jsonResponse(w, result)
 }
@@ -101,6 +124,18 @@ func (a *App) computeReportParts(ctx context.Context, site Site, rng Range, q ur
 		})
 	}
 
+	var history *historyUpdate
+	if a.isOpenDB() && rng.Period == "all" && cache == nil && !(len(selected) == 1 && (selected["live"] || selected["heatmap"])) {
+		var err error
+		rng, err = a.nativeFrozenRange(ctx, rng)
+		if err != nil {
+			return nil, err
+		}
+		ctx, history, err = a.startHistory(ctx, site.ID, rng, q, historyParts)
+		if err != nil {
+			return nil, err
+		}
+	}
 	indexedDetails := make(map[string]any)
 	if rng.To.Sub(rng.From) > 26*time.Hour && wantsMonthPanels(selected) {
 		frozen, err := a.frozenRange(ctx, rng)
@@ -113,6 +148,24 @@ func (a *App) computeReportParts(ctx context.Context, site Site, rng Range, q ur
 				if err := view.fillPanels(ctx, site.ID, frozen, filters, selected, result, indexedDetails); err != nil {
 					return nil, err
 				}
+			}
+		}
+	}
+	if a.isSQLite() && rng.Period == "all" && cache == nil {
+		frozen, err := a.frozenRange(ctx, rng)
+		if err != nil {
+			return nil, err
+		}
+		rng = frozen
+		panels, err := a.sqliteRankings(ctx, site.ID, rng, q, selected)
+		if err != nil {
+			return nil, err
+		}
+		if len(panels) > 0 {
+			selected = maps.Clone(selected)
+			for part, rows := range panels {
+				result[part] = rows
+				delete(selected, part)
 			}
 		}
 	}
@@ -132,6 +185,12 @@ func (a *App) computeReportParts(ctx context.Context, site Site, rng Range, q ur
 			add("liveRegions", func(ctx context.Context) (any, error) { return a.liveRegions(ctx, site.ID, q) })
 			result["livePoints"] = a.live.points(site.ID, time.Now(), strings.ToUpper(q.Get("country")))
 		default:
+			if history != nil {
+				if rows, ok := history.details[part]; ok {
+					result[part] = rows
+					continue
+				}
+			}
 			column := reportPartColumns[part]
 			add(part, func(ctx context.Context) (any, error) { return a.rows(ctx, site.ID, rng, q, column, false, false) })
 		}
@@ -151,5 +210,6 @@ func (a *App) computeReportParts(ctx context.Context, site Site, rng Range, q ur
 			result["details"] = indexedDetails
 		}
 	}
+	a.publishHistoryParts(history, result)
 	return result, nil
 }

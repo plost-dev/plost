@@ -6,7 +6,7 @@ import { geoipSettingsFn } from "~/lib/geoip-actions"
 import { rpc } from "~/lib/rpc"
 
 // The settings pages' last answers, kept for the session. Switching back to a page shows them at once while a fresh
-// read runs, instead of an empty card until the server answers; the layout reads them all ahead (prefetchSettings).
+// read runs, instead of an empty card until the server answers.
 const values = new Map<string, unknown>()
 const reading = new Map<string, Promise<unknown>>()
 
@@ -33,11 +33,6 @@ export function readSettings<T>(key: SettingsRead): Promise<T> {
 
 export function cachedSettings<T>(key: SettingsRead): T | undefined {
   return values.get(key) as T | undefined
-}
-
-/** Starts every settings read in the background, so the pages already have their data when opened. */
-export function prefetchSettings(): void {
-  for (const key of Object.keys(READS) as SettingsRead[]) if (!values.has(key)) void readSettings(key).catch(() => {})
 }
 
 /** Forgets everything, such as after signing out. */

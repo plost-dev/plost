@@ -648,6 +648,7 @@ func TestOriginalUIReportsAndSiteRename(t *testing.T) {
 
 func TestUISettingsAuthorizationAndShareVisibility(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "maps", "product")
 	x.setup(t)
 	x.addSite(t, "example.com")
 	x.call(t, "PUT", "/api/mapbox", map[string]bool{"enabled": true}, 400) // No token in the env file yet.

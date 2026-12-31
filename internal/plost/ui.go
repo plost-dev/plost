@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -228,7 +229,12 @@ func (a *App) reportDetails(ctx context.Context, site Site, rng Range, q url.Val
 // A nil selection serves the existing complete report, including exports. The dashboard asks
 // for individual fields so a hidden tab never starts its aggregate query.
 func (a *App) selectedReportDetails(ctx context.Context, site Site, rng Range, q url.Values, selected map[string]bool, asOf time.Time, cache *minuteRankings) (map[string]any, error) {
-	want := func(key string) bool { return selected == nil || selected[key] }
+	want := func(key string) bool {
+		if (key == "buttons" || key == "forms") && !a.plugin("events", site.ID) {
+			return false
+		}
+		return selected == nil || selected[key]
+	}
 	result := make(map[string]any)
 	if want("map") {
 		result["mapboxToken"], result["googleMapsKey"] = "", ""
@@ -243,6 +249,12 @@ func (a *App) selectedReportDetails(ctx context.Context, site Site, rng Range, q
 	add := func(key string, load func(context.Context) (any, error)) {
 		if !want(key) {
 			return
+		}
+		if work := historyWork(ctx); work != nil {
+			if rows, ok := work.details[key]; ok {
+				result[key] = rows
+				return
+			}
 		}
 		tasks = append(tasks, func(ctx context.Context) error {
 			value, err := cache.load(ctx, key, load)
@@ -260,9 +272,15 @@ func (a *App) selectedReportDetails(ctx context.Context, site Site, rng Range, q
 	w, args := where(site.ID, rng, q)
 	list := func(key, query string) {
 		add(key, func(ctx context.Context) (any, error) {
-			if a.cfg.DatabaseEngine == "opendb" && (key == "pageVisitors" || key == "titles" || key == "hostnames") {
+			if a.isOpenDB() {
+				if key == "properties" {
+					return a.nativeProperties(ctx, site.ID, rng, q)
+				}
 				if rows, used, err := a.nativeDimensionRows(ctx, site.ID, rng, q, key); used {
 					return rows, err
+				}
+				if col := map[string]string{"pageVisitors": "pathname", "titles": "title", "hostnames": "hostname"}[key]; col != "" {
+					return a.nativeRanking(ctx, site.ID, rng, q, col, " AND name='pageview' AND "+col+"<>''", true, 200)
 				}
 			}
 			return collectRows(a.rdb.QueryContext(ctx, query, args...))
@@ -319,6 +337,17 @@ func (a *App) selectedReportDetails(ctx context.Context, site Site, rng Range, q
 		{"eventCounts", "name", " AND name NOT IN ('pageview','404','Scroll Depth')", false},
 	} {
 		add(group.name, func(ctx context.Context) (any, error) {
+			if a.isOpenDB() {
+				switch group.name {
+				case "eventCounts":
+					return a.nativeRanking(ctx, site.ID, rng, q, "name", " AND name<>'pageview' AND name<>'404' AND name<>'Scroll Depth'", false, 200)
+				case "utm", "utmMediums", "campaigns", "notFoundPages":
+					if cached, used, err := a.nativeDimensionRows(ctx, site.ID, rng, q, group.name); used {
+						return cached, err
+					}
+					return a.nativeRanking(ctx, site.ID, rng, q, group.expression, group.extra, group.visitors, 200)
+				}
+			}
 			return a.groupRows(ctx, site.ID, rng, q, group.expression, group.extra, group.visitors)
 		})
 	}
@@ -347,7 +376,7 @@ func (a *App) selectedReportDetails(ctx context.Context, site Site, rng Range, q
 		}
 		now := asOf.In(loc)
 		firstDay := time.Date(now.Year(), now.Month(), now.Day()-6, 0, 0, 0, 0, loc)
-		week := Range{From: firstDay, To: time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, loc)}
+		week := Range{From: firstDay, maxEventID: rng.maxEventID, To: time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, loc)}
 		if selected != nil {
 			// A tab may be opened after its summary was shown; use that summary's cutoff.
 			week.To = asOf.Truncate(time.Second).Add(time.Second)
@@ -362,6 +391,9 @@ func (a *App) selectedReportDetails(ctx context.Context, site Site, rng Range, q
 		}
 		result["heatmapDays"], result["heatmapHour"] = days, now.Hour()
 		add("heatmap", func(ctx context.Context) (any, error) {
+			if a.isOpenDB() {
+				return a.nativeHeatmap(ctx, site.ID, week, q, loc)
+			}
 			hw, ha := where(site.ID, week, q)
 			rows, err := a.rdb.QueryContext(ctx, "SELECT "+localHour+" AS slot,count(DISTINCT "+visitorSQL+") FROM events_v2 WHERE "+hw+" AND name='pageview' GROUP BY slot ORDER BY slot", append([]any{site.Timezone}, ha...)...)
 			if err != nil {
@@ -410,6 +442,104 @@ type RecentVisitor struct {
 	LikelyBot   bool     `json:"likelyBot"`
 }
 
+func (a *App) recentVisitorsOpenDB(ctx context.Context, siteID, since, activeSince int64) ([]RecentVisitor, error) {
+	rows, err := a.rdb.QueryContext(ctx, "SELECT user_id,min(timestamp),max(timestamp),count(*),count(DISTINCT session_id) FROM events_v2 WHERE site_id=? AND timestamp>=? GROUP BY user_id ORDER BY 3 DESC,1 LIMIT 200", siteID, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []RecentVisitor{}
+	byID := map[string]int{}
+	ids := make([]any, 0, 200)
+	for rows.Next() {
+		var v RecentVisitor
+		var first, last int64
+		if err = rows.Scan(&v.ID, &first, &last, &v.Events, &v.Visits); err != nil {
+			return nil, err
+		}
+		v.FirstSeen = time.Unix(first, 0).UTC().Format(time.RFC3339)
+		v.LastSeen = time.Unix(last, 0).UTC().Format(time.RFC3339)
+		v.Active = last >= activeSince
+		if last > first {
+			v.DurationSec = last - first
+		}
+		v.MaxScroll = -1
+		v.Pages = []string{}
+		byID[v.ID] = len(list)
+		ids = append(ids, v.ID)
+		list = append(list, v)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	if len(list) == 0 {
+		return list, nil
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(list)), ",")
+	args := make([]any, 0, len(list)+2)
+	args = append(args, siteID, since)
+	args = append(args, ids...)
+	evRows, err := a.rdb.QueryContext(ctx, "SELECT user_id,timestamp,id,name,pathname,referrer_source,country_code,browser,os,device,screen,language FROM events_v2 WHERE site_id=? AND timestamp>=? AND user_id IN ("+placeholders+")", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer evRows.Close()
+	bestAt := make([]int64, len(list))
+	bestID := make([]int64, len(list))
+	haveLatest := make([]bool, len(list))
+	pageSets := make([]map[string]struct{}, len(list))
+	for evRows.Next() {
+		var uid, name, pathname, source, country, browser, osName, device, screen, lang string
+		var ts, evID int64
+		if err = evRows.Scan(&uid, &ts, &evID, &name, &pathname, &source, &country, &browser, &osName, &device, &screen, &lang); err != nil {
+			return nil, err
+		}
+		idx, ok := byID[uid]
+		if !ok {
+			continue
+		}
+		if name == "pageview" {
+			list[idx].Pageviews++
+		}
+		if pageSets[idx] == nil {
+			pageSets[idx] = map[string]struct{}{}
+		}
+		pageSets[idx][pathname] = struct{}{}
+		if !haveLatest[idx] || ts > bestAt[idx] || (ts == bestAt[idx] && evID > bestID[idx]) {
+			haveLatest[idx] = true
+			bestAt[idx] = ts
+			bestID[idx] = evID
+			list[idx].Pathname = pathname
+			list[idx].Source = source
+			list[idx].Country = country
+			list[idx].Browser = browser
+			list[idx].OS = osName
+			list[idx].Device = device
+			list[idx].Screen = screen
+			list[idx].Language = lang
+		}
+	}
+	if err = evRows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range list {
+		if len(pageSets[i]) == 0 {
+			continue
+		}
+		pages := make([]string, 0, len(pageSets[i]))
+		for p := range pageSets[i] {
+			pages = append(pages, p)
+		}
+		slices.Sort(pages)
+		if len(pages) > 20 {
+			pages = pages[:20]
+		}
+		list[i].Pages = pages
+	}
+	return list, nil
+}
+
 func (a *App) visitors(w http.ResponseWriter, r *http.Request) error {
 	site, err := readSite(r.Context(), a.db, r.PathValue("domain"))
 	if err != nil {
@@ -427,12 +557,19 @@ func (a *App) visitors(w http.ResponseWriter, r *http.Request) error {
 	now := unixNow()
 	since := now - windowSec
 	activeSince := now - 300
-	// The Go heap only holds the bounded aggregation result.
-	pagesJSON := "json_group_array(DISTINCT pathname)"
-	if a.cfg.DatabaseEngine == "postgres" {
-		pagesJSON = "json_agg(DISTINCT pathname)"
-	}
-	rows, err := a.rdb.QueryContext(r.Context(), `SELECT user_id,min(timestamp),max(timestamp),sum(CASE WHEN name='pageview' THEN 1 ELSE 0 END),count(*),count(DISTINCT session_id),`+pagesJSON+`,
+	var list []RecentVisitor
+	if a.isOpenDB() {
+		list, err = a.recentVisitorsOpenDB(r.Context(), site.ID, since, activeSince)
+		if err != nil {
+			return err
+		}
+	} else {
+		// The Go heap only holds the bounded aggregation result.
+		pagesJSON := "json_group_array(DISTINCT pathname)"
+		if a.cfg.DatabaseEngine == "postgres" {
+			pagesJSON = "json_agg(DISTINCT pathname)"
+		}
+		rows, qerr := a.rdb.QueryContext(r.Context(), `SELECT user_id,min(timestamp),max(timestamp),sum(CASE WHEN name='pageview' THEN 1 ELSE 0 END),count(*),count(DISTINCT session_id),`+pagesJSON+`,
  (SELECT pathname FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1),
  (SELECT referrer_source FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1),
  (SELECT country_code FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1),
@@ -442,38 +579,39 @@ func (a *App) visitors(w http.ResponseWriter, r *http.Request) error {
  (SELECT screen FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1),
  (SELECT language FROM events_v2 last WHERE last.site_id=e.site_id AND last.user_id=e.user_id ORDER BY timestamp DESC,id DESC LIMIT 1)
  FROM events_v2 e WHERE site_id=? AND timestamp>=? GROUP BY e.site_id,e.user_id ORDER BY max(timestamp) DESC,e.user_id LIMIT 200`, site.ID, since)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	list := []RecentVisitor{}
-	for rows.Next() {
-		var v RecentVisitor
-		var first, last int64
-		var pages string
-		if err = rows.Scan(&v.ID, &first, &last, &v.Pageviews, &v.Events, &v.Visits, &pages, &v.Pathname, &v.Source, &v.Country, &v.Browser, &v.OS, &v.Device, &v.Screen, &v.Language); err != nil {
+		if qerr != nil {
+			return qerr
+		}
+		defer rows.Close()
+		list = []RecentVisitor{}
+		for rows.Next() {
+			var v RecentVisitor
+			var first, last int64
+			var pages string
+			if err = rows.Scan(&v.ID, &first, &last, &v.Pageviews, &v.Events, &v.Visits, &pages, &v.Pathname, &v.Source, &v.Country, &v.Browser, &v.OS, &v.Device, &v.Screen, &v.Language); err != nil {
+				return err
+			}
+			v.FirstSeen = time.Unix(first, 0).UTC().Format(time.RFC3339)
+			v.LastSeen = time.Unix(last, 0).UTC().Format(time.RFC3339)
+			v.Active = last >= activeSince
+			if last > first {
+				v.DurationSec = last - first
+			}
+			v.MaxScroll = -1
+			_ = json.Unmarshal([]byte(pages), &v.Pages)
+			if v.Pages == nil {
+				v.Pages = []string{}
+			}
+			if len(v.Pages) > 20 {
+				v.Pages = v.Pages[:20]
+			}
+			list = append(list, v)
+		}
+		if err = rows.Err(); err != nil {
 			return err
 		}
-		v.FirstSeen = time.Unix(first, 0).UTC().Format(time.RFC3339)
-		v.LastSeen = time.Unix(last, 0).UTC().Format(time.RFC3339)
-		v.Active = last >= activeSince
-		if last > first {
-			v.DurationSec = last - first
-		}
-		v.MaxScroll = -1
-		_ = json.Unmarshal([]byte(pages), &v.Pages)
-		if v.Pages == nil {
-			v.Pages = []string{}
-		}
-		if len(v.Pages) > 20 {
-			v.Pages = v.Pages[:20]
-		}
-		list = append(list, v)
+		rows.Close()
 	}
-	if err = rows.Err(); err != nil {
-		return err
-	}
-	rows.Close()
 
 	var returningCount, newCount int
 	var scrollSum, scrollCount int64
@@ -721,6 +859,9 @@ func (a *App) mapUsage(w http.ResponseWriter, r *http.Request) error {
 
 // mapService is the map service that is on and has its key, with that key, or "" for the built-in map.
 func (a *App) mapService(ctx context.Context) (service, key string) {
+	if !a.plugin("maps", 0) {
+		return "", ""
+	}
 	mapboxToken, googleKey := a.mapKeys()
 	if a.googleMaps.Load() && googleKey != "" {
 		return "google", googleKey

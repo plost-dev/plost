@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,6 +22,7 @@ import (
 )
 
 type Config struct {
+	FreshInstall      bool // Require an unused target when opening from the browser wizard.
 	DatabaseEngine    string
 	OpenDBLibrary     string
 	MigrationProgress func(string, int64)
@@ -59,33 +61,40 @@ type Config struct {
 }
 
 type App struct {
-	cfg            Config
-	db             *sql.DB
-	rdb            *sql.DB     // Read-only pool for reports, see reader.go.
-	reports        reportCache // Long-range reports, see report_cache.go.
-	summaries      summaryCache
-	monthIndex     monthIndex
-	minuteRankings minuteRankingsCache
-	mu             sync.RWMutex // Quiesce all database access for an in-process restore.
-	collectMu      sync.RWMutex // Restore also waits for collection's GeoIP lookups and in-memory updates.
-	secret         []byte
-	epoch          uint64
-	queue          chan *ingest
-	stop           chan struct{}
-	workers        sync.WaitGroup
-	limits         *limiter
-	collectLimits  *collectLimiter
-	ingestStats    ingestMetrics
-	sites          *siteCache
-	sessions       *sessionCache
-	retentionMu    sync.Mutex
-	retentionAt    atomic.Int64
-	optimizeAt     atomic.Int64
-	startedAt      time.Time
-	closed         sync.Once
-	lockFile       *os.File
-	geo            *geoIP
-	recent         *recentEvents
+	history            historyStore
+	pluginMu           sync.Mutex
+	plugins            atomic.Pointer[pluginConfig]
+	cfg                Config
+	db                 *sql.DB
+	rdb                *sql.DB     // Read-only pool for reports, see reader.go.
+	reports            reportCache // Long-range reports, see report_cache.go.
+	summaries          summaryCache
+	sqliteCalendarSlot chan struct{}
+	monthIndex         monthIndex
+	minuteRankings     minuteRankingsCache
+	mu                 sync.RWMutex // Quiesce all database access for an in-process restore.
+	collectMu          sync.RWMutex // Restore also waits for collection's GeoIP lookups and in-memory updates.
+	secret             []byte
+	epoch              uint64
+	queue              chan *ingest
+	stop               chan struct{}
+	workers            sync.WaitGroup
+	limits             *limiter
+	collectLimits      *collectLimiter
+	ingestStats        ingestMetrics
+	sites              *siteCache
+	sessions           *sessionCache
+	retentionMu        sync.Mutex
+	retentionAt        atomic.Int64
+	retentionDeleted   atomic.Int64
+	retentionFailures  atomic.Int64
+	retentionSuccess   atomic.Int64
+	optimizeAt         atomic.Int64
+	startedAt          time.Time
+	closed             sync.Once
+	lockFile           *os.File
+	geo                *geoIP
+	recent             *recentEvents
 
 	googleMaps atomic.Bool  // Google Maps is the visitor map; the page policy then allows its hosts.
 	keysMu     sync.RWMutex // Guards the map keys in cfg, which the settings page may replace.
@@ -113,35 +122,41 @@ type App struct {
 	newCloud          func(cloudSettings) *s3Client
 	allowPrivateCloud bool
 
-	notificationMu   sync.Mutex
-	notificationSend func(context.Context, notificationSettings, string, string, string) error
-	notificationHTTP *http.Client
-	geoAuditMu       sync.Mutex
-	aiBotsMu         sync.Mutex
-	vitalsMu         sync.Mutex
-	seoMu            sync.Mutex
-	geoAuditHTTP     *http.Client
-	aiSummaryHTTP    *http.Client
-	seoHTTP          *http.Client
+	notificationMu    sync.Mutex
+	notificationSend  func(context.Context, notificationSettings, string, string, string) error
+	notificationHTTP  *http.Client
+	geoAuditMu        sync.Mutex
+	aiBotsMu          sync.Mutex
+	aiBotsFlushMu     sync.Mutex
+	aiBotsCache       map[int64]aiBotState
+	aiBotsDirty       map[int64]bool
+	vitalsMu          sync.Mutex
+	vitalsFlushMu     sync.Mutex
+	vitalsCache       map[int64][]vitalSample
+	vitalsDirty       map[int64]bool
+	seoMu             sync.Mutex
+	geoAuditHTTP      *http.Client
+	aiSummaryHTTP     *http.Client
+	seoHTTP           *http.Client
 	seoGoogleTokenURL string
 	seoGoogleAPIURL   string
 	seoBingAPIURL     string
 	seoYandexAPIURL   string
 	seoIndexNowURL    string
 	seoBaiduPushURL   string
-	siteProbe        siteChecker // Network probes behind the site check; tests replace them.
-	outboundAllow    []netip.Prefix
+	siteProbe         siteChecker // Network probes behind the site check; tests replace them.
+	outboundAllow     []netip.Prefix
 
-	geoUpdating  atomic.Bool    // A GeoLite2 download is running (geoip_update.go).
-	geoAgain     atomic.Bool    // Settings changed while it ran; run once more.
-	geoOnline    atomic.Bool    // Addresses are looked up at geo-api.plost.io instead (geoip_online.go).
-	geoRelease   geoLatestCache // Cached newest release from the Plost mirror, refreshed on GET /api/geoip.
-	online       *onlineGeo
-	cnip         *onlineGeo
-	cnipVersion  *cnipVersion // the ip2region release cnip.io is using, shown on the IP database page
-	cnipStats    *cnipStats   // how much the cnip.io lookups have been used, shown on the same page
-	geoHTTP      *http.Client // Test seams: a local fake for the download servers.
-	geoMirrorURL string
+	geoUpdating   atomic.Bool    // A GeoLite2 download is running (geoip_update.go).
+	geoAgain      atomic.Bool    // Settings changed while it ran; run once more.
+	geoOnline     atomic.Bool    // Addresses are looked up at geo-api.plost.io instead (geoip_online.go).
+	geoRelease    geoLatestCache // Cached newest release from the Plost mirror, refreshed on GET /api/geoip.
+	online        *onlineGeo
+	cnip          *onlineGeo
+	cnipVersion   *cnipVersion // the ip2region release cnip.io is using, shown on the IP database page
+	cnipStats     *cnipStats   // how much the cnip.io lookups have been used, shown on the same page
+	geoHTTP       *http.Client // Test seams: a local fake for the download servers.
+	geoMirrorURL  string
 	favicons      *faviconCache
 	draftsMu      sync.Mutex
 	siteDrafts    map[string]*siteDraft
@@ -194,18 +209,22 @@ func Open(cfg Config) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	cleanupBackupTemporaryFiles(dir)
 	opened := false
 	defer func() {
 		if !opened {
 			unlockDirectory(lock)
 		}
 	}()
+	if cfg.FreshInstall && installedEngine(dir) != "" {
+		return nil, errors.New("installation requires a fresh data directory")
+	}
+	cleanupBackupTemporaryFiles(dir)
 	engine, err := databaseEngine(cfg.DatabaseEngine, cfg.DatabaseURL)
 	if err != nil {
 		return nil, err
 	}
 	cfg.DatabaseEngine = engine
+	savedHistory := readHistoryImage(cfg)
 	db, rdb, err := openStorage(cfg)
 	if err != nil {
 		return nil, err
@@ -223,6 +242,13 @@ func Open(cfg Config) (*App, error) {
 		return nil, errors.New("invalid visitor secret")
 	}
 	a := &App{cfg: cfg, db: db, rdb: rdb, secret: key, queue: make(chan *ingest, 1024), stop: make(chan struct{}), limits: newLimiter(), collectLimits: newCollectLimiter(), sites: newSiteCache(), sessions: newSessionCache(), startedAt: time.Now(), lockFile: lock, geo: geo, recent: newRecentEvents(), live: newLivePlaces(), changes: newChangeHub()}
+	a.restoreHistory(savedHistory)
+	// A full-history calendar already uses two streaming readers. Keep
+	// other reader connections available to interactive requests on the
+	// smallest memory tier, matching readerPragmas.
+	if a.isSQLite() && debug.SetMemoryLimit(-1) < 128<<20 {
+		a.sqliteCalendarSlot = make(chan struct{}, 1)
+	}
 	a.jobCtx, a.cancelJobs = context.WithCancel(context.Background())
 	a.outboundAllow = cfg.OutboundAllow
 	a.siteProbe = newSiteChecker(cfg.OutboundAllow)
@@ -236,9 +262,11 @@ func Open(cfg Config) (*App, error) {
 	a.geoOnline.Store(cfg.GeoIPPath == "" && a.setting(context.Background(), "geoip_source", "plost") == "online")
 	// Google Maps counts as on only with a key, so the page policy never allows its hosts for nothing.
 	a.googleMaps.Store(cfg.GoogleMapsKey != "" && a.setting(context.Background(), "google_maps_enabled", "false") == "true")
-	a.workers.Add(7)
+	a.loadPlugins(context.Background())
+	a.workers.Add(8)
 	go a.warmActiveSummaries()
 	go a.cnipStatsLoop()
+	go a.telemetryFlushLoop()
 	go a.ingestLoop()
 	go a.scheduleLoop()
 	go a.siteCheckLoop()
@@ -364,6 +392,9 @@ func migrate(db *sql.DB) error {
 	if _, err := db.Exec("CREATE INDEX IF NOT EXISTS events_hash_time ON events_v2(site_id,session_visitor_id,timestamp DESC) WHERE session_visitor_id<>''"); err != nil {
 		return err
 	}
+	if err := ensureSQLiteCountryIndex(db); err != nil {
+		return err
+	}
 	// Imported history carries the id of its source row, which makes a repeated import a no-op and lets it be rolled back.
 	if _, err := db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS events_source ON events_v2(site_id,source_id) WHERE source_id<>''"); err != nil {
 		return err
@@ -402,7 +433,12 @@ func (a *App) Close() error {
 		cancel()
 		err = a.db.Close()
 		if a.rdb != nil {
-			_ = a.rdb.Close()
+			if e := a.rdb.Close(); err == nil {
+				err = e
+			}
+		}
+		if err == nil {
+			a.saveHistory()
 		}
 		unlockDirectory(a.lockFile)
 	})
@@ -457,6 +493,29 @@ func normalizeDomain(s string) (string, error) {
 		}
 	}
 	return host, nil
+}
+
+const telemetryFlushInterval = 5 * time.Minute
+
+func (a *App) telemetryFlushLoop() {
+	defer a.workers.Done()
+	ticker := time.NewTicker(telemetryFlushInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-a.stop:
+			a.mu.RLock()
+			a.flushVitals(context.Background())
+			a.flushAIBots(context.Background())
+			a.mu.RUnlock()
+			return
+		case <-ticker.C:
+			a.mu.RLock()
+			a.flushVitals(a.jobCtx)
+			a.flushAIBots(a.jobCtx)
+			a.mu.RUnlock()
+		}
+	}
 }
 
 func unixNow() int64 { return time.Now().Unix() }

@@ -28,8 +28,29 @@ type NativeSnapshotOrigin struct {
 	Source, Binary, BinarySHA256      string
 	Device, Inode                     uint64
 	SchemaVersion                     int64
+	SchemaSHA256                      string
 	SnapshotSHA256                    string
 	CreatedUTC                        time.Time
+}
+
+func migrationSchemaSHA(ctx context.Context, db *sql.DB) (string, error) {
+	rows, err := db.QueryContext(ctx, "SELECT type,name,tbl_name,COALESCE(sql,'') FROM sqlite_master WHERE name NOT LIKE 'sqlite_stat%' ORDER BY type,name,tbl_name")
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	h := sha256.New()
+	for rows.Next() {
+		var typ, name, tbl, sqlText string
+		if err = rows.Scan(&typ, &name, &tbl, &sqlText); err != nil {
+			return "", err
+		}
+		_, _ = fmt.Fprintf(h, "%s\x00%s\x00%s\x00%s\n", typ, name, tbl, sqlText)
+	}
+	if err = rows.Err(); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 type NativeCutoverProof struct {
 	LibrarySHA256                 string
@@ -148,6 +169,9 @@ func CaptureNativeMigrationSource(ctx context.Context, source, snapshot, binary 
 	if err = db.QueryRowContext(ctx, "PRAGMA schema_version").Scan(&o.SchemaVersion); err != nil {
 		return o, err
 	}
+	if o.SchemaSHA256, err = migrationSchemaSHA(ctx, db); err != nil {
+		return o, err
+	}
 	if _, e := os.Lstat(snapshot); e == nil {
 		return o, os.ErrExist
 	} else if !errors.Is(e, os.ErrNotExist) {
@@ -188,8 +212,8 @@ func CaptureNativeMigrationSource(ctx context.Context, source, snapshot, binary 
 	if err = validateDatabase(ctx, archive); err != nil {
 		return o, err
 	}
-	var schema int64
-	if err = db.QueryRowContext(ctx, "PRAGMA schema_version").Scan(&schema); err != nil {
+	schemaHash, err := migrationSchemaSHA(ctx, db)
+	if err != nil {
 		return o, err
 	}
 	dev, ino, err := migrationFileIdentity(o.Source)
@@ -200,7 +224,7 @@ func CaptureNativeMigrationSource(ctx context.Context, source, snapshot, binary 
 	if err != nil {
 		return o, err
 	}
-	if dev != o.Device || ino != o.Inode || schema != o.SchemaVersion || bin != o.BinarySHA256 {
+	if dev != o.Device || ino != o.Inode || schemaHash != o.SchemaSHA256 || bin != o.BinarySHA256 {
 		return o, errors.New("source changed identity/schema/binary during capture")
 	}
 	o.SnapshotSHA256, err = migrationFileSHA(archive)
@@ -357,14 +381,15 @@ func finalizeNativeCutoverProof(ctx context.Context, source, target, library str
 		if binary != p.Origin.BinarySHA256 {
 			return errors.New("source binary changed; repeat full audit")
 		}
-		var schema, objects, total, tail int64
-		if e = src.QueryRowContext(ctx, "PRAGMA schema_version").Scan(&schema); e != nil {
+		var objects, total, tail int64
+		schemaHash, e := migrationSchemaSHA(ctx, src)
+		if e != nil {
 			return e
 		}
 		if e = src.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type IN ('trigger','view')").Scan(&objects); e != nil {
 			return e
 		}
-		if schema != p.Origin.SchemaVersion || objects != 0 {
+		if schemaHash != p.Origin.SchemaSHA256 || objects != 0 {
 			return errors.New("source schema changed; repeat full audit")
 		}
 		if e = src.QueryRowContext(ctx, "SELECT count(*) FROM events_v2").Scan(&total); e != nil {

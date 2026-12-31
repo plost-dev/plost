@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"unsafe"
@@ -49,34 +50,46 @@ type nativeInfo struct {
 	Pages, CatalogRoot, Generation  uint64
 	UUID                            [16]byte
 }
+type nativeOpenOptions struct {
+	StructSize       uint32
+	CachePages       uint32
+	ColumnCacheBytes uint64
+	BusyTimeoutMs    uint64
+	Passphrase       *byte
+	RawKey           *byte
+	RawKeyLen        uintptr
+}
 type api struct {
-	resultValues   func(uintptr, uintptr, uintptr, *nativeValue, uintptr) int32
-	create         func(string, *uintptr) int32
-	snapshot       func(uintptr, *uintptr) int32
-	refreshColumns func(uintptr, string) int32
-	open           func(string, *uintptr) int32
-	close          func(uintptr) int32
-	begin          func(uintptr) int32
-	commit         func(uintptr) int32
-	rollback       func(uintptr) int32
-	execute        func(uintptr, string, *nativeValue, uintptr, *uintptr) int32
-	describe       func(uintptr, string, *nativeValue, uintptr, *uintptr) int32
-	stream         func(uintptr, string, *nativeValue, uintptr, *nativeStreamOptions, *uint64) int32
-	streamSpill    func(uintptr, string, *nativeValue, uintptr, *nativeStreamOptions, *nativeSpillOptions, *uint64) int32
-	cancelCreate   func(*uintptr) int32
-	cancel         func(uintptr) int32
-	cancelFree     func(uintptr) int32
-	setSequence    func(uintptr, string, int64) int32
-	backup         func(uintptr, string) int32
-	integrity      func(uintptr, *uint64) int32
-	info           func(uintptr, *nativeInfo) int32
-	shape          func(uintptr, *uintptr, *uintptr, *uint64) int32
-	column         func(uintptr, uintptr, *nativeColumn) int32
-	row            func(uintptr, uintptr, *uintptr) int32
-	rowValue       func(uintptr, uintptr, *nativeValue) int32
-	rowFree        func(uintptr) int32
-	resultFree     func(uintptr) int32
-	errorMessage   func(*byte, uintptr) uintptr
+	resultValues       func(uintptr, uintptr, uintptr, *nativeValue, uintptr) int32
+	create             func(string, *uintptr) int32
+	createWithOptions  func(string, *nativeOpenOptions, *uintptr) int32
+	snapshot           func(uintptr, *uintptr) int32
+	snapshotWithBudget func(uintptr, uintptr, *uintptr) int32
+	refreshColumns     func(uintptr, string) int32
+	open               func(string, *uintptr) int32
+	openWithOptions    func(string, *nativeOpenOptions, *uintptr) int32
+	close              func(uintptr) int32
+	begin              func(uintptr) int32
+	commit             func(uintptr) int32
+	rollback           func(uintptr) int32
+	execute            func(uintptr, string, *nativeValue, uintptr, *uintptr) int32
+	describe           func(uintptr, string, *nativeValue, uintptr, *uintptr) int32
+	stream             func(uintptr, string, *nativeValue, uintptr, *nativeStreamOptions, *uint64) int32
+	streamSpill        func(uintptr, string, *nativeValue, uintptr, *nativeStreamOptions, *nativeSpillOptions, *uint64) int32
+	cancelCreate       func(*uintptr) int32
+	cancel             func(uintptr) int32
+	cancelFree         func(uintptr) int32
+	setSequence        func(uintptr, string, int64) int32
+	backup             func(uintptr, string) int32
+	integrity          func(uintptr, *uint64) int32
+	info               func(uintptr, *nativeInfo) int32
+	shape              func(uintptr, *uintptr, *uintptr, *uint64) int32
+	column             func(uintptr, uintptr, *nativeColumn) int32
+	row                func(uintptr, uintptr, *uintptr) int32
+	rowValue           func(uintptr, uintptr, *nativeValue) int32
+	rowFree            func(uintptr) int32
+	resultFree         func(uintptr) int32
+	errorMessage       func(*byte, uintptr) uintptr
 }
 
 type DB struct {
@@ -85,6 +98,25 @@ type DB struct {
 	handle uintptr
 	path   string
 	failed bool
+}
+
+func defaultOpenOptions() nativeOpenOptions {
+	var opts nativeOpenOptions
+	opts.StructSize = uint32(unsafe.Sizeof(opts))
+	opts.BusyTimeoutMs = 5000
+	limit := debug.SetMemoryLimit(-1)
+	switch {
+	case limit > 0 && limit <= 128<<20:
+		opts.CachePages = 1024
+		opts.ColumnCacheBytes = 16 << 20
+	case limit > 0 && limit < 512<<20:
+		opts.CachePages = 2048
+		opts.ColumnCacheBytes = 32 << 20
+	default:
+		opts.CachePages = 4096
+		opts.ColumnCacheBytes = 64 << 20
+	}
+	return opts
 }
 
 // Open opens an existing file. Create refuses to overwrite an existing file.
@@ -102,11 +134,23 @@ func open(library, path string, create bool) (*DB, error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	d := &DB{api: a, path: path}
-	fn := a.open
+	opts := defaultOpenOptions()
+	var code int32
 	if create {
-		fn = a.create
+		if a.createWithOptions != nil {
+			code = a.createWithOptions(path, &opts, &d.handle)
+		} else {
+			code = a.create(path, &d.handle)
+		}
+	} else {
+		if a.openWithOptions != nil {
+			code = a.openWithOptions(path, &opts, &d.handle)
+		} else {
+			code = a.open(path, &d.handle)
+		}
 	}
-	if err = a.check(fn(path, &d.handle)); err != nil {
+	runtime.KeepAlive(opts)
+	if err = a.check(code); err != nil {
 		return nil, err
 	}
 	var info nativeInfo
@@ -425,6 +469,12 @@ func (d *DB) RefreshColumnSnapshot(table string) error {
 
 // ReadSnapshot captures committed pages without holding the writer during reads.
 func (d *DB) ReadSnapshot() (*DB, error) {
+	return d.readSnapshot(0)
+}
+
+var errSnapshotBudget = errors.New("OpenDB is missing odb_read_snapshot_with_budget; install the matching libopendb_ffi before starting Plost")
+
+func (d *DB) readSnapshot(budget uintptr) (*DB, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	runtime.LockOSThread()
@@ -433,7 +483,16 @@ func (d *DB) ReadSnapshot() (*DB, error) {
 		return nil, err
 	}
 	var handle uintptr
-	if err := d.nativeError(d.api.snapshot(d.handle, &handle)); err != nil {
+	var code int32
+	if budget != 0 {
+		if d.api.snapshotWithBudget == nil {
+			return nil, errSnapshotBudget
+		}
+		code = d.api.snapshotWithBudget(d.handle, budget, &handle)
+	} else {
+		code = d.api.snapshot(d.handle, &handle)
+	}
+	if err := d.nativeError(code); err != nil {
 		return nil, err
 	}
 	return &DB{api: d.api, handle: handle, path: d.path}, nil

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router"
 import { useEffect, useLayoutEffect, useRef } from "react"
 import { useT } from "~/lib/i18n"
-import type { ActivityWindow } from "~/lib/site-switch-target"
+import { activityRouteTo, type ActivityWindow } from "~/lib/site-switch-target"
 
 let recentSwitch: { from: "stats" | "activity"; at: number } | null = null
 
@@ -88,9 +88,8 @@ export function SiteViewTabs({
       </Link>
       <Link
         ref={activityRef}
-        to="/sites/$domain/activity"
+        to={activityRouteTo(activityWindow)}
         params={{ domain }}
-        search={{ window: activityWindow }}
         aria-selected={active === "activity"}
         aria-current={active === "activity" ? "page" : undefined}
         className="t-tab text-xs font-medium sm:text-sm"

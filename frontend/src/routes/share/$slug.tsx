@@ -1,4 +1,4 @@
-import { createFileRoute, useRouter, type SearchSchemaInput } from "@tanstack/react-router"
+import { createFileRoute, redirect, useRouter, type SearchSchemaInput } from "@tanstack/react-router"
 import { Suspense, lazy, useRef } from "react"
 import { AnalyticsDashboardSkeleton } from "~/components/DashboardSkeleton"
 
@@ -6,12 +6,20 @@ const LazyAnalyticsDashboard = lazy(() => import("~/components/analytics-chunk")
 import { PageState } from "~/components/PageState"
 import { Shell } from "~/components/Shell"
 import { dashboardSummary, reportBase } from "~/lib/actions"
-import { parseDashSearch, type DashSearch } from "~/lib/range"
+import { compactDashSearch, parseDashSearch, type DashSearch } from "~/lib/range"
 import { useDashboardRefresh } from "~/lib/dashboard-refresh"
 import { settle } from "~/lib/settled"
 
 export const Route = createFileRoute("/share/$slug")({
   validateSearch: (search: Partial<DashSearch> & SearchSchemaInput) => parseDashSearch(search),
+  search: { middlewares: [({ search, next }) => compactDashSearch(next(search))] },
+  beforeLoad: ({ params, location }) => {
+    const raw = location.search as Record<string, unknown>
+    const clean = compactDashSearch(raw)
+    if (Object.keys(raw).some(key => raw[key] !== clean[key])) {
+      throw redirect({ to: "/share/$slug", params: { slug: params.slug }, search: clean, replace: true })
+    }
+  },
   loaderDeps: ({ search }) => search,
   loader: ({ params, deps }) => ({
     // The page renders a skeleton at once; the report fills in when this settles.

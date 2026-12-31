@@ -144,7 +144,6 @@ func writeError(w http.ResponseWriter, err error) {
 }
 
 func (a *App) Handler() http.Handler {
-	a.monthIndex.start.Do(func() { a.startJob(a.maintainMonthIndex) })
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.RLock()
@@ -171,24 +170,26 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/account/totp", a.api(a.manageTOTP, true))
 	mux.HandleFunc("GET /api/account/sessions", a.api(a.accountSessions, true))
 	mux.HandleFunc("POST /api/account/sessions/revoke-others", a.api(a.revokeOtherSessions, true))
+	mux.HandleFunc("GET /api/plugins", a.api(a.pluginSettings, true))
+	mux.HandleFunc("PUT /api/plugins", a.api(a.pluginSettings, true))
 	mux.HandleFunc("GET /api/preferences", a.api(a.preferences, false))
-	mux.HandleFunc("PUT /api/mapbox", a.api(a.mapboxSettings, true))
-	mux.HandleFunc("GET /api/notifications", a.api(a.notificationsGet, true))
-	mux.HandleFunc("PUT /api/notifications", a.api(a.notificationsPut, true))
-	mux.HandleFunc("POST /api/notifications/test", a.apiOpen(a.notificationsTest, 30*time.Second))
-	mux.HandleFunc("GET /api/ai-config", a.api(a.aiConfigGet, true))
-	mux.HandleFunc("PUT /api/ai-config", a.api(a.aiConfigPut, true))
-	mux.HandleFunc("POST /api/ai-config/test", a.apiOpen(a.aiConfigTest, 30*time.Second))
-	mux.HandleFunc("GET /api/mapbox", a.api(a.mapboxSettings, true))
+	mux.HandleFunc("PUT /api/mapbox", a.withPlugin("maps", a.api(a.mapboxSettings, true)))
+	mux.HandleFunc("GET /api/notifications", a.withPlugin("notifications", a.api(a.notificationsGet, true)))
+	mux.HandleFunc("PUT /api/notifications", a.withPlugin("notifications", a.api(a.notificationsPut, true)))
+	mux.HandleFunc("POST /api/notifications/test", a.withPlugin("notifications", a.apiOpen(a.notificationsTest, 30*time.Second)))
+	mux.HandleFunc("GET /api/ai-config", a.withPlugin("ai", a.api(a.aiConfigGet, true)))
+	mux.HandleFunc("PUT /api/ai-config", a.withPlugin("ai", a.api(a.aiConfigPut, true)))
+	mux.HandleFunc("POST /api/ai-config/test", a.withPlugin("ai", a.apiOpen(a.aiConfigTest, 30*time.Second)))
+	mux.HandleFunc("GET /api/mapbox", a.withPlugin("maps", a.api(a.mapboxSettings, true)))
 	mux.HandleFunc("GET /api/geoip", a.apiOpen(a.geoipGet, 15*time.Second))
 	mux.HandleFunc("PUT /api/geoip", a.api(a.geoipPut, true))
 	mux.HandleFunc("POST /api/geoip/update", a.apiOpen(a.geoipUpdate, geoDownloadTime))
-	mux.HandleFunc("PUT /api/google-maps", a.api(a.googleMapsSettings, true))
-	mux.HandleFunc("GET /api/google-maps", a.api(a.googleMapsSettings, true))
-	mux.HandleFunc("PUT /api/map-style", a.api(a.mapStyle, true))
-	mux.HandleFunc("PUT /api/google-map-style", a.api(a.googleMapStyle, true))
-	mux.HandleFunc("GET /api/map-usage", a.api(a.mapUsage, true))
-	mux.HandleFunc("PUT /api/map-usage", a.api(a.mapUsage, true))
+	mux.HandleFunc("PUT /api/google-maps", a.withPlugin("maps", a.api(a.googleMapsSettings, true)))
+	mux.HandleFunc("GET /api/google-maps", a.withPlugin("maps", a.api(a.googleMapsSettings, true)))
+	mux.HandleFunc("PUT /api/map-style", a.withPlugin("maps", a.api(a.mapStyle, true)))
+	mux.HandleFunc("PUT /api/google-map-style", a.withPlugin("maps", a.api(a.googleMapStyle, true)))
+	mux.HandleFunc("GET /api/map-usage", a.withPlugin("maps", a.api(a.mapUsage, true)))
+	mux.HandleFunc("PUT /api/map-usage", a.withPlugin("maps", a.api(a.mapUsage, true)))
 	mux.HandleFunc("GET /api/overview/map", a.api(a.overviewMap, true))
 	mux.HandleFunc("PUT /api/overview/map", a.api(a.overviewMapPut, true))
 	mux.HandleFunc("PUT /api/sparkline", a.api(a.sparklineSettingsPut, true))
@@ -221,51 +222,51 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/sites/{domain}/checks", a.api(a.siteCheckPut, true))
 	mux.HandleFunc("POST /api/sites/{domain}/checks/run", a.apiOpen(a.siteCheckRun, 30*time.Second))
 	mux.HandleFunc("GET /api/sites/{domain}/activity", a.api(a.activity, true))
-	mux.HandleFunc("GET /api/sites/{domain}/visitors", a.api(a.visitors, true))
-	mux.HandleFunc("GET /api/sites/{domain}/annotations", a.api(a.siteAnnotationsGet, false))
-	mux.HandleFunc("POST /api/sites/{domain}/annotations", a.api(a.siteAnnotationsCreate, true))
-	mux.HandleFunc("DELETE /api/sites/{domain}/annotations/{id}", a.api(a.siteAnnotationsDelete, true))
-	mux.HandleFunc("GET /api/sites/{domain}/goals", a.apiWithTimeout(a.siteGoalsGet, false, reportComputeMax))
-	mux.HandleFunc("POST /api/sites/{domain}/goals", a.api(a.siteGoalsCreate, true))
-	mux.HandleFunc("DELETE /api/sites/{domain}/goals/{id}", a.api(a.siteGoalsDelete, true))
-	mux.HandleFunc("GET /api/sites/{domain}/journeys", a.apiWithTimeout(a.siteJourneysGet, false, reportComputeMax))
-	mux.HandleFunc("GET /api/sites/{domain}/anomalies", a.apiWithTimeout(a.siteAnomaliesGet, false, reportComputeMax))
-	mux.HandleFunc("GET /api/sites/{domain}/geo-audit", a.api(a.siteGEOAuditGet, false))
-	mux.HandleFunc("GET /api/sites/{domain}/geo-audit/fix", a.apiWithTimeout(a.siteGEOFixGet, false, reportComputeMax))
-	mux.HandleFunc("POST /api/sites/{domain}/geo-audit", a.apiOpen(a.siteGEOAuditRun, 30*time.Second))
-	mux.HandleFunc("GET /api/sites/{domain}/ai-insights", a.apiWithTimeout(a.siteAIInsightsGet, false, reportComputeMax))
-	mux.HandleFunc("GET /api/sites/{domain}/ai-bots", a.api(a.siteAIBotsGet, false))
-	mux.HandleFunc("POST /api/sites/{domain}/ai-bots/analyze", a.apiOpen(a.siteBotsAnalyzePost, 45*time.Second))
-	mux.HandleFunc("GET /api/sites/{domain}/vitals", a.api(a.siteVitalsGet, false))
-	mux.HandleFunc("GET /api/sites/{domain}/revenue", a.apiWithTimeout(a.siteRevenueGet, false, reportComputeMax))
-	mux.HandleFunc("POST /api/sites/{domain}/ai-summary", a.apiOpen(a.siteAISummaryPost, 45*time.Second))
-	mux.HandleFunc("POST /api/sites/{domain}/ai-chat", a.apiOpen(a.siteAIChatPost, 45*time.Second))
-	mux.HandleFunc("GET /api/sites/{domain}/seo/settings", a.api(a.siteSEOSettingsGet, true))
-	mux.HandleFunc("PUT /api/sites/{domain}/seo/settings", a.api(a.siteSEOSettingsPut, true))
-	mux.HandleFunc("GET /api/sites/{domain}/seo/overview", a.apiWithTimeout(a.siteSEOOverviewGet, false, reportComputeMax))
-	mux.HandleFunc("POST /api/sites/{domain}/seo/sync", a.apiOpen(a.siteSEOSyncPost, 30*time.Second))
-	mux.HandleFunc("POST /api/sites/{domain}/seo/push", a.apiOpen(a.siteSEOPushPost, 30*time.Second))
-	mux.HandleFunc("POST /api/sites/{domain}/seo/imports", a.api(a.siteSEOImportsPost, true))
-	mux.HandleFunc("GET /api/sites/{domain}/seo/imports/{id}", a.api(a.siteSEOImportGet, false))
-	mux.HandleFunc("DELETE /api/sites/{domain}/seo/imports/{id}", a.api(a.siteSEOImportDelete, true))
+	mux.HandleFunc("GET /api/sites/{domain}/visitors", a.withPlugin("product", a.api(a.visitors, true)))
+	mux.HandleFunc("GET /api/sites/{domain}/annotations", a.withPlugin("pulse", a.api(a.siteAnnotationsGet, false)))
+	mux.HandleFunc("POST /api/sites/{domain}/annotations", a.withPlugin("pulse", a.api(a.siteAnnotationsCreate, true)))
+	mux.HandleFunc("DELETE /api/sites/{domain}/annotations/{id}", a.withPlugin("pulse", a.api(a.siteAnnotationsDelete, true)))
+	mux.HandleFunc("GET /api/sites/{domain}/goals", a.withPlugin("product", a.apiWithTimeout(a.siteGoalsGet, false, reportComputeMax)))
+	mux.HandleFunc("POST /api/sites/{domain}/goals", a.withPlugin("product", a.api(a.siteGoalsCreate, true)))
+	mux.HandleFunc("DELETE /api/sites/{domain}/goals/{id}", a.withPlugin("product", a.api(a.siteGoalsDelete, true)))
+	mux.HandleFunc("GET /api/sites/{domain}/journeys", a.withPlugin("product", a.apiWithTimeout(a.siteJourneysGet, false, reportComputeMax)))
+	mux.HandleFunc("GET /api/sites/{domain}/anomalies", a.withPlugin("pulse", a.apiWithTimeout(a.siteAnomaliesGet, false, reportComputeMax)))
+	mux.HandleFunc("GET /api/sites/{domain}/geo-audit", a.withPlugin("bots", a.api(a.siteGEOAuditGet, false)))
+	mux.HandleFunc("GET /api/sites/{domain}/geo-audit/fix", a.withPlugin("bots", a.apiWithTimeout(a.siteGEOFixGet, false, reportComputeMax)))
+	mux.HandleFunc("POST /api/sites/{domain}/geo-audit", a.withPlugin("bots", a.apiOpen(a.siteGEOAuditRun, 30*time.Second)))
+	mux.HandleFunc("GET /api/sites/{domain}/ai-insights", a.withPlugin("ai", a.apiWithTimeout(a.siteAIInsightsGet, false, reportComputeMax)))
+	mux.HandleFunc("GET /api/sites/{domain}/ai-bots", a.withPlugin("bots", a.api(a.siteAIBotsGet, false)))
+	mux.HandleFunc("POST /api/sites/{domain}/ai-bots/analyze", a.withPlugin("bots", a.apiOpen(a.siteBotsAnalyzePost, 45*time.Second)))
+	mux.HandleFunc("GET /api/sites/{domain}/vitals", a.withPlugin("vitals", a.api(a.siteVitalsGet, false)))
+	mux.HandleFunc("GET /api/sites/{domain}/revenue", a.withPlugin("revenue", a.apiWithTimeout(a.siteRevenueGet, false, reportComputeMax)))
+	mux.HandleFunc("POST /api/sites/{domain}/ai-summary", a.withPlugin("ai", a.apiOpen(a.siteAISummaryPost, 45*time.Second)))
+	mux.HandleFunc("POST /api/sites/{domain}/ai-chat", a.withPlugin("ai", a.apiOpen(a.siteAIChatPost, 45*time.Second)))
+	mux.HandleFunc("GET /api/sites/{domain}/seo/settings", a.withPlugin("seo", a.api(a.siteSEOSettingsGet, true)))
+	mux.HandleFunc("PUT /api/sites/{domain}/seo/settings", a.withPlugin("seo", a.api(a.siteSEOSettingsPut, true)))
+	mux.HandleFunc("GET /api/sites/{domain}/seo/overview", a.withPlugin("seo", a.apiWithTimeout(a.siteSEOOverviewGet, false, reportComputeMax)))
+	mux.HandleFunc("POST /api/sites/{domain}/seo/sync", a.withPlugin("seo", a.apiOpen(a.siteSEOSyncPost, 30*time.Second)))
+	mux.HandleFunc("POST /api/sites/{domain}/seo/push", a.withPlugin("seo", a.apiOpen(a.siteSEOPushPost, 30*time.Second)))
+	mux.HandleFunc("POST /api/sites/{domain}/seo/imports", a.withPlugin("seo", a.api(a.siteSEOImportsPost, true)))
+	mux.HandleFunc("GET /api/sites/{domain}/seo/imports/{id}", a.withPlugin("seo", a.api(a.siteSEOImportGet, false)))
+	mux.HandleFunc("DELETE /api/sites/{domain}/seo/imports/{id}", a.withPlugin("seo", a.api(a.siteSEOImportDelete, true)))
 	mux.HandleFunc("POST /api/sites/{domain}/shares", a.api(a.createShare, true))
 	mux.HandleFunc("DELETE /api/sites/{domain}/shares/{id}", a.api(a.deleteShare, true))
 	mux.HandleFunc("PUT /api/sites/{domain}/share", a.api(a.setShare, true))
 	mux.HandleFunc("GET /api/share/{token}", a.apiWithTimeout(a.siteReport, false, reportComputeMax))
 	mux.HandleFunc("GET /api/share/{token}/summary", a.apiWithTimeout(a.siteSummary, false, reportComputeMax))
 	mux.HandleFunc("GET /api/share/{token}/parts", a.apiWithTimeout(a.reportParts, false, reportComputeMax))
-	mux.HandleFunc("GET /api/share/{token}/annotations", a.api(a.siteAnnotationsGet, false))
-	mux.HandleFunc("GET /api/share/{token}/goals", a.apiWithTimeout(a.siteGoalsGet, false, reportComputeMax))
-	mux.HandleFunc("GET /api/share/{token}/journeys", a.apiWithTimeout(a.siteJourneysGet, false, reportComputeMax))
-	mux.HandleFunc("GET /api/share/{token}/anomalies", a.apiWithTimeout(a.siteAnomaliesGet, false, reportComputeMax))
-	mux.HandleFunc("GET /api/share/{token}/geo-audit", a.api(a.siteGEOAuditGet, false))
-	mux.HandleFunc("GET /api/share/{token}/geo-audit/fix", a.apiWithTimeout(a.siteGEOFixGet, false, reportComputeMax))
-	mux.HandleFunc("GET /api/share/{token}/ai-insights", a.apiWithTimeout(a.siteAIInsightsGet, false, reportComputeMax))
-	mux.HandleFunc("GET /api/share/{token}/ai-bots", a.api(a.siteAIBotsGet, false))
-	mux.HandleFunc("GET /api/share/{token}/vitals", a.api(a.siteVitalsGet, false))
-	mux.HandleFunc("GET /api/share/{token}/revenue", a.apiWithTimeout(a.siteRevenueGet, false, reportComputeMax))
-	mux.HandleFunc("GET /api/share/{token}/seo/overview", a.apiWithTimeout(a.siteSEOOverviewGet, false, reportComputeMax))
-	mux.HandleFunc("GET /api/share/{token}/seo/imports/{id}", a.api(a.siteSEOImportGet, false))
+	mux.HandleFunc("GET /api/share/{token}/annotations", a.withPlugin("pulse", a.api(a.siteAnnotationsGet, false)))
+	mux.HandleFunc("GET /api/share/{token}/goals", a.withPlugin("product", a.apiWithTimeout(a.siteGoalsGet, false, reportComputeMax)))
+	mux.HandleFunc("GET /api/share/{token}/journeys", a.withPlugin("product", a.apiWithTimeout(a.siteJourneysGet, false, reportComputeMax)))
+	mux.HandleFunc("GET /api/share/{token}/anomalies", a.withPlugin("pulse", a.apiWithTimeout(a.siteAnomaliesGet, false, reportComputeMax)))
+	mux.HandleFunc("GET /api/share/{token}/geo-audit", a.withPlugin("bots", a.api(a.siteGEOAuditGet, false)))
+	mux.HandleFunc("GET /api/share/{token}/geo-audit/fix", a.withPlugin("bots", a.apiWithTimeout(a.siteGEOFixGet, false, reportComputeMax)))
+	mux.HandleFunc("GET /api/share/{token}/ai-insights", a.withPlugin("ai", a.apiWithTimeout(a.siteAIInsightsGet, false, reportComputeMax)))
+	mux.HandleFunc("GET /api/share/{token}/ai-bots", a.withPlugin("bots", a.api(a.siteAIBotsGet, false)))
+	mux.HandleFunc("GET /api/share/{token}/vitals", a.withPlugin("vitals", a.api(a.siteVitalsGet, false)))
+	mux.HandleFunc("GET /api/share/{token}/revenue", a.withPlugin("revenue", a.apiWithTimeout(a.siteRevenueGet, false, reportComputeMax)))
+	mux.HandleFunc("GET /api/share/{token}/seo/overview", a.withPlugin("seo", a.apiWithTimeout(a.siteSEOOverviewGet, false, reportComputeMax)))
+	mux.HandleFunc("GET /api/share/{token}/seo/imports/{id}", a.withPlugin("seo", a.api(a.siteSEOImportGet, false)))
 	mux.HandleFunc("GET /api/api-keys", a.api(a.apiKeys, true))
 	mux.HandleFunc("POST /api/api-keys", a.api(a.createAPIKey, true))
 	mux.HandleFunc("DELETE /api/api-keys/{id}", a.api(a.deleteAPIKey, true))
@@ -291,17 +292,17 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /e", a.collect)
 	mux.HandleFunc("POST /e", a.collect)
 	mux.HandleFunc("OPTIONS /e", a.collect)
-	mux.HandleFunc("POST /api/import/csv", a.apiOpen(a.csvImport, 2*time.Minute))
-	mux.HandleFunc("GET /api/import/umami", a.api(a.umamiStatus, true))
-	mux.HandleFunc("GET /api/import/umami/sites", a.api(a.umamiImported, true))
-	mux.HandleFunc("POST /api/import/umami/connect", a.apiOpen(a.umamiConnect, 2*time.Minute))
-	mux.HandleFunc("POST /api/import/umami/start", a.apiOpen(a.umamiStart, time.Minute))
-	mux.HandleFunc("POST /api/import/umami/cancel", a.api(a.umamiCancel, true))
-	mux.HandleFunc("DELETE /api/import/umami/sites/{domain}", a.api(a.umamiRemove, true))
+	mux.HandleFunc("POST /api/import/csv", a.withPlugin("import", a.apiOpen(a.csvImport, 2*time.Minute)))
+	mux.HandleFunc("GET /api/import/umami", a.withPlugin("import", a.api(a.umamiStatus, true)))
+	mux.HandleFunc("GET /api/import/umami/sites", a.withPlugin("import", a.api(a.umamiImported, true)))
+	mux.HandleFunc("POST /api/import/umami/connect", a.withPlugin("import", a.apiOpen(a.umamiConnect, 2*time.Minute)))
+	mux.HandleFunc("POST /api/import/umami/start", a.withPlugin("import", a.apiOpen(a.umamiStart, time.Minute)))
+	mux.HandleFunc("POST /api/import/umami/cancel", a.withPlugin("import", a.api(a.umamiCancel, true)))
+	mux.HandleFunc("DELETE /api/import/umami/sites/{domain}", a.withPlugin("import", a.api(a.umamiRemove, true)))
 	mux.HandleFunc("GET /api/backup/settings", a.api(a.backupSettingsGet, true))
 	mux.HandleFunc("PUT /api/backup/settings", a.api(a.backupSettingsPut, true))
-	mux.HandleFunc("POST /api/backup/cloud/test", a.apiOpen(a.cloudTest, 30*time.Second))
-	mux.HandleFunc("POST /api/backup/cloud/scan", a.apiOpen(a.cloudScan, 60*time.Second))
+	mux.HandleFunc("POST /api/backup/cloud/test", a.withPlugin("cloud", a.apiOpen(a.cloudTest, 30*time.Second)))
+	mux.HandleFunc("POST /api/backup/cloud/scan", a.withPlugin("cloud", a.apiOpen(a.cloudScan, 60*time.Second)))
 	mux.HandleFunc("POST /api/backup/run", a.apiOpen(a.runNow, 10*time.Second))
 	mux.HandleFunc("GET /api/backup/local", a.api(a.localList, true))
 	mux.HandleFunc("GET /api/backup/local/{name}", a.backupAPI(a.localDownload))
@@ -311,15 +312,15 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/backup/validate", a.backupUploadAPI(a.validateBackup))
 	mux.HandleFunc("POST /api/backup/restore", a.backupUploadAPI(a.restoreBackup))
 	for _, p := range []string{"/script.js", "/js/script.js", "/tracker.js"} {
-		mux.HandleFunc("GET "+p, func(w http.ResponseWriter, r *http.Request) { a.serveAsset(w, r, "script.js") })
+		mux.HandleFunc("GET "+p, func(w http.ResponseWriter, r *http.Request) { serveAsset(w, r, "script.js") })
 	}
-	mux.HandleFunc("GET /assets/{file...}", func(w http.ResponseWriter, r *http.Request) { a.serveAsset(w, r, "assets/"+r.PathValue("file")) })
+	mux.HandleFunc("GET /assets/{file...}", func(w http.ResponseWriter, r *http.Request) { serveAsset(w, r, "assets/"+r.PathValue("file")) })
 	mux.HandleFunc("GET /favicon/sources/{name...}", a.faviconSource)
 	for _, prefix := range []string{"brands", "images", "flags", "fonts", "map-previews", "icons"} {
-		mux.HandleFunc("GET /"+prefix+"/{file...}", func(w http.ResponseWriter, r *http.Request) { a.serveAsset(w, r, strings.TrimPrefix(r.URL.Path, "/")) })
+		mux.HandleFunc("GET /"+prefix+"/{file...}", func(w http.ResponseWriter, r *http.Request) { serveAsset(w, r, strings.TrimPrefix(r.URL.Path, "/")) })
 	}
 	for _, name := range []string{"theme.js", "favicon.svg", "favicon-blue.svg", "favicon-green.svg", "favicon-black.svg"} {
-		mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, r *http.Request) { a.serveAsset(w, r, strings.TrimPrefix(r.URL.Path, "/")) })
+		mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, r *http.Request) { serveAsset(w, r, strings.TrimPrefix(r.URL.Path, "/")) })
 	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeError(w, failure(404, "接口不存在")) })
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -370,7 +371,22 @@ func (a *App) Handler() http.Handler {
 	})
 }
 
-func (a *App) serveAsset(w http.ResponseWriter, r *http.Request, name string) {
+// ServeInstallPage serves only the local installer's frontend before a database exists.
+func ServeInstallPage(w http.ResponseWriter, r *http.Request, limit int) {
+	switch p := r.URL.Path; {
+	case p == "/install":
+		b, _ := assets.ReadFile("web/index.html")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		marker := "<meta name=\"plost-install\" content=\"" + strconv.Itoa(limit) + "\">"
+		_, _ = w.Write(bytes.Replace(b, []byte("</head>"), []byte(marker+"</head>"), 1))
+	case p == "/theme.js" || p == "/favicon.svg" || strings.HasPrefix(p, "/assets/") || strings.HasPrefix(p, "/fonts/") || strings.HasPrefix(p, "/icons/"):
+		serveAsset(w, r, strings.TrimPrefix(p, "/"))
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func serveAsset(w http.ResponseWriter, r *http.Request, name string) {
 	if !fs.ValidPath(name) {
 		http.NotFound(w, r)
 		return
@@ -435,15 +451,14 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 			redirect = "/dashboard"
 		}
 	case "/dashboard", "/sites/new", "/settings", "/settings/security", "/settings/api", "/settings/appearance",
-		"/settings/map", "/settings/geoip", "/settings/backup", "/settings/import", "/settings/notifications", "/settings/ai", "/settings/system":
+		"/settings/plugins", "/settings/map", "/settings/geoip", "/settings/backup", "/settings/import", "/settings/notifications", "/settings/ai", "/settings/system":
 		if count == 0 {
 			redirect = "/setup"
 		} else if u == nil {
 			redirect = "/login"
 		}
 	default:
-		valid := strings.HasPrefix(r.URL.Path, "/sites/") || strings.HasPrefix(r.URL.Path, "/share/") || r.URL.Path == "/docs/api"
-		if !valid {
+		if !validPagePath(r.URL.Path) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(404)
 		}
@@ -466,6 +481,38 @@ func (a *App) page(w http.ResponseWriter, r *http.Request) {
 		b = body
 	}
 	_, _ = w.Write(b)
+}
+
+// validPagePath validates SPA page routes not handled by explicit switch cases so unknown subpaths return HTTP 404.
+func validPagePath(p string) bool {
+	trimmed := strings.TrimSuffix(p, "/")
+	if trimmed == "/docs/api" {
+		return true
+	}
+	if strings.HasPrefix(trimmed, "/share/") {
+		slug := strings.TrimPrefix(trimmed, "/share/")
+		return slug != "" && !strings.Contains(slug, "/")
+	}
+	if strings.HasPrefix(trimmed, "/sites/") {
+		parts := strings.Split(strings.TrimPrefix(trimmed, "/sites/"), "/")
+		if parts[0] == "" || parts[0] == "new" {
+			return false
+		}
+		switch len(parts) {
+		case 1:
+			return true
+		case 2:
+			return parts[1] == "activity" || parts[1] == "settings"
+		case 3:
+			switch parts[1] {
+			case "activity":
+				return parts[2] == "30m" || parts[2] == "24h" || parts[2] == "7d"
+			case "settings":
+				return parts[2] == "visibility" || parts[2] == "installation" || parts[2] == "seo" || parts[2] == "danger-zone"
+			}
+		}
+	}
+	return false
 }
 
 func (a *App) listSites(w http.ResponseWriter, r *http.Request) error {
@@ -686,6 +733,7 @@ func (a *App) deleteSite(w http.ResponseWriter, r *http.Request) error {
 		_, _ = a.db.ExecContext(r.Context(), "DELETE FROM notification_delivery WHERE key LIKE ?", pat)
 	}
 	a.removeSiteOrder(r.Context(), s.ID)
+	a.forgetPluginSite(r.Context(), s.ID)
 	a.deleteSiteFilterSetting(r.Context(), s.ID)
 	a.deleteSiteAnnotations(r.Context(), s.ID)
 	a.deleteSiteGoals(r.Context(), s.ID)
@@ -790,7 +838,7 @@ func (a *App) sharedSite(r *http.Request, token string) (Site, error) {
 // use it keep the stricter policy.
 func (a *App) contentSecurityPolicy() string {
 	script, style, img, font, connect := "'self'", "'self' 'unsafe-inline'", "'self' data: blob: https://favicon.la https://*.favicon.la", "'self'", "'self' https://api.mapbox.com https://*.tiles.mapbox.com https://events.mapbox.com"
-	if a.googleMaps.Load() {
+	if a.plugin("maps", 0) && a.googleMaps.Load() {
 		script += " https://maps.googleapis.com https://maps.gstatic.com"
 		style += " https://fonts.googleapis.com"
 		img += " https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com"

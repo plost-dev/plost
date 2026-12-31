@@ -27,19 +27,25 @@ function SetupPage() {
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
   const [pending, setPending] = useState(false)
+  const installing = new URLSearchParams(window.location.search).get("installed") === "1"
   const [effect] = useState(() => resolveLoginEffect())
 
   return (
     <div className="auth-page">
-      <main className="auth-main">
-        <section className="auth-panel">
-          <div data-radius="large" className="squircle ui-surface login-card">
+      <main className={installing ? "auth-main install-page" : "auth-main"}>
+        <section className={installing ? "install-admin" : "auth-panel"}>
+          <div data-radius="large" className={installing ? "squircle ui-surface install-card" : "squircle ui-surface login-card"}>
+            {installing ? <>
+              <header><BrandMark /><span>{t("第 2 步，共 2 步")}</span></header>
+              <h1 className="page-heading">{t("创建管理员")}</h1>
+            </> : (
             <header className={`login-band login-band--${effect}`}>
               <LoginBandEffect effect={effect} />
               <Link to="/" className="login-band-logo" aria-label="Plost"><BrandMark animated /></Link>
               <h1>{t("创建管理员")}</h1>
               <p>{t("footer.own")}</p>
             </header>
+            )}
             <form
               className="login-body"
               onSubmit={async event => {
@@ -78,7 +84,7 @@ function SetupPage() {
                   <PasswordInput className="squircle input" name="password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} minLength={8} maxLength={72} required />
                 </span>
               </label>
-              {error ? <p role="alert" className="text-sm text-red-600">{t(error)}</p> : null}
+              {error ? <p role="alert" className={installing ? "text-sm" : "text-sm text-red-600"}>{t(error)}</p> : null}
               <div className="login-actions">
                 <ActionButton className="btn btn-primary setup-submit w-full" loading={pending} type="submit">
                   {pending ? t("创建中…") : t("创建管理员")}
@@ -88,7 +94,7 @@ function SetupPage() {
           </div>
         </section>
       </main>
-      <SiteFooter />
+      {!installing && <SiteFooter />}
     </div>
   )
 }

@@ -45,10 +45,17 @@ func (a *App) systemStatusGet(w http.ResponseWriter, r *http.Request) error {
 		"queueLength":      len(a.queue),
 		"queueCapacity":    cap(a.queue),
 		"ingest": map[string]int64{
-			"botBlocked":  a.ingestStats.botBlocked.Load(),
-			"excluded":    a.ingestStats.excluded.Load(),
-			"rateLimited": a.ingestStats.rateLimited.Load(),
-			"dropped":     a.ingestStats.dropped.Load(),
+			"botBlocked":         a.ingestStats.botBlocked.Load(),
+			"excluded":           a.ingestStats.excluded.Load(),
+			"rateLimited":        a.ingestStats.rateLimited.Load(),
+			"dropped":            a.ingestStats.dropped.Load(),
+			"pageviewSend":       a.ingestStats.pageviewSend.Load(),
+			"pageviewImage":      a.ingestStats.pageviewImage.Load(),
+			"pageviewBeacon":     a.ingestStats.pageviewBeacon.Load(),
+			"pageviewOther":      a.ingestStats.pageviewOther.Load(),
+			"pageviewDuplicates": a.ingestStats.pageviewDuplicates.Load(),
+			"pageviewFailed":     a.ingestStats.pageviewFailed.Load(),
+			"pageviewWaitEnded":  a.ingestStats.pageviewWaitEnded.Load(),
 		},
 		"geoip": map[string]any{
 			"managed":  geo.Managed,
@@ -58,5 +65,10 @@ func (a *App) systemStatusGet(w http.ResponseWriter, r *http.Request) error {
 			"updating": geo.Updating,
 		},
 		"retentionDays": retentionDays,
+		"retention": map[string]int64{
+			"deleted":           a.retentionDeleted.Load(),
+			"failures":          a.retentionFailures.Load(),
+			"lastSuccessfulRun": a.retentionSuccess.Load(),
+		},
 	})
 }

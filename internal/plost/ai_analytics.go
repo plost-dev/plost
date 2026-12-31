@@ -79,7 +79,10 @@ func sessionMatchesEntryFilters(channel, source, utmSource, utmMedium, utmCampai
 }
 
 func (a *App) computeAIInsights(ctx context.Context, site Site, rng Range, q url.Values) (aiInsightsReport, error) {
-	goals := a.loadSiteGoals(ctx, site.ID)
+	var goals []SiteGoal
+	if a.plugin("product", site.ID) {
+		goals = a.loadSiteGoals(ctx, site.ID)
+	}
 	var singleGoals []GoalStep
 	var funnelGoals [][]GoalStep
 	for _, g := range goals {

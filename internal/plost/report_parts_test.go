@@ -21,6 +21,7 @@ func decodePartFields(t *testing.T, data []byte) map[string]json.RawMessage {
 
 func TestReportPartsMatchCompleteFilteredReport(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "events")
 	x.setup(t)
 	x.addSite(t, "example.com")
 	now := time.Now().Unix()

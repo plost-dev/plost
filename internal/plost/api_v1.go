@@ -27,6 +27,16 @@ func (a *App) authenticateV1(w http.ResponseWriter, r *http.Request, bucket stri
 	if d := r.URL.Query().Get("domain"); d != "" && d != site.Domain {
 		return Site{}, "", failure(403, "凭证不允许读取这个网站")
 	}
+	switch bucket {
+	case "revenue", "mcp", "bot-hit":
+		plugin := bucket
+		if plugin == "bot-hit" {
+			plugin = "bots"
+		}
+		if !a.plugin(plugin, site.ID) {
+			return Site{}, "", pluginOff()
+		}
+	}
 	if !a.limits.allow(bucket, token, maxReq, time.Minute) {
 		w.Header().Set("Retry-After", "60")
 		return Site{}, "", failure(429, "请求过于频繁")

@@ -79,6 +79,9 @@ func stageOpenDB(ctx context.Context, cfg Config, incoming, stage string) (key [
 	if err = os.Chmod(stage, 0600); err != nil {
 		return nil, err
 	}
+	if err = configureOpenDB(out); err != nil {
+		return nil, err
+	}
 	if err = migrateOpenDB(out); err != nil {
 		return nil, err
 	}
@@ -278,6 +281,10 @@ func (a *App) publishOpenDB(ctx context.Context, stage string) error {
 	reopen := func() error {
 		db, e := opendb.OpenSQL(a.cfg.OpenDBLibrary, path, false)
 		if e == nil {
+			if cfgErr := configureOpenDB(db); cfgErr != nil {
+				db.Close()
+				return cfgErr
+			}
 			reader, readerErr := opendb.OpenSQLReader(db)
 			if readerErr != nil {
 				db.Close()

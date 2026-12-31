@@ -7,13 +7,7 @@
 .management-heading-title { display:flex; align-items:center; gap:10px; }
 .management-heading-title > .ui-icon { width:22px; height:22px; flex:none; color:var(--analytics-accent); }
 .management-heading p { font-size:14px; line-height:1.7; color:var(--color-gray-500); margin-top:8px; max-width:680px; }
-.management-heading-actions { display:flex; flex-wrap:wrap; gap:var(--ui-action-gap); flex-shrink:0; }
-.site-settings-title { display:flex; align-items:center; flex-wrap:wrap; gap:10px 18px; min-height:var(--ui-control-height); }
-.site-settings-domain { border-inline-start:1px solid var(--color-gray-300); padding-inline-start:18px; font-size:16px; line-height:1.5; font-weight:400; letter-spacing:0; color:var(--color-gray-500); overflow-wrap:anywhere; }
-@media(max-width:639px) {
-  .site-settings-title { align-items:flex-start; flex-direction:column; gap:4px; }
-  .site-settings-domain { border:0; padding-inline-start:0; font-size:14px; }
-}
+.management-heading-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--ui-action-gap); flex-shrink:0; min-width:0; max-width:100%; }
 .management-shell .input { font-size:var(--ui-text-input); box-shadow:none; }
 .management-shell .ui-action, .management-shell .btn { --sq-r:15px; font-weight:500; }
 .management-search { --ui-input-height:var(--ui-search-height); display:flex; align-items:center; width:320px; max-width:100%; min-width:0; }
@@ -154,8 +148,7 @@ html[data-site-layout="compact"] .management-site-list .management-site-row { gr
 .management-site-online i { width:7px; height:7px; border-radius:50%; background:var(--color-green-500); }
 
 /* Solid selected rows: no edge stripe, glow or fading track. */
-.management-shell .settings-nav { gap:4px; padding:0 12px; }
-.management-shell .settings-site-picker { margin:0 12px 10px; width:calc(100% - 24px); min-height:36px; height:36px; padding-block:0; font-size:13px; }
+.management-shell .settings-nav { gap:4px; padding-block:0; padding-inline:12px var(--sidebar-pad-end, 12px); }
 .management-shell .settings-nav-link { min-height:var(--ui-control-compact); padding:10px 12px; white-space:normal; }
 .management-shell .settings-nav-link:hover { background:var(--color-gray-100); }
 .management-shell .activity-type-tabs button[aria-pressed="true"] span { color:inherit; background:transparent; }
@@ -241,28 +234,11 @@ html[data-site-layout="compact"] .management-site-list .management-site-row { gr
 .management-shell .site-settings-workspace > .activity-page-toolbar { border:0; margin:0; background:transparent; }
 .site-settings-workspace.is-stacked { margin-bottom:16px; }
 .site-settings-workspace .management-heading h1 { font-size:var(--ui-text-page); }
-.site-settings-workspace .site-settings-title { min-height:var(--ui-control-height); }
-.site-settings-domain { display:flex; align-items:center; gap:8px; }
-.site-settings-favicon { width:16px; height:16px; --sq-r:4px; }
-/* Wide screens: the title takes the sidebar's 216px and the line before the address continues the one between the
-   sidebar and the content, through the heading's 20px top and bottom padding; the address starts where the cards do. */
-@media(min-width:1024px) {
-  .management-shell .site-settings-workspace > .management-heading { align-items:stretch; }
-  .site-settings-workspace > .management-heading > div:first-child { display:flex; }
-  .site-settings-workspace > .management-heading > .management-heading-actions { align-self:center; }
-  .site-settings-workspace .management-heading-title { gap:0; }
-  .site-settings-workspace .management-heading-title > .ui-icon { margin-inline-end:10px; }
-  .site-settings-workspace .site-settings-title { flex-wrap:nowrap; gap:0; align-self:stretch; }
-  .site-settings-workspace .site-settings-title > span:first-child { flex:none; width:calc(216px - 24px - 22px - 10px); }
-  .site-settings-workspace .site-settings-domain { align-self:stretch; margin-block:-20px; padding-block:20px; padding-inline-start:24px; }
-}
 @media(max-width:639px) {
   .site-settings-workspace { margin:20px 0; }
   .management-shell .site-settings-workspace > .management-heading { padding:18px 16px; gap:16px; }
 }
 
-.management-shell .settings-sidebar .settings-nav-group-title { display:flex; align-items:center; gap:8px; padding:8px 20px; margin:0 0 12px; font-size:12px; line-height:20px; color:var(--color-gray-500); font-weight:600; }
-.settings-nav-group-title .ui-icon { width:15px; height:15px; flex:0 0 15px; }
 .install-docs { display:flex; flex-direction:column; }
 .install-doc-chapter { position:relative; padding-inline-start:40px; padding-bottom:32px; }
 .install-doc-chapter:last-child { padding-bottom:0; }
@@ -330,7 +306,7 @@ html[data-theme="dark"] .overview-hero { --overview-globe-dot:#d4d4d8; --overvie
 @media (prefers-reduced-motion: reduce) { .overview-hero-live > i::after { animation:none; } }
 /* "N 秒前更新" keeps one width: two monospaced digit places, right-aligned, inside a note wide enough for the longest. */
 .overview-hero-updated { display:inline-block; min-width:6.9em; }
-.overview-hero-age { display:inline-block; width:2ch; font-family:"Space Mono", ui-monospace, SFMono-Regular, Menlo, monospace; text-align:end; }
+.overview-hero-age { display:inline-block; width:2ch; font-family:var(--ui-font-mono); text-align:end; }
 /* A small round refresh button right after the update time, without a border. */
 .overview-hero-refresh { display:grid; place-items:center; width:var(--ui-control-compact); height:var(--ui-control-compact); margin-inline-start:0; border-radius:50%; color:var(--color-gray-400); }
 .overview-hero-refresh:hover { background:var(--color-gray-100); color:var(--color-gray-700); }

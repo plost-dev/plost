@@ -14,6 +14,7 @@ import (
 
 func TestAPIAuditV1StatsTopPagesBadgeMCPAndOpenAPI(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "mcp", "ai", "product", "bots", "vitals", "seo", "revenue", "pulse")
 	x.setup(t)
 	x.addSite(t, "api.example")
 	x.addSite(t, "empty.example")
@@ -90,7 +91,7 @@ func TestAPIAuditV1StatsTopPagesBadgeMCPAndOpenAPI(t *testing.T) {
 	}
 	var summaryResp struct {
 		Data struct {
-			Online    int64 `json:"online"`
+			Online    int64                     `json:"online"`
 			Today     struct{ Pageviews int64 } `json:"today"`
 			Yesterday struct{ Pageviews int64 } `json:"yesterday"`
 		} `json:"data"`
@@ -239,6 +240,7 @@ func TestAPIAuditV1StatsTopPagesBadgeMCPAndOpenAPI(t *testing.T) {
 
 func TestAPIAuditActivityFiltersCSVExportVisitorsAndOverviewCharts(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "product")
 	x.setup(t)
 	x.addSite(t, "one.example")
 	x.addSite(t, "two.example")

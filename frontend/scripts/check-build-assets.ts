@@ -11,7 +11,7 @@ const pages:Record<string,string[]>={
   login:["src/routes/login.tsx?tsr-split=component"],
   settings:["src/routes/settings.tsx?tsr-split=component","src/routes/settings.index.tsx?tsr-split=component"],
   statistics:["src/routes/sites/$domain.tsx?tsr-split=component","src/routes/sites/$domain.index.tsx?tsr-split=component"],
-  activity:["src/routes/sites/$domain.tsx?tsr-split=component","src/routes/sites/$domain.activity.tsx?tsr-split=component"],
+  activity:["src/routes/sites/$domain.tsx?tsr-split=component","src/routes/sites/$domain.activity.tsx?tsr-split=component","src/routes/sites/$domain.activity.24h.tsx?tsr-split=component"],
   addSite:["src/routes/sites/new.tsx?tsr-split=component"],
 }
 function inspect(base:string){
@@ -37,7 +37,9 @@ function inspect(base:string){
   // Each language catalog is its own lazily loaded chunk; it is counted apart so adding a language does not eat the budget.
   const catalogs=new Set(readdirSync(resolve("src/locales")).filter(file=>file.endsWith(".json")).map(file=>file.slice(0,-5)))
   const isCatalog=(file:string)=>catalogs.has(file.replace(/-[\w-]{8}\.min\.js$/,""))
-  return {hashedJS:assets.filter(file=>file.endsWith(".js")&&!isCatalog(file)).length,catalogJS:assets.filter(isCatalog).length,hashedCSS:assets.filter(file=>file.endsWith(".css")).length,pages:pageResults}
+  const optional=new Set(["report-plugins","settings-plugins"].map(name=>manifest["src/components/"+name+".ts"]?.file))
+  if([...optional].some(file=>file && Object.values(pageResults).some(page=>page.js.files.includes(file))))throw new Error("Plugin code is part of startup")
+  return {hashedJS:assets.filter(file=>file.endsWith(".js")&&!isCatalog(file)&&!optional.has("assets/"+file)).length,catalogJS:assets.filter(isCatalog).length,hashedCSS:assets.filter(file=>file.endsWith(".css")).length,pages:pageResults}
 }
 const after=inspect(directory)
 for(const [page,value] of Object.entries(after.pages)){

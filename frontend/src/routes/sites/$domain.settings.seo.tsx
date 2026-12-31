@@ -1,7 +1,7 @@
 import { createFileRoute, getRouteApi } from "@tanstack/react-router"
 import { Suspense, lazy } from "react"
 
-const LazySeoSettingsPanel = lazy(() => import("~/components/settings-chunk").then(m => ({ default: m.SeoSettingsPanel })))
+const LazySeoSettingsPanel = lazy(() => import("~/components/settings-plugins").then(m => ({ default: m.SeoSettingsPanel })))
 
 const settings = getRouteApi("/sites/$domain/settings")
 

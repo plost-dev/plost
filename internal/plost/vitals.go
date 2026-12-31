@@ -32,19 +32,44 @@ func siteVitalsKey(siteID int64) string {
 	return "site_vitals:" + strconvID(siteID)
 }
 
-func (a *App) loadVitalsSamples(ctx context.Context, siteID int64) []vitalSample {
+func (a *App) loadVitalsSamplesLocked(ctx context.Context, siteID int64) []vitalSample {
+	if a.vitalsCache == nil {
+		a.vitalsCache = make(map[int64][]vitalSample)
+	}
+	if cached, ok := a.vitalsCache[siteID]; ok {
+		return cached
+	}
 	raw := a.setting(ctx, siteVitalsKey(siteID), "")
 	if raw == "" {
+		a.vitalsCache[siteID] = nil
 		return nil
 	}
 	var out []vitalSample
 	if json.Unmarshal([]byte(raw), &out) != nil {
+		a.vitalsCache[siteID] = nil
 		return nil
 	}
+	a.vitalsCache[siteID] = out
+	return out
+}
+
+func (a *App) loadVitalsSamples(ctx context.Context, siteID int64) []vitalSample {
+	a.vitalsMu.Lock()
+	cur := a.loadVitalsSamplesLocked(ctx, siteID)
+	out := append([]vitalSample(nil), cur...)
+	a.vitalsMu.Unlock()
 	return out
 }
 
 func (a *App) deleteSiteVitals(ctx context.Context, siteID int64) {
+	a.vitalsFlushMu.Lock()
+	defer a.vitalsFlushMu.Unlock()
+
+	a.vitalsMu.Lock()
+	delete(a.vitalsCache, siteID)
+	delete(a.vitalsDirty, siteID)
+	a.vitalsMu.Unlock()
+
 	_, _ = a.db.ExecContext(ctx, "DELETE FROM settings WHERE key=?", siteVitalsKey(siteID))
 }
 
@@ -57,11 +82,14 @@ func boundedVital(v *float64, maxVal float64) *float64 {
 }
 
 func (a *App) recordVitalSample(ctx context.Context, siteID int64, s vitalSample) error {
+	if !a.plugin("vitals", siteID) {
+		return nil
+	}
 	cutoff := time.Now().Add(-vitalsRetention).Unix()
 	a.vitalsMu.Lock()
 	defer a.vitalsMu.Unlock()
 
-	cur := a.loadVitalsSamples(ctx, siteID)
+	cur := a.loadVitalsSamplesLocked(ctx, siteID)
 	kept := make([]vitalSample, 0, len(cur)+1)
 	for _, item := range cur {
 		if item.At >= cutoff {
@@ -72,11 +100,53 @@ func (a *App) recordVitalSample(ctx context.Context, siteID int64, s vitalSample
 	if len(kept) > vitalsMaxSamples {
 		kept = kept[len(kept)-vitalsMaxSamples:]
 	}
-	b, err := json.Marshal(kept)
-	if err != nil {
-		return err
+	a.vitalsCache[siteID] = kept
+	if a.vitalsDirty == nil {
+		a.vitalsDirty = make(map[int64]bool)
 	}
-	return a.setSetting(ctx, siteVitalsKey(siteID), string(b))
+	a.vitalsDirty[siteID] = true
+	return nil
+}
+
+func (a *App) flushVitals(ctx context.Context) {
+	a.vitalsFlushMu.Lock()
+	defer a.vitalsFlushMu.Unlock()
+
+	type pendingVitals struct {
+		siteID  int64
+		samples []vitalSample
+	}
+	a.vitalsMu.Lock()
+	if len(a.vitalsDirty) == 0 {
+		a.vitalsMu.Unlock()
+		return
+	}
+	pending := make([]pendingVitals, 0, len(a.vitalsDirty))
+	for siteID := range a.vitalsDirty {
+		pending = append(pending, pendingVitals{
+			siteID:  siteID,
+			samples: append([]vitalSample(nil), a.vitalsCache[siteID]...),
+		})
+	}
+	clear(a.vitalsDirty)
+	a.vitalsMu.Unlock()
+
+	for _, item := range pending {
+		b, err := json.Marshal(item.samples)
+		if err == nil {
+			err = a.setSetting(ctx, siteVitalsKey(item.siteID), string(b))
+		}
+		if err != nil {
+			a.vitalsMu.Lock()
+			if _, exists := a.vitalsCache[item.siteID]; exists {
+				if a.vitalsDirty == nil {
+					a.vitalsDirty = make(map[int64]bool)
+				}
+				a.vitalsDirty[item.siteID] = true
+			}
+			a.vitalsMu.Unlock()
+		}
+	}
 }
 
 func (a *App) collectVital(w http.ResponseWriter, r *http.Request) {
@@ -315,9 +385,10 @@ func vitalStatus(metric string, p75 *float64) string {
 }
 
 func (a *App) buildVitalsReport(ctx context.Context, site Site, rng Range, q url.Values) vitalsReport {
-	a.vitalsMu.Lock()
+	if !a.plugin("vitals", site.ID) {
+		return vitalsReport{}
+	}
 	all := a.loadVitalsSamples(ctx, site.ID)
-	a.vitalsMu.Unlock()
 
 	fromUnix := rng.From.Unix()
 	toUnix := rng.To.Unix()
@@ -329,7 +400,7 @@ func (a *App) buildVitalsReport(ctx context.Context, site Site, rng Range, q url
 	countryF := strings.ToUpper(q.Get("country"))
 
 	type groupVals struct {
-		count              int
+		count               int
 		lcp, inp, cls, ttfb []float64
 	}
 	var overall groupVals

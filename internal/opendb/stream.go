@@ -2,16 +2,76 @@ package opendb
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"unsafe"
 )
+
+func streamMemoryLimits() (uint64, uint64) {
+	limit := debug.SetMemoryLimit(-1)
+	switch {
+	case limit > 0 && limit <= 128<<20:
+		return 32 << 20, 200_000
+	case limit > 0 && limit < 512<<20:
+		return 64 << 20, 500_000
+	default:
+		return 128 << 20, 1_000_000
+	}
+}
+
+func streamSpillMaxBytes() uint64 {
+	limit := debug.SetMemoryLimit(-1)
+	switch {
+	case limit > 0 && limit <= 128<<20:
+		return 128 << 20
+	case limit > 0 && limit < 512<<20:
+		return 256 << 20
+	default:
+		return 512 << 20
+	}
+}
+
+// TextCandidate names a zero-based column in a SELECT projection.
+type TextCandidate struct {
+	Column int
+	Keys   map[string]bool
+}
+type candidateKey struct{}
+
+// QueryTextCandidates may skip rows which cannot match any candidate.
+// It is only a copy optimization. The caller must still check every row.
+// Old native libraries and unexpected cell types use the unfiltered path.
+func QueryTextCandidates(ctx context.Context, db *sql.DB, query string, args []any, candidates ...TextCandidate) (*sql.Rows, error) {
+	owned := make([]TextCandidate, len(candidates))
+	for i, c := range candidates {
+		owned[i] = TextCandidate{c.Column, maps.Clone(c.Keys)}
+	}
+	return db.QueryContext(context.WithValue(ctx, candidateKey{}, owned), query, args...)
+}
+
+func candidateRow(cells []nativeValue, candidates []TextCandidate) bool {
+	for _, c := range candidates {
+		if c.Column < 0 || c.Column >= len(cells) || cells[c.Column].Tag != 4 {
+			return true
+		}
+		v := cells[c.Column]
+		// The native data is valid only during this callback. Do not retain
+		// borrowed slices in the result or in a membership map.
+		if _, ok := c.Keys[string(unsafe.Slice(v.Data, v.Len))]; ok {
+			return true
+		}
+	}
+	return len(candidates) == 0
+}
 
 // Pointer-free ABI layout. The callback context is an integer registry key.
 type nativeStreamOptions struct{ BatchRows, MemoryBudget, MaxBufferedRows, Cancellation, Callback, Context uintptr }
@@ -98,7 +158,8 @@ func (d *DB) streamWithOptions(ctx context.Context, query string, args []any, ac
 		case <-stop:
 		}
 	}()
-	options := nativeStreamOptions{BatchRows: 128, MemoryBudget: 1024 << 20, MaxBufferedRows: 8000000, Cancellation: token, Callback: streamCallback, Context: id}
+	memBudget, maxRows := streamMemoryLimits()
+	options := nativeStreamOptions{BatchRows: 128, MemoryBudget: uintptr(memBudget), MaxBufferedRows: uintptr(maxRows), Cancellation: token, Callback: streamCallback, Context: id}
 	var delivered uint64
 	var code int32
 	var directory []byte
@@ -106,8 +167,8 @@ func (d *DB) streamWithOptions(ctx context.Context, query string, args []any, ac
 		code = d.api.stream(d.handle, query, ptr, uintptr(len(values)), &options, &delivered)
 	} else {
 		directory = append([]byte(spillDir), 0)
-		spill := nativeSpillOptions{Directory: &directory[0], MaxBytes: 4 << 30, MergeFanIn: 8}
-		options.MemoryBudget = 64 << 20
+		spill := nativeSpillOptions{Directory: &directory[0], MaxBytes: streamSpillMaxBytes(), MergeFanIn: 8}
+		options.MemoryBudget = uintptr(min(memBudget, 32<<20))
 		code = d.api.streamSpill(d.handle, query, ptr, uintptr(len(values)), &options, &spill, &delivered)
 		runtime.KeepAlive(spill)
 	}
@@ -161,7 +222,18 @@ func streamReceive(contextID, result uintptr) (status uintptr) {
 		call.setErr(err)
 		return 1
 	}
-	batch := Result{Rows: make([][]any, 0, int(rows))}
+	if p, ok := call.ctx.Value(projectionKey{}).(*projection); ok && call.db.api.resultValues != nil && rows > 0 && cols > 0 {
+		if err := p.receive(call, result, rows, cols); err != nil {
+			call.setErr(err)
+			return 1
+		}
+		return 0
+	}
+	candidates, _ := call.ctx.Value(candidateKey{}).([]TextCandidate)
+	var batch Result
+	if len(candidates) == 0 {
+		batch.Rows = make([][]any, 0, int(rows))
+	}
 	if call.db.api.resultValues != nil && cols > 0 && cols <= 65536 {
 		batchRows := uintptr(65536) / cols
 		for first := uintptr(0); first < rows; first += batchRows {
@@ -175,6 +247,9 @@ func streamReceive(contextID, result uintptr) (status uintptr) {
 				return 1
 			}
 			for i := uintptr(0); i < n; i++ {
+				if !candidateRow(cells[i*cols:(i+1)*cols], candidates) {
+					continue
+				}
 				values := make([]any, int(cols))
 				for j := range values {
 					v := cells[i*cols+uintptr(j)]
@@ -197,6 +272,9 @@ func streamReceive(contextID, result uintptr) (status uintptr) {
 				}
 				batch.Rows = append(batch.Rows, values)
 			}
+		}
+		if len(candidates) > 0 && len(batch.Rows) == 0 {
+			return 0
 		}
 		if !call.accept(batch) {
 			return 1

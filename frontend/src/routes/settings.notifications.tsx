@@ -1,5 +1,6 @@
+import { usePlugins } from "~/lib/plugins"
 import { Select } from "~/components/Select"
-import { createFileRoute, Link } from "@tanstack/react-router"
+import { createFileRoute, Link, redirect } from "@tanstack/react-router"
 import { useMemo, useState } from "react"
 import { ActionButton } from "~/components/ActionButton"
 import { SettingsForm, Field, FormActions } from "~/components/SettingsForm"
@@ -13,8 +14,12 @@ import { showToast } from "~/lib/toast"
 
 type Settings = {daily:boolean;provider:string;from:string;to:string;hour:number;timezone:string;smtpHost:string;smtpPort:number;smtpUser:string;smtpPassword:string;resendKey:string;telegram:boolean;botToken:string;chatId:string;downMinutes:number;webhook:boolean;webhookUrl:string;webhookSecret:string;expiryAlerts:boolean;certWarnDays:number;domainWarnDays:number;zeroTrafficHours:number;dailyTelegram:boolean;dailyWebhook:boolean;spikeMultiplier:number;anomalyAlerts?:boolean;aiEnabled?:boolean;aiBaseUrl?:string;aiModel?:string;aiApiKey?:string}
 type Config = {settings:Settings;hasSMTPPassword:boolean;hasResendKey:boolean;hasBotToken:boolean;hasWebhookUrl:boolean;hasWebhookSecret:boolean;hasAIKey?:boolean;editable:boolean;lastError:string}
-export const Route = createFileRoute("/settings/notifications")({loader:()=>rpc<Config>("/api/notifications"),component:Notifications})
+export const Route = createFileRoute("/settings/notifications")({loader:async()=>{
+ if (!(await rpc<{enabled:Record<string,boolean>}>("/api/plugins")).enabled.notifications) throw redirect({to:"/settings/plugins"})
+ return rpc<Config>("/api/notifications")
+},component:Notifications})
 function Notifications() {
+ const {config:{enabled}}=usePlugins()
  const initial=Route.useLoaderData()
  const [config,setConfig]=useState(initial)
  const [s,set]=useState(initial.settings)
@@ -51,7 +56,7 @@ function Notifications() {
      <div className="settings-field"><span className="settings-label">{t("Webhook 通知")}</span><Toggle checked={s.webhook} onChange={v=>update("webhook",v)} hideLabel>{t("Webhook 通知")}</Toggle></div>
      <div className="settings-field"><span className="settings-label">{t("Webhook 每日汇总")}</span><Toggle checked={!!s.dailyWebhook} onChange={v=>update("dailyWebhook",v)} hideLabel>{t("Webhook 每日汇总")}</Toggle></div>
      {(s.webhook||s.dailyWebhook)?<>
-      <Field label="Webhook URL" hint={t("自动适配飞书、钉钉、Discord、Bark（支持 /push）及自定义 JSON POST 接口")}><PasswordInput autoComplete="new-password" required={!config.hasWebhookUrl} className="squircle input" placeholder={config.hasWebhookUrl?savedHint:"https://…"} value={s.webhookUrl} onChange={e=>update("webhookUrl",e.target.value)}/></Field>
+      <Field label="Webhook URL" hint={t("自动适配飞书、钉钉、Discord、Bark（支持 /push）及自定义 JSON POST 接口")}><PasswordInput autoComplete="new-password" required={!config.hasWebhookUrl} className="squircle input font-mono" placeholder={config.hasWebhookUrl?savedHint:"https://…"} value={s.webhookUrl} onChange={e=>update("webhookUrl",e.target.value)}/></Field>
       <Field label={t("Webhook 签名密钥")} hint={t("可选；设置后将附带 X-Plost-Signature HMAC-SHA256 请求头")}><PasswordInput autoComplete="new-password" className="squircle input" placeholder={config.hasWebhookSecret?savedHint:""} value={s.webhookSecret} onChange={e=>update("webhookSecret",e.target.value)}/></Field>
      </>:null}
      {(s.daily||s.dailyTelegram||s.dailyWebhook)?<>
@@ -66,13 +71,13 @@ function Notifications() {
      </>:null}
      <Field label={t("无流量异常告警（小时）")} hint={t("近 7 天有访问但连续超过指定小时数为零流量时告警，设为 0 关闭")}><input required type="number" min={0} max={168} className="squircle input" value={s.zeroTrafficHours} onChange={e=>update("zeroTrafficHours",+e.target.value)}/></Field>
      <Field label={t("流量突增告警（倍数）")} hint={t("最近 1 小时访客达到近 7 天小时均值指定倍数时告警，设为 0 关闭")}><Select aria-label={t("流量突增告警（倍数）")} className="squircle input" value={s.spikeMultiplier||0} onValueChange={value=>update("spikeMultiplier",+value)}>{([0,2,3,5,8,10,15,20].includes(s.spikeMultiplier||0)?[0,2,3,5,8,10,15,20]:[0,2,3,5,8,10,15,20,s.spikeMultiplier].sort((a,b)=>a-b)).map(n=><option key={n} value={n}>{n===0?t("关闭"):t("{0} 倍",{0:n})}</option>)}</Select></Field>
-     <Field as="div" label={t("智能异常波动告警")} hint={t("自动检测 24 小时断崖下跌、404 暴增、AI 爬虫突袭与 LCP 性能劣化并推送通知")}><Toggle checked={!!s.anomalyAlerts} onChange={v=>update("anomalyAlerts",v)} hideLabel>{t("智能异常波动告警")}</Toggle></Field>
-     <div className="settings-field">
+     {enabled.pulse && <Field as="div" label={t("智能异常波动告警")} hint={t("自动检测 24 小时断崖下跌、404 暴增、AI 爬虫突袭与 LCP 性能劣化并推送通知")}><Toggle checked={!!s.anomalyAlerts} onChange={v=>update("anomalyAlerts",v)} hideLabel>{t("智能异常波动告警")}</Toggle></Field>}
+     {enabled.ai && <div className="settings-field">
       <span className="settings-label">{t("每日简报 AI 总结")}</span>
       <p className="settings-hint">
        {t("模型与 API Key 已统一收口至「")}<Link to="/settings/ai" className="text-indigo-600 hover:underline">{t("系统设置 → AI 模型")}</Link>{t("」，配置一次全站共用。")}
       </p>
-     </div>
+     </div>}
      <FormActions><ActionButton className="btn btn-primary" type="submit">{t("保存设置")}</ActionButton></FormActions>
     </fieldset>
    </SettingsForm>

@@ -166,6 +166,12 @@ func (a *App) notificationsPut(w http.ResponseWriter, r *http.Request) error {
 	defer a.keysMu.Unlock()
 	old, _ := decodeNotifications(a.cfg.NotificationConfig)
 	c := in.notificationSettings
+	if !a.plugin("ai", 0) {
+		c.AIEnabled, c.AIBaseURL, c.AIModel, c.AIAPIKey = old.AIEnabled, old.AIBaseURL, old.AIModel, old.AIAPIKey
+	}
+	if !a.plugin("pulse", 0) {
+		c.AnomalyAlerts = old.AnomalyAlerts
+	}
 	if !in.ClearSecrets {
 		if c.SMTPPassword == "" {
 			c.SMTPPassword = old.SMTPPassword
@@ -492,6 +498,9 @@ func (a *App) deliverNotification(ctx context.Context, c notificationSettings, k
 	return err == nil
 }
 func (a *App) runNotifications() {
+	if !a.plugin("notifications", 0) {
+		return
+	}
 	a.notificationMu.Lock()
 	defer a.notificationMu.Unlock()
 	ctx, cancel := context.WithTimeout(a.jobCtx, 2*time.Minute)
@@ -513,7 +522,7 @@ func (a *App) runNotifications() {
 	if c.SpikeMultiplier >= 2 && (c.Telegram || c.Webhook || c.Daily) {
 		a.runTrafficSpikeAlerts(ctx, c, now)
 	}
-	if c.AnomalyAlerts && (c.Telegram || c.Webhook || c.Daily) {
+	if a.plugin("pulse", 0) && c.AnomalyAlerts && (c.Telegram || c.Webhook || c.Daily) {
 		a.runAnomalyAlerts(ctx, c, now)
 	}
 	type dailyTarget struct {
@@ -600,7 +609,7 @@ func (a *App) runNotifications() {
 		}
 		return need, out
 	}()
-	if len(pending) > 0 && c.AIEnabled {
+	if len(pending) > 0 && c.AIEnabled && a.digestAIEnabled() {
 		if insight := a.generateDigestInsight(ctx, c, text); insight != "" {
 			text += "AI Insight:\n" + insight + "\n"
 		}

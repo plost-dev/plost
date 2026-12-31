@@ -254,6 +254,9 @@ func (a *App) execAIChatTool(ctx context.Context, site Site, baseRng Range, name
 		return truncateJSON(bots), nil
 
 	case "get_goals_and_journeys":
+		if !a.plugin("product", site.ID) {
+			return "", pluginOff()
+		}
 		vis, goals, gErr := a.computeSiteGoals(ctx, site, rng, nil)
 		if gErr != nil {
 			return "", gErr
@@ -302,6 +305,8 @@ func (a *App) execAIChatTool(ctx context.Context, site Site, baseRng Range, name
 		if err != nil {
 			return "", err
 		}
+		rev.Customers = nil
+		rev.Series = nil
 		anom, err := a.detectSiteAnomalies(ctx, site, time.Now())
 		if err != nil {
 			return "", err
@@ -439,7 +444,7 @@ func (a *App) siteAIChatPost(w http.ResponseWriter, r *http.Request) error {
 		langHint = "Simplified Chinese"
 	}
 	systemPrompt := fmt.Sprintf(
-		"You are Ask Plost, an embedded analytics copilot for website %s (timezone %s, default dashboard period %s). Reply in %s within 250 words. Call the provided analytics tools whenever you need metrics — never invent numbers or claim metrics you did not observe from tool outputs. Give concise, actionable analysis.",
+		"You are Ask Plost, an embedded analytics copilot for website %s (timezone %s, default dashboard period %s). Reply in %s within 250 words. Call the provided analytics tools whenever you need metrics — never invent numbers or claim metrics you did not observe from tool outputs. Keep byCurrency totals separate. Other revenue metrics apply only to the selected currency. Give concise, actionable analysis.",
 		site.Domain, site.Timezone, rng.Period, langHint,
 	)
 

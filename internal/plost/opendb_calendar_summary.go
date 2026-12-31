@@ -100,6 +100,11 @@ func (a *App) nativeCalendarSummary(ctx context.Context, site int64, r Range, q 
 			}
 		}
 	}
+	finishCalendar(ctx, &total, points)
+	return total, points, ctx.Err()
+}
+
+func averageVisits(total *Overview, points []Point) {
 	if total.Visits > 0 {
 		total.Duration /= float64(total.Visits)
 		total.BounceRate = 100 * total.BounceRate / float64(total.Visits)
@@ -111,5 +116,4 @@ func (a *App) nativeCalendarSummary(ctx context.Context, site int64, r Range, q 
 			p.BounceRate = 100 * p.BounceRate / float64(p.Visits)
 		}
 	}
-	return total, points, ctx.Err()
 }

@@ -42,32 +42,32 @@ export function ActivityLog({rows, timezone, footerStatus}: {rows: RecentEvent[]
       const date=activityTimestamp(row.time)
       const time=Number.isNaN(date.getTime()) ? row.time : dateFormat.format(date)
       const label=eventLabel(row.name)
-      const custom=!isBuiltInEvent(row.name)
-      return <li key={`${row.time}-${row.name}-${row.pathname}-${index}`}><details className="activity-record">
-        <summary>
-          <time className="activity-time" dateTime={Number.isNaN(date.getTime()) ? undefined : date.toISOString()}>{time}</time>
-          <div className="activity-event"><span className="squircle activity-event-icon"><UIIcon name={EVENT_ICONS[row.name] || "code"}/></span><div><strong>{label}</strong><span title={row.pathname}>{row.pathname || "/"}</span></div></div>
-          <span className="activity-country">{row.country ? <CountryFlag code={row.country}/> : <UIIcon name="globe"/>}<span>{countryName(row.country,locale)}</span></span>
-          <div className="activity-device"><strong><ReportValue kind="source" name={row.source}/></strong><span>{[row.browser,row.os,deviceLabel(row.device)].filter(Boolean).join(" · ") || t("未知设备")}</span></div>
-        </summary>
-        <dl className="activity-detail-facts">
-          <div className="squircle is-wide"><dt>{t("页面路径")}</dt><dd><code>{row.pathname || "/"}</code></dd></div>
-          <div className="squircle"><dt>{t("来源")}</dt><dd><ReportValue kind="source" name={row.source} wrap interactive={false}/></dd></div>
-          <div className="squircle"><dt>{t("时间")}</dt><dd>{time}</dd></div>
-          {row.channel ? <div className="squircle"><dt>{t("渠道")}</dt><dd><ReportValue kind="channel" name={row.channel} wrap interactive={false}/></dd></div> : null}
-          {([["国家/地区","country",row.country],["浏览器","browser",row.browser],["操作系统","os",row.os],["设备","device",row.device]] as const).map(([name,kind,value])=><div key={kind} className="squircle">
-            <dt>{t(name)}</dt>
-            <dd>{value ? <ReportValue kind={kind} name={value} wrap interactive={false}/> : <span className="activity-detail-unknown">{t("未知")}</span>}</dd>
-          </div>)}
-          {row.region ? <div className="squircle"><dt>{t("地区")}</dt><dd><ReportValue kind="region" name={row.region} code={row.country} wrap interactive={false}/></dd></div> : null}
-          {row.city ? <div className="squircle"><dt>{t("城市")}</dt><dd><ReportValue kind="city" name={row.city} label={row.cityLabel} code={row.country} wrap interactive={false}/></dd></div> : null}
-          {row.screen ? <div className="squircle"><dt>{t("屏幕分辨率")}</dt><dd><code>{row.screen}</code></dd></div> : null}
-          {row.utmSource ? <div className="squircle"><dt>{t("UTM 来源")}</dt><dd><code>{row.utmSource}</code></dd></div> : null}
-          {row.utmMedium ? <div className="squircle"><dt>{t("UTM 媒介")}</dt><dd><code>{row.utmMedium}</code></dd></div> : null}
-          {row.utmCampaign ? <div className="squircle"><dt>{t("UTM 活动")}</dt><dd><code>{row.utmCampaign}</code></dd></div> : null}
-          {custom ? <div className="squircle is-wide"><dt>{t("事件类型")}</dt><dd>{t("自定义事件")} · <code>{row.name}</code></dd></div> : null}
-        </dl>
-      </details></li>
+      const country=countryName(row.country,locale)
+      const region=row.region ? reportValueLabel("region", row.region, locale, undefined, row.country) : ""
+      const city=row.city ? reportValueLabel("city", row.city, locale, row.cityLabel, row.country) : ""
+      const subLocation=city || region
+      const locationLabel=subLocation && subLocation !== country ? `${country} · ${subLocation}` : country
+      const locationTitle=[country, region, city].filter((part, i, arr) => part && arr.indexOf(part) === i).join(" · ")
+      const utmParts=[
+        row.utmSource ? `utm_source=${row.utmSource}` : "",
+        row.utmMedium ? `utm_medium=${row.utmMedium}` : "",
+        row.utmCampaign ? `utm_campaign=${row.utmCampaign}` : "",
+      ].filter(Boolean)
+      const utmLabel=row.utmCampaign || row.utmMedium || row.utmSource || ""
+      const deviceSummary=[row.browser,row.os,deviceLabel(row.device),row.screen].filter(Boolean).join(" · ") || t("未知设备")
+      const pathname=row.pathname || "/"
+      return <li key={`${row.time}-${row.name}-${row.pathname}-${index}`}><div className="activity-record">
+        <time className="activity-time" dateTime={Number.isNaN(date.getTime()) ? undefined : date.toISOString()}>{time}</time>
+        <div className="activity-event"><span className="squircle activity-event-icon"><UIIcon name={EVENT_ICONS[row.name] || "code"}/></span><div><strong title={label}>{label}</strong><span title={pathname}>{pathname}</span></div></div>
+        <span className="activity-country" title={locationTitle}>{row.country ? <CountryFlag code={row.country}/> : <UIIcon name="globe"/>}<span>{locationLabel}</span></span>
+        <div className="activity-device">
+          <div className="activity-source">
+            <strong><ReportValue kind="source" name={row.source} interactive={false}/></strong>
+            {utmParts.length ? <span className="squircle activity-utm-pill" title={utmParts.join(" · ")}>{utmLabel}</span> : null}
+          </div>
+          <span className="activity-device-meta" title={deviceSummary}>{deviceSummary}</span>
+        </div>
+      </div></li>
     })}</ol> : <div className="activity-empty"><UIIcon name="activity"/><strong>{t(rows.length ? "没有匹配的活动记录" : "所选时间范围内没有活动")}</strong><p>{t(rows.length ? "尝试调整关键词或事件类型。" : "网站收到访问或自定义事件后，将在这里显示。")}</p>{query || kind !== "all" ? <ActionButton onClick={()=>{setQuery("");setKind("all");setPage(0)}}>{t("清除筛选")}</ActionButton> : null}</div>}
     <footer className="activity-pagination"><div className="activity-pagination-meta">{footerStatus}</div><div><ActionButton className="btn-sm" disabled={currentPage===0} onClick={()=>setPage(currentPage-1)}>{t("上一页")}</ActionButton><span>{currentPage+1} / {lastPage+1}</span><ActionButton className="btn-sm" disabled={currentPage>=lastPage} onClick={()=>setPage(currentPage+1)}>{t("下一页")}</ActionButton></div></footer>
   </Surface>

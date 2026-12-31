@@ -134,7 +134,17 @@ html.has-page-scrollbar::-webkit-scrollbar { display: none; }
   *::-webkit-scrollbar-corner { background: transparent; }
 }
 @media(min-width:1024px) {
-  .settings-sidebar { max-height: calc(100dvh - 104px - var(--site-footer-height, 0px)); overflow-y: auto; scrollbar-gutter: stable; padding-inline-end: 6px; }
+  .settings-sidebar { max-height: calc(100dvh - 104px - var(--site-footer-height, 0px)); overflow-y: auto; scrollbar-gutter: stable; scrollbar-color: transparent transparent; }
+  .settings-sidebar:hover, .settings-sidebar:has(:focus-visible) { scrollbar-color: var(--color-gray-300) transparent; }
+}
+@supports selector(::-webkit-scrollbar) {
+  @media(min-width:1024px) {
+    .settings-sidebar { --sidebar-pad-end: 6px; scrollbar-color: auto; }
+    .settings-sidebar:hover, .settings-sidebar:has(:focus-visible) { scrollbar-color: auto; }
+    .settings-sidebar::-webkit-scrollbar-thumb { background: transparent; }
+    .settings-sidebar:hover::-webkit-scrollbar-thumb, .settings-sidebar:has(:focus-visible)::-webkit-scrollbar-thumb { background: var(--color-gray-300); }
+    .settings-sidebar:hover::-webkit-scrollbar-thumb:hover { background: var(--color-gray-400); }
+  }
 }
 @media(max-width:1023px) {
   .settings-nav { overflow-x: scroll; }

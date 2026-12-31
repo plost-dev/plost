@@ -1,4 +1,4 @@
-/* Space Mono: user-provided Latin WOFF2 files; see /fonts/OFL-SpaceMono.txt. */
+/* OpenMono v1.002: https://github.com/anomalyco/openmono; see /fonts/OFL-OpenMono.txt. */
 /* Company name: bundled Sora; see /fonts/Sora-LICENSE.txt. */
 @font-face {
   font-family: "Sora";
@@ -9,23 +9,34 @@
 }
 
 @font-face {
-  font-family: "Space Mono";
-  src: url("/fonts/space-mono-latin-400-normal.woff2") format("woff2");
+  font-family: "OpenMono";
+  src: url("/fonts/OpenMono-Regular.woff2") format("woff2");
   font-style: normal;
   font-weight: 400;
+  font-stretch: 100%;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Space Mono";
-  src: url("/fonts/space-mono-latin-700-normal.woff2") format("woff2");
+  font-family: "OpenMono";
+  src: url("/fonts/OpenMono-Medium.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500;
+  font-stretch: 100%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "OpenMono";
+  src: url("/fonts/OpenMono-Bold.woff2") format("woff2");
   font-style: normal;
   font-weight: 700;
+  font-stretch: 100%;
   font-display: swap;
 }
 
 :root {
-  --ui-font-mono: "Space Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", "PingFang SC", "Microsoft YaHei", monospace;
+  --ui-font-mono: "OpenMono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", "PingFang SC", "Microsoft YaHei", monospace;
 }
 
 code,

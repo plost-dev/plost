@@ -54,9 +54,18 @@ func load(path string) (*api, error) {
 		}
 		purego.RegisterFunc(b.target, sym)
 	}
-	// Optional batch accessor keeps older, format-compatible native libraries usable.
+	// Optional batch/open-options accessors keep older, format-compatible native libraries usable.
 	if sym, err := purego.Dlsym(h, "odb_result_values"); err == nil {
 		purego.RegisterFunc(&a.resultValues, sym)
+	}
+	if sym, err := purego.Dlsym(h, "odb_create_with_options"); err == nil {
+		purego.RegisterFunc(&a.createWithOptions, sym)
+	}
+	if sym, err := purego.Dlsym(h, "odb_open_with_options"); err == nil {
+		purego.RegisterFunc(&a.openWithOptions, sym)
+	}
+	if sym, err := purego.Dlsym(h, "odb_read_snapshot_with_budget"); err == nil {
+		purego.RegisterFunc(&a.snapshotWithBudget, sym)
 	}
 	// Keep registered function pointers valid for the process lifetime. Loading
 	// the same path is cached, so opening many databases does not leak dlopen refs.

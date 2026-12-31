@@ -11,6 +11,7 @@ import (
 
 func TestMultiProviderRevenueAndCustomerAttribution(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "revenue")
 	x.setup(t)
 	x.addSite(t, "pay.example")
 	key := makeTestAPIKey(t, x, "pay.example")
@@ -146,6 +147,7 @@ func TestMultiProviderRevenueAndCustomerAttribution(t *testing.T) {
 
 func TestAutoEventsAndEnhancedVisitorsProfile(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "events", "product")
 	x.setup(t)
 	x.addSite(t, "auto.example")
 

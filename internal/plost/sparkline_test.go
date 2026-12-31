@@ -60,6 +60,7 @@ func TestSparklineSettings(t *testing.T) {
 
 func TestGoogleMapStyleSetting(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "maps")
 	x.setup(t)
 	var prefs map[string]string
 	if err := json.Unmarshal(x.call(t, "GET", "/api/preferences", nil, 200), &prefs); err != nil {

@@ -101,7 +101,8 @@ function linkRows(rows: ListRow[]): ListRow[] {
   return rows.map(row => ({...row, href: safeWebLink(row.name)}))
 }
 
-export function PageReport({data, domain, overviewVisitors = 0, active, onChange, mode, onMode, eventMode, onEventMode, onPick, onPickHostname, onPickTitle, placeholder}: {
+export function PageReport({autoEvents,data, domain, overviewVisitors = 0, active, onChange, mode, onMode, eventMode, onEventMode, onPick, onPickHostname, onPickTitle, placeholder}: {
+  autoEvents?:boolean
   data: PageReportData
   placeholder?: ReactNode
   domain: string
@@ -139,7 +140,7 @@ export function PageReport({data, domain, overviewVisitors = 0, active, onChange
     active={active} onChange={onChange}
     extra={<>
       {spec.description ? <HelpHint>{t(spec.description)}</HelpHint> : null}
-      {active === "events" ? <ReportMenu value={eventMode} onChange={id => { if (id !== "properties") setSelectedEvent(null); onEventMode(id) }} options={[{id: "count", label: "次数"}, {id: "buttons", label: "按钮"}, {id: "forms", label: "表单"}, {id: "outbound", label: "外链"}, {id: "downloads", label: "下载"}, {id: "properties", label: "属性"}]} />
+      {active === "events" ? <ReportMenu value={eventMode} onChange={id => { if (id !== "properties") setSelectedEvent(null); onEventMode(id) }} options={[{id: "count", label: "次数"}, ...(autoEvents ? [{id: "buttons", label: "按钮"}, {id: "forms", label: "表单"}] : []), {id: "outbound", label: "外链"}, {id: "downloads", label: "下载"}, {id: "properties", label: "属性"}]} />
         : active === "404" ? null : <ReportMenu value={mode} onChange={onMode} options={[{id: "path", label: "路径"}, {id: "hostname", label: "网址"}]} />}
     </>}
     details={{...spec, onPick: pick}}

@@ -9,6 +9,7 @@ import (
 // The chosen map service goes to the statistics pages, the overview, both or neither, as the map usage says.
 func TestMapUsage(t *testing.T) {
 	x := newTestApp(t)
+	x.enablePlugins(t, "maps")
 	x.setup(t)
 	x.addSite(t, "example.com")
 	x.app.cfg.MapboxToken = "pk.test" // As if read from the env file.

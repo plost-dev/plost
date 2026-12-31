@@ -6,7 +6,22 @@ import (
 	"database/sql/driver"
 	"errors"
 	"runtime"
+	"runtime/debug"
 )
+
+// A Go heap limit does not constrain native page images or SQL workspaces.
+// Allow room for the 16 MiB WAL window and writes during a report. Always
+// leave a second reader for queries that need a result while holding a view.
+func readerLimits(limit int64) (int, uintptr) {
+	switch {
+	case limit > 0 && limit <= 128<<20:
+		return 2, 32 << 20
+	case limit > 0 && limit < 512<<20:
+		return 3, 64 << 20
+	default:
+		return 4, 128 << 20
+	}
+}
 
 // OpenSQLReader owns no writer handle. Each query reserves the source connection
 // only long enough to capture a committed native read view, then runs separately.
@@ -15,10 +30,8 @@ func OpenSQLReader(source *sql.DB) (*sql.DB, error) {
 		return nil, errors.New("snapshot source is not OpenDB")
 	}
 	db := sql.OpenDB(&snapshotConnector{source: source})
-	// Use the available CPUs while reserving half of the engine's eight read
-	// views for backup/maintenance. These are independent committed views;
-	// the sole writing connection remains serialized.
-	readers := min(max(runtime.NumCPU(), 2), 4)
+	capReaders, _ := readerLimits(debug.SetMemoryLimit(-1))
+	readers := min(max(runtime.NumCPU(), 2), capReaders)
 	db.SetMaxOpenConns(readers)
 	db.SetMaxIdleConns(readers)
 	if err := db.Ping(); err != nil {
@@ -50,7 +63,8 @@ func captureSQLSnapshot(ctx context.Context, source *sql.DB) (*DB, error) {
 			return errors.New("committed OpenDB writer required")
 		}
 		var err error
-		snapshot, err = c.db.ReadSnapshot()
+		_, budget := readerLimits(debug.SetMemoryLimit(-1))
+		snapshot, err = c.db.readSnapshot(budget)
 		return err
 	})
 	return snapshot, err

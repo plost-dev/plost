@@ -24,10 +24,39 @@ const (
 )
 
 type ingestMetrics struct {
-	botBlocked  atomic.Int64
-	excluded    atomic.Int64
-	rateLimited atomic.Int64
-	dropped     atomic.Int64
+	botBlocked         atomic.Int64
+	excluded           atomic.Int64
+	rateLimited        atomic.Int64
+	dropped            atomic.Int64
+	pageviewSend       atomic.Int64
+	pageviewImage      atomic.Int64
+	pageviewBeacon     atomic.Int64
+	pageviewOther      atomic.Int64
+	pageviewDuplicates atomic.Int64
+	pageviewFailed     atomic.Int64
+	pageviewWaitEnded  atomic.Int64
+}
+
+// Worker outcomes are independent of HTTP cancellation. A sender can stop
+// waiting before its transaction commits. Transport labels are client supplied.
+func (m *ingestMetrics) pageviewResult(e *Event, err error) {
+	if e.Name != "pageview" {
+		return
+	}
+	if err != nil {
+		m.pageviewFailed.Add(1)
+		return
+	}
+	switch e.Via {
+	case "send":
+		m.pageviewSend.Add(1)
+	case "img":
+		m.pageviewImage.Add(1)
+	case "beacon":
+		m.pageviewBeacon.Add(1)
+	default:
+		m.pageviewOther.Add(1)
+	}
 }
 
 // collectLimiter isolates high-volume ingestion rate limits from admin auth/settings limits so visitor traffic floods

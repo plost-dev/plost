@@ -39,7 +39,7 @@ export function pageTitle(pathname: string, locale: Locale): string {
   else if (path === "/docs/api") label = "api"
   else if (/^\/share\/[^/]+$/.test(path)) label = "share"
   else {
-    const site = /^\/sites\/([^/]+)(?:\/(settings|activity))?(?:(?<=settings)\/[a-z-]+)?$/.exec(path)
+    const site = /^\/sites\/([^/]+)(?:\/(settings|activity))?(?:(?<=settings)\/(?:visibility|installation|seo|danger-zone)|(?<=activity)\/(?:30m|24h|7d))?$/.exec(path)
     if (site && domainLabel(site[1])) {
       if (site[2] === "settings") label = "siteSettings"
       else if (site[2] === "activity") label = "activity"

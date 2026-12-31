@@ -13,8 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	eventingest "github.com/plost-dev/plost/internal/ingest"
 )
 
 func metaString(m map[string]any, keys ...string) string {
@@ -41,6 +39,29 @@ func normalizeRevenueProvider(raw string) string {
 		return "custom"
 	default:
 		return short(strings.ToLower(strings.TrimSpace(raw)), 40)
+	}
+}
+
+func validRevenueCurrency(code string) bool {
+	if len(code) != 3 {
+		return false
+	}
+	for _, c := range code {
+		if c < 'A' || c > 'Z' {
+			return false
+		}
+	}
+	return true
+}
+
+// Stripe encodes charges in minor units. ISK and UGX retain the
+// two-decimal wire format for backwards compatibility.
+func stripeChargeAmount(amount int64, currency string) float64 {
+	switch currency {
+	case "BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "MGA", "PYG", "RWF", "VND", "VUV", "XAF", "XOF", "XPF":
+		return float64(amount)
+	default:
+		return float64(amount) / 100
 	}
 }
 
@@ -223,13 +244,13 @@ func (a *App) revenueIngestAPI(w http.ResponseWriter, r *http.Request) error {
 				if provider == "" {
 					provider = "stripe"
 				}
-				if obj.AmountTotal != nil {
-					amount = float64(*obj.AmountTotal) / 100.0
-				} else if obj.Amount != nil {
-					amount = float64(*obj.Amount) / 100.0
-				}
 				if currency == "" {
 					currency = strings.ToUpper(strings.TrimSpace(obj.Currency))
+				}
+				if obj.AmountTotal != nil {
+					amount = stripeChargeAmount(*obj.AmountTotal, currency)
+				} else if obj.Amount != nil {
+					amount = stripeChargeAmount(*obj.Amount, currency)
 				}
 				if orderID == "" {
 					orderID = strings.TrimSpace(obj.ID)
@@ -321,8 +342,10 @@ func (a *App) revenueIngestAPI(w http.ResponseWriter, r *http.Request) error {
 		return failure(400, "收入金额必须大于 0")
 	}
 	amount = math.Round(amount*100) / 100
-	if len(currency) != 3 {
+	if currency == "" {
 		currency = "USD"
+	} else if !validRevenueCurrency(currency) {
+		return failure(400, "无效的货币代码")
 	}
 	if evName == "" || evName == "pageview" || len(evName) > 255 {
 		evName = "Purchase"
@@ -448,6 +471,7 @@ type revenueCustomer struct {
 }
 
 type revenueReport struct {
+	ByCurrency          []revenueCurrency  `json:"byCurrency"`
 	TotalRevenue        float64            `json:"totalRevenue"`
 	Currency            string             `json:"currency"`
 	Orders              int64              `json:"orders"`
@@ -497,8 +521,11 @@ func extractRevenueMeta(propsRaw string) (revenueEventMeta, bool) {
 		return revenueEventMeta{}, false
 	}
 	cur := "USD"
-	if c := metaString(m, "currency"); len(c) == 3 {
-		cur = strings.ToUpper(c)
+	if c := strings.ToUpper(metaString(m, "currency")); c != "" {
+		if !validRevenueCurrency(c) {
+			return revenueEventMeta{}, false
+		}
+		cur = c
 	}
 	return revenueEventMeta{
 		revenue:       val,
@@ -517,6 +544,13 @@ func extractEventRevenue(propsRaw string) (float64, string, bool) {
 }
 
 func (a *App) computeRevenue(ctx context.Context, site Site, rng Range, q url.Values) (revenueReport, error) {
+	if !a.plugin("revenue", site.ID) {
+		return revenueReport{}, nil
+	}
+	currency := strings.ToUpper(strings.TrimSpace(q.Get("currency")))
+	if currency != "" && !validRevenueCurrency(currency) {
+		return revenueReport{}, failure(400, "无效的货币代码")
+	}
 	ov, err := a.rangeOverview(ctx, site.ID, rng, q)
 	if err != nil {
 		return revenueReport{}, err
@@ -541,15 +575,17 @@ func (a *App) computeRevenue(ctx context.Context, site Site, rng Range, q url.Va
 		}
 	}
 
-	w, args := where(site.ID, rng, q)
-	rows, err := a.rdb.QueryContext(ctx,
-		"SELECT timestamp,pathname,referrer_source,utm_medium,utm_campaign,country_code,props,user_id,"+visitorSQL+" FROM events_v2 WHERE "+w+" AND name<>'pageview' AND props<>'' AND props<>'{}' LIMIT 100000",
-		args...,
-	)
+	purchases, journeys, err := a.revenueOrders(ctx, site.ID, rng, q)
 	if err != nil {
 		return revenueReport{}, err
 	}
-	defer rows.Close()
+	currencies := revenueCurrencies(purchases)
+	if currency == "" {
+		currency = "USD"
+		if len(currencies) > 0 {
+			currency = currencies[0].Currency
+		}
+	}
 
 	type agg struct {
 		revenue  float64
@@ -573,17 +609,16 @@ func (a *App) computeRevenue(ctx context.Context, site Site, rng Range, q url.Va
 	}
 
 	type custAgg struct {
-		id         string
-		name       string
-		email      string
-		country    string
-		provider   string
-		product    string
-		orders     int64
-		spent      float64
-		firstAt    int64
-		lastAt     int64
-		rawUserIDs map[string]struct{}
+		id       string
+		name     string
+		email    string
+		country  string
+		provider string
+		product  string
+		orders   int64
+		spent    float64
+		firstAt  int64
+		lastAt   int64
 	}
 
 	chMap := map[string]*agg{}
@@ -593,24 +628,19 @@ func (a *App) computeRevenue(ctx context.Context, site Site, rng Range, q url.Va
 	provMap := map[string]*agg{}
 	custMap := map[string]*custAgg{}
 	payingVis := map[string]struct{}{}
-	curCounts := map[string]int64{}
 
 	var totalRev float64
 	var orders int64
-	for rows.Next() {
-		var ts int64
-		var path, src, med, cmp, country, propsRaw, userID, vis string
-		if err := rows.Scan(&ts, &path, &src, &med, &cmp, &country, &propsRaw, &userID, &vis); err != nil {
-			return revenueReport{}, err
-		}
-		meta, ok := extractRevenueMeta(propsRaw)
-		if !ok {
+	for _, o := range purchases {
+		meta := o.meta
+		if meta.currency != currency {
 			continue
 		}
+		ts, country, vis := o.ts, o.country, o.visitor
 		rev := meta.revenue
 		totalRev += rev
 		orders++
-		curCounts[meta.currency]++
+
 		if vis != "" {
 			payingVis[vis] = struct{}{}
 		}
@@ -622,39 +652,24 @@ func (a *App) computeRevenue(ctx context.Context, site Site, rng Range, q url.Va
 			}
 		}
 
-		ch := eventingest.ClassifyChannel(src, med)
-		addAgg(chMap, ch, rev, vis)
-		if src == "" {
-			addAgg(srcMap, "Direct", rev, vis)
-		} else {
-			addAgg(srcMap, src, rev, vis)
-		}
-		if cmp != "" {
-			addAgg(cmpMap, cmp, rev, vis)
-		}
-		addAgg(pageMap, path, rev, vis)
+		addAgg(chMap, o.channel(), rev, vis)
+		addAgg(srcMap, o.source, rev, vis)
+		addAgg(cmpMap, o.campaign, rev, vis)
+		addAgg(pageMap, o.path, rev, vis)
 		addAgg(provMap, meta.provider, rev, vis)
 
-		custKey := "vis:" + userID
-		if meta.customerID != "" {
-			custKey = "cid:" + meta.customerID
-		} else if meta.customerEmail != "" {
-			custKey = "em:" + strings.ToLower(meta.customerEmail)
-		} else if userID == "" {
-			custKey = "vis:" + vis
-		}
+		custKey := o.customer
 		c := custMap[custKey]
 		if c == nil {
 			c = &custAgg{
-				id:         custKey,
-				name:       meta.customerName,
-				email:      meta.customerEmail,
-				country:    country,
-				provider:   meta.provider,
-				product:    meta.product,
-				firstAt:    ts,
-				lastAt:     ts,
-				rawUserIDs: map[string]struct{}{},
+				id:       custKey,
+				name:     meta.customerName,
+				email:    meta.customerEmail,
+				country:  country,
+				provider: meta.provider,
+				product:  meta.product,
+				firstAt:  ts,
+				lastAt:   ts,
 			}
 			custMap[custKey] = c
 		} else {
@@ -682,26 +697,10 @@ func (a *App) computeRevenue(ctx context.Context, site Site, rng Range, q url.Va
 		}
 		c.orders++
 		c.spent += rev
-		if userID != "" && !strings.HasPrefix(userID, "rev:") {
-			c.rawUserIDs[userID] = struct{}{}
-		}
 	}
-	if err := rows.Err(); err != nil {
-		return revenueReport{}, err
-	}
-	rows.Close()
 
 	for i := range seriesPts {
 		seriesPts[i].Revenue = math.Round(seriesPts[i].Revenue*100) / 100
-	}
-
-	currency := "USD"
-	var bestCur int64
-	for cur, n := range curCounts {
-		if n > bestCur || (n == bestCur && cur < currency) {
-			bestCur = n
-			currency = cur
-		}
 	}
 
 	toList := func(m map[string]*agg) []revenueBreakdown {
@@ -728,14 +727,11 @@ func (a *App) computeRevenue(ctx context.Context, site Site, rng Range, q url.Va
 
 	// Sort all customer aggregations to compute accurate totals, repeat counts, and attribution for the top 50.
 	custSlice := make([]*custAgg, 0, len(custMap))
-	lookupSet := map[string]struct{}{}
+
 	var repeatCustomers int64
 	for _, c := range custMap {
 		if c.orders >= 2 {
 			repeatCustomers++
-		}
-		for uid := range c.rawUserIDs {
-			lookupSet[uid] = struct{}{}
 		}
 		custSlice = append(custSlice, c)
 	}
@@ -749,65 +745,11 @@ func (a *App) computeRevenue(ctx context.Context, site Site, rng Range, q url.Va
 		return custSlice[i].id < custSlice[j].id
 	})
 
-	type journeyInfo struct {
-		firstAt  int64
-		source   string
-		sessions map[string]struct{}
-	}
-	journeys := map[string]*journeyInfo{}
-	if len(lookupSet) > 0 {
-		ids := make([]any, 0, len(lookupSet)+1)
-		ids = append(ids, site.ID)
-		for uid := range lookupSet {
-			ids = append(ids, uid)
-		}
-		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(lookupSet)), ",")
-		jRows, jErr := a.rdb.QueryContext(ctx,
-			"SELECT user_id,timestamp,referrer_source,session_id FROM events_v2 WHERE site_id=? AND name='pageview' AND user_id IN ("+placeholders+") ORDER BY timestamp ASC,id ASC",
-			ids...,
-		)
-		if jErr == nil {
-			for jRows.Next() {
-				var uid, src, sid string
-				var ts int64
-				if jRows.Scan(&uid, &ts, &src, &sid) == nil {
-					j := journeys[uid]
-					if j == nil {
-						j = &journeyInfo{firstAt: ts, source: src, sessions: map[string]struct{}{}}
-						journeys[uid] = j
-					} else if j.source == "" && src != "" {
-						j.source = src
-					}
-					if sid != "" {
-						j.sessions[sid] = struct{}{}
-					}
-				}
-			}
-			jRows.Close()
-		}
-	}
-
 	var attributedCount int64
 	customers := make([]revenueCustomer, 0, min(50, len(custSlice)))
 	for _, c := range custSlice {
-		var matchedFirst int64
-		var matchedSource string
-		matchedSessions := map[string]struct{}{}
-		attributed := false
-		for uid := range c.rawUserIDs {
-			if j := journeys[uid]; j != nil {
-				if !attributed || j.firstAt < matchedFirst {
-					matchedFirst = j.firstAt
-				}
-				if matchedSource == "" && j.source != "" {
-					matchedSource = j.source
-				}
-				for sid := range j.sessions {
-					matchedSessions[sid] = struct{}{}
-				}
-				attributed = true
-			}
-		}
+		j := journeys[c.id]
+		attributed := j.source != "Unattributed"
 		if attributed {
 			attributedCount++
 		}
@@ -827,16 +769,15 @@ func (a *App) computeRevenue(ctx context.Context, site Site, rng Range, q url.Va
 			src := ""
 			var visits int64
 			if attributed {
-				src = matchedSource
-				if src == "" {
-					src = "Direct"
+				src = j.source
+			}
+			if j.matched {
+				for _, ts := range j.sessions {
+					if ts <= c.firstAt {
+						visits++
+					}
 				}
-				visits = int64(len(matchedSessions))
-				if c.firstAt >= matchedFirst {
-					ttb = c.firstAt - matchedFirst
-				} else {
-					ttb = 0
-				}
+				ttb = c.firstAt - j.firstAt
 			}
 			customers = append(customers, revenueCustomer{
 				ID:           c.id,
@@ -857,6 +798,7 @@ func (a *App) computeRevenue(ctx context.Context, site Site, rng Range, q url.Va
 	}
 
 	rep := revenueReport{
+		ByCurrency:          currencies,
 		TotalRevenue:        math.Round(totalRev*100) / 100,
 		Currency:            currency,
 		Orders:              orders,
