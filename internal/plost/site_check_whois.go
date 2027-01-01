@@ -16,8 +16,6 @@ func whoisFailure(message string, retryable bool) whoisResult {
 
 func cnDomain(value string) string { return sitecheck.CnDomain(value) }
 
-func cnExpirationDate(value string) string { return sitecheck.CnExpirationDate(value) }
-
 func parseCnWhois(domain, response string) whoisResult {
 	return sitecheck.ParseCnWhois(domain, response)
 }

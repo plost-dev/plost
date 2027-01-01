@@ -1,13 +1,4 @@
 {
-  "_HelpHint-BbtPcThc.min.js": {
-    "file": "assets/HelpHint-BbtPcThc.min.js",
-    "name": "HelpHint",
-    "imports": [
-      "_rolldown-runtime-Dl_DZoUm.min.js",
-      "_vendor-DEvzljzi.min.js",
-      "index.html"
-    ]
-  },
   "_rolldown-runtime-Dl_DZoUm.min.js": {
     "file": "assets/rolldown-runtime-Dl_DZoUm.min.js",
     "name": "rolldown-runtime"
@@ -24,7 +15,7 @@
     ]
   },
   "index.html": {
-    "file": "assets/index-BGSeNt8x.min.js",
+    "file": "assets/index-C6vfU40v.min.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -52,7 +43,7 @@
       "src/components/analytics-chunk.ts"
     ],
     "css": [
-      "assets/index-C5cv8F7t.min.css"
+      "assets/index-YApQcr_S.min.css"
     ],
     "assets": [
       "assets/world-50m-B4F1VHuq.bin"
@@ -101,15 +92,14 @@
     "src": "src/assets/world-regions.bin"
   },
   "src/components/analytics-chunk.ts": {
-    "file": "assets/analytics-chunk-Q7J2AaD2.min.js",
+    "file": "assets/analytics-chunk-_OPCAo-J.min.js",
     "name": "analytics-chunk",
     "src": "src/components/analytics-chunk.ts",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-Dl_DZoUm.min.js",
       "index.html",
-      "_vendor-DEvzljzi.min.js",
-      "_HelpHint-BbtPcThc.min.js"
+      "_vendor-DEvzljzi.min.js"
     ],
     "dynamicImports": [
       "node_modules/mapbox-gl/dist/mapbox-gl.js",
@@ -121,7 +111,7 @@
     ]
   },
   "src/components/report-plugins.ts": {
-    "file": "assets/report-plugins-CrS8YIEw.min.js",
+    "file": "assets/report-plugins-DVXhMT0t.min.js",
     "name": "report-plugins",
     "src": "src/components/report-plugins.ts",
     "isDynamicEntry": true,
@@ -129,24 +119,22 @@
       "_rolldown-runtime-Dl_DZoUm.min.js",
       "_vendor-DEvzljzi.min.js",
       "index.html",
-      "src/components/analytics-chunk.ts",
-      "_HelpHint-BbtPcThc.min.js"
+      "src/components/analytics-chunk.ts"
     ]
   },
   "src/components/settings-chunk.ts": {
-    "file": "assets/settings-chunk-yX81SJ2w.min.js",
+    "file": "assets/settings-chunk-B5Ia6sTJ.min.js",
     "name": "settings-chunk",
     "src": "src/components/settings-chunk.ts",
     "isDynamicEntry": true,
     "imports": [
       "_rolldown-runtime-Dl_DZoUm.min.js",
       "index.html",
-      "_vendor-DEvzljzi.min.js",
-      "_HelpHint-BbtPcThc.min.js"
+      "_vendor-DEvzljzi.min.js"
     ]
   },
   "src/components/settings-plugins.ts": {
-    "file": "assets/settings-plugins-Dw6JMcFo.min.js",
+    "file": "assets/settings-plugins-CzXOt_Dx.min.js",
     "name": "settings-plugins",
     "src": "src/components/settings-plugins.ts",
     "isDynamicEntry": true,

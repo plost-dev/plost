@@ -94,10 +94,6 @@ func publicFetch(client *http.Client, validate func(*url.URL) error) fetchFunc {
 	return sitecheck.PublicFetch(client, validate)
 }
 
-func checkExpiry(ctx context.Context, lookup *domainLookup, dial dialFunc, roots *x509.CertPool, host string) ExpirySnapshot {
-	return sitecheck.CheckExpiry(ctx, lookup.initCore(), dial, roots, host)
-}
-
 func expiryRefreshDue(s *ExpirySnapshot, now time.Time) bool {
 	return sitecheck.ExpiryRefreshDue(s, now)
 }

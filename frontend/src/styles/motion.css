@@ -353,8 +353,6 @@ html[data-theme="dark"] .t-tt {
 /* clip-path only hides the travel; overflow: clip also keeps it out of the page's scrollable area, or the panel
    waiting below its edge would lengthen the page. The clip margin leaves room for the shadow. */
 .t-panel-clip { clip-path: inset(-48px -48px 0 -48px); overflow: clip; overflow-clip-margin: 48px; }
-/* Handing over to a neighbouring control: vanish at once instead of sliding away. */
-.is-instant .t-panel-slide:not([data-open="true"]) { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .t-panel-slide { transition: none !important; }
 }

@@ -538,11 +538,6 @@ func extractRevenueMeta(propsRaw string) (revenueEventMeta, bool) {
 	}, true
 }
 
-func extractEventRevenue(propsRaw string) (float64, string, bool) {
-	meta, ok := extractRevenueMeta(propsRaw)
-	return meta.revenue, meta.currency, ok
-}
-
 func (a *App) computeRevenue(ctx context.Context, site Site, rng Range, q url.Values) (revenueReport, error) {
 	if !a.plugin("revenue", site.ID) {
 		return revenueReport{}, nil

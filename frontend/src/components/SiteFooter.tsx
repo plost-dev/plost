@@ -104,23 +104,16 @@ export function SiteFooter({ user }: { user?: ShellUser }) {
   )
 }
 
-/** Opens on hover with a mouse and on click or tap otherwise; signed in, the choice is saved to the account,
+/** Opens on click or tap; signed in, the choice is saved to the account,
  *  signed out it is kept on this device (plost:locale, read by rootPreferencesFn). */
 function FooterLanguage({ user }: { user?: ShellUser }) {
   const { locale, setLocale, t } = useT()
   const router = useRouter()
   const [open, setOpen] = useState(false)
-  // Set synchronously: a click can arrive before React re-renders after the pointerenter that opened the menu.
-  const openedByHover = useRef(false)
-  const [focusChecked, setFocusChecked] = useState(false)
-  // Closing because the pointer went to a neighbouring control skips the slide-away.
-  const [instant, setInstant] = useState(false)
   const [pending, setPending] = useState(false)
   const close = () => setOpen(false)
   const boxRef = useOutsidePress(open, close)
   const checked = useRef<HTMLButtonElement>(null)
-  const leaveTimer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(leaveTimer.current), [])
   const choose = async (next: Locale) => {
     setOpen(false)
     if (next === locale) return
@@ -137,28 +130,12 @@ function FooterLanguage({ user }: { user?: ShellUser }) {
     }
   }
   const label = t("语言")
-  return <div className="site-footer-language" ref={boxRef}
-    onPointerEnter={event => { if (event.pointerType !== "mouse") return; window.clearTimeout(leaveTimer.current); if (!open) { openedByHover.current = true; setFocusChecked(false) } setInstant(false); setOpen(true) }}
-    onPointerLeave={event => {
-      if (event.pointerType !== "mouse") return
-      // Straight onto a neighbouring footer control: close at once. Otherwise wait, so the pointer can cross the
-      // gap up to the card.
-      const to = event.relatedTarget instanceof Element ? event.relatedTarget.closest(".site-footer-tool") : null
-      if (to) { window.clearTimeout(leaveTimer.current); setInstant(true); close(); return }
-      leaveTimer.current = window.setTimeout(close, 180)
-    }}>
+  return <div className="site-footer-language" ref={boxRef}>
     <button type="button" className="squircle site-footer-tool" disabled={pending} aria-label={label}
-      aria-haspopup="menu" aria-expanded={open} onClick={event => {
-        // The first mouse click after hovering keeps the menu the hover opened; later clicks and keys toggle it.
-        const keep = openedByHover.current && event.detail > 0
-        openedByHover.current = false
-        setFocusChecked(true)
-        setInstant(false)
-        if (!keep) setOpen(value => !value)
-      }}>
+      data-tooltip={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)}>
       <LanguageGlyph />
     </button>
-    <DropdownPanel open={open} initialFocusRef={focusChecked ? checked : undefined} onClose={close} motion="panel" className={`language-menu-panel${instant ? " is-instant" : ""}`} surfaceClassName="squircle choice-menu language-menu"><div role="menu" aria-label={label} className="language-menu-grid">
+    <DropdownPanel open={open} initialFocusRef={checked} onClose={close} motion="panel" className="language-menu-panel" surfaceClassName="squircle choice-menu language-menu"><div role="menu" aria-label={label} className="language-menu-grid">
       {LOCALES.map(item => <button key={item.code} ref={item.code === locale ? checked : undefined} type="button" role="menuitemradio" aria-checked={item.code === locale}
         className={`squircle choice-menu-item language-menu-item${item.code === locale ? " is-active" : ""}`} onClick={() => void choose(item.code)}>
         <CountryFlag code={item.flag} shape="square" className="language-menu-flag" />

@@ -157,7 +157,6 @@ export type SystemStatus={
   retention?:{deleted:number;failures:number;lastSuccessfulRun:number}
 }
 export const systemStatusFn=()=>rpc<SystemStatus>("/api/system/status")
-export const importCsvFn=(domain:string,csv:string)=>rpc<{ok:boolean;imported:number;alreadyImported:number;skipped:number;total:number}>("/api/import/csv","POST",{domain,csv})
 export async function importCsvFileFn(domain:string,file:File){
   const form=new FormData()
   form.set("domain",domain)

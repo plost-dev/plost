@@ -19,8 +19,6 @@ const coldWorkspaceSize = 384 << 20
 
 var coldInUse atomic.Bool
 
-func coldHeadroom() bool { return reportHeadroom(2 << 30) }
-
 func reportHeadroom(reserve uint64) bool {
 	info, e := os.ReadFile("/proc/meminfo")
 	if e != nil {

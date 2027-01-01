@@ -76,6 +76,26 @@ export function formatDuration(sec: number) {
   return `${s}s`
 }
 
+export function formatUptimeDuration(sec: number, locale = "zh-CN") {
+  const totalMin = Math.max(0, Math.floor(sec / 60))
+  const days = Math.floor(totalMin / 1440)
+  const hours = Math.floor((totalMin % 1440) / 60)
+  const mins = totalMin % 60
+  if (locale === "zh-CN") {
+    if (days > 0) return hours > 0 ? `${days} 天 ${hours} 小时` : `${days} 天`
+    if (hours > 0) return mins > 0 ? `${hours} 小时 ${mins} 分钟` : `${hours} 小时`
+    return `${Math.max(1, mins)} 分钟`
+  }
+  if (locale === "zh-TW") {
+    if (days > 0) return hours > 0 ? `${days} 天 ${hours} 小時` : `${days} 天`
+    if (hours > 0) return mins > 0 ? `${hours} 小時 ${mins} 分鐘` : `${hours} 小時`
+    return `${Math.max(1, mins)} 分鐘`
+  }
+  if (days > 0) return hours > 0 ? `${days}d ${hours}h` : `${days}d`
+  if (hours > 0) return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`
+  return `${Math.max(1, mins)}m`
+}
+
 /** Explicit locale and timezone keep server and browser rendering identical. */
 export function formatTimestamp(value: string | number, locale = "zh-CN") {
   const date = new Date(value)

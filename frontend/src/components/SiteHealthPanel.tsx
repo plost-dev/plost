@@ -2,7 +2,7 @@ import { Surface } from "./Surface"
 import { UIIcon } from "./UIIcon"
 import { useT, intlLocale } from "~/lib/i18n"
 import { expiryState } from "~/lib/site-check-view"
-import { formatDuration, formatTimestamp } from "~/lib/format"
+import { formatTimestamp, formatUptimeDuration } from "~/lib/format"
 import type { SiteCheckReport } from "~/lib/site-checks"
 
 function ExpiryCard({kind, date, error, stale, lastSuccessAt, now, registeredAt, registrar, validation}: {
@@ -40,7 +40,7 @@ function uptimeTone(percent: number | null) {
 
 /** A full-width row of the last 90 days, oldest on the left; each square is one calendar day in the site's timezone. */
 export function SiteUptimeStrip({report}: {report: SiteCheckReport}) {
-  const {t} = useT()
+  const {t, locale} = useT()
   const days = report.uptime?.days || []
   if (!days.length) return null
   const latest = report.latest
@@ -49,20 +49,20 @@ export function SiteUptimeStrip({report}: {report: SiteCheckReport}) {
   const failed = days.reduce((sum, day) => sum + day.failed, 0)
   const overall = total ? (total - failed) / total * 100 : null
   const percent = (value: number) => `${value >= 99.995 ? "100" : value.toFixed(2)}%`
+  const checkSummary = total ? t("共 {0} 次检查", {0: total.toLocaleString(intlLocale(locale))}) : undefined
   return <Surface className="health-uptime col-span-full">
     <div className="analytics-heading health-uptime-heading">
       <h3>{t("近 90 天在线")}</h3>
       <div className="flex flex-wrap items-center justify-end gap-3">
         {fresh && latest?.status ? <span className="text-sm md:hidden">HTTP {latest.status}</span> : null}
-        {report.uptime?.onlineSeconds ? <span className="text-sm text-gray-600">{t("连续在线")} {formatDuration(report.uptime.onlineSeconds)}</span> : null}
-        <strong>{overall === null ? "—" : percent(overall)}</strong>
+        <strong title={checkSummary}>{overall === null ? "—" : percent(overall)}</strong>
       </div>
     </div>
     <div className="health-uptime-days" role="list" aria-label={t("近 90 天在线")}>
       {days.map(day => <span key={day.date} role="listitem" className={`squircle health-tone-${uptimeTone(day.percent)}`}
         title={`${day.date} · ${day.percent === null ? t("未检查") : `${percent(day.percent)} · ${t("{0} 次检查，{1} 次失败", {0: day.total, 1: day.failed})}`}`}/>)}
     </div>
-    <div className="health-chart-legend"><span><i className="squircle health-tone-good"/>{t("正常")}</span><span><i className="squircle health-tone-warning"/><i className="squircle health-tone-degraded"/>{t("部分异常")}</span><span><i className="squircle health-tone-bad"/>{t("异常")}</span><span><i className="squircle health-tone-unknown"/>{t("未检查")}</span><span className="health-check-count">{t("共 {0} 次检查", {0: total})}</span></div>
+    <div className="health-chart-legend"><span><i className="squircle health-tone-good"/>{t("正常")}</span><span><i className="squircle health-tone-warning"/><i className="squircle health-tone-degraded"/>{t("部分异常")}</span><span><i className="squircle health-tone-bad"/>{t("异常")}</span><span><i className="squircle health-tone-unknown"/>{t("未检查")}</span>{report.uptime?.onlineSeconds ? <span className="health-check-count">{t("连续在线")} {formatUptimeDuration(report.uptime.onlineSeconds, locale)}</span> : null}</div>
   </Surface>
 }
 

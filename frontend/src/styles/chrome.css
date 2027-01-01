@@ -459,10 +459,6 @@
 .site-footer-links.t-tt-group { position: static; }
 .site-footer-language { display: inline-flex; }
 .language-menu-panel { position: absolute; z-index: 60; bottom: calc(100% + 8px); inset-inline-end: var(--ui-page-gutter); width: max-content; max-width: calc(100% - 2 * var(--ui-page-gutter)); pointer-events: none; --panel-translate-y: 50%; }
-/* Keeps the hover alive while the pointer crosses the gap from the button up to the card; it reaches down to the
-   footer row's top padding, short of the neighbouring buttons. */
-.language-menu-panel::after { content: ""; position: absolute; inset-inline: 0; top: 100%; height: calc(8px + 0.65rem); }
-.language-menu-panel[data-open="true"]::after { pointer-events: auto; }
 .motion-dropdown .app-dropdown-surface.language-menu { padding: 6px; box-shadow: 0 16px 40px -20px rgb(0 0 0 / .35); }
 .language-menu-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 4px; }
 .motion-dropdown .app-dropdown-surface .language-menu-item { gap: 10px; padding-inline: 10px; }
