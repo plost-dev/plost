@@ -277,7 +277,11 @@ cd ..
 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o plost ./cmd/plost
 ```
 
-`./build.sh` cross-compiles `plost` and `plost-import-umami` for `darwin/arm64`, `linux/amd64`, and `linux/arm64` with `CGO_ENABLED=0`. It does not build the OpenDB library; build that with `cargo` on the system it will run on. Set `PLOST_REBUILD_UI=1` to rebuild the UI first.
+- **Install / upgrade script.** `sh deploy/install.sh` fetches the matching release binary and `libopendb_ffi` library for Linux (`amd64`/`arm64`) or macOS (`arm64`), verifies `SHA256SUMS.txt`, and replaces files atomically.
+- **Offline account recovery.** Stop Plost first, then run `./plost -reset-password -data /var/lib/plost -env-file /etc/plost/plost.env` or `./plost -disable-2fa -data /var/lib/plost -env-file /etc/plost/plost.env`. Works across OpenDB, SQLite, and PostgreSQL, clears active sessions, and records a CLI audit entry without raw IPs.
+- **Scoped API keys.** Keys can be scoped to `read` (statistics, badge, metrics, MCP), `ingest` (revenue & AI bot hits), or `all` (default for backward compatibility).
+
+`./build.sh` cross-compiles `plost` and `plost-import-umami` for `darwin/arm64`, `linux/amd64`, and `linux/arm64` with `CGO_ENABLED=0` and embeds the Git version via `-X main.version`. It does not build the OpenDB library; build that with `cargo` on the system it will run on. Set `PLOST_REBUILD_UI=1` to rebuild the UI first.
 
 Production builds group the application routes into a few minified, content-hashed files. Ordinary pages load four scripts (including the blocking theme bootstrap) and one stylesheet; optional map and language modules remain lazy. `bun run build` checks this request budget, the compressed sizes, and the generated icon inventory. Development retains individual modules for hot reload.
 

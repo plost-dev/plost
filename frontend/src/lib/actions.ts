@@ -101,7 +101,21 @@ export async function fullDashboard(base:string,search:Partial<DashSearch>,signa
   return {...adaptCore(raw),...adaptParts(raw)}
 }
 export const recentVisitorsFn=({data}:Input<{domain:string;window?:"30m"|"24h"|"7d"|"30d"}>)=>rpc<{rows:RecentVisitor[];total:number;online:number;returningCount:number;newCount:number;returnRate:number;avgScroll:number;timezone:string;fetchedAt:string}>(sitePath(data.domain)+"/visitors"+(data.window?"?window="+encodeURIComponent(data.window):""))
-export async function activityFn({data}:Input<{domain:string;window?:string}>){const period=data.window==="30m"?"realtime":data.window==="7d"?"7d":"24h";const [rows,{site,iconVersion}]=await Promise.all([rpc<Array<{at:number;name:string;page:string;source:string;country:string;region?:string;city?:string;cityLabel?:string;browser:string;os:string;device:string;screen?:string;utmSource?:string;utmMedium?:string;utmCampaign?:string;channel?:string}>>(sitePath(data.domain)+"/activity?period="+period),siteSettingsOnly({data})]);return {rows:rows.slice(0,200).map(r=>({name:r.name,pathname:r.page,source:r.source,country:r.country,region:r.region,city:r.city,cityLabel:r.cityLabel,browser:r.browser,os:r.os,device:r.device,screen:r.screen,utmSource:r.utmSource,utmMedium:r.utmMedium,utmCampaign:r.utmCampaign,channel:r.channel,time:new Date(r.at*1000).toISOString()})) as RecentEvent[],timezone:site.timezone,siteName:site.name,iconVersion:iconVersion||0,hasMore:rows.length>200,fetchedAt:new Date().toISOString()}}
+type RawActivityRow={id?:number;at:number;name:string;page:string;source:string;country:string;region?:string;city?:string;cityLabel?:string;browser:string;os:string;device:string;screen?:string;utmSource?:string;utmMedium?:string;utmCampaign?:string;channel?:string}
+const mapActivityRow=(r:RawActivityRow):RecentEvent=>({id:r.id,name:r.name,pathname:r.page,source:r.source,country:r.country,region:r.region,city:r.city,cityLabel:r.cityLabel,browser:r.browser,os:r.os,device:r.device,screen:r.screen,utmSource:r.utmSource,utmMedium:r.utmMedium,utmCampaign:r.utmCampaign,channel:r.channel,time:new Date(r.at*1000).toISOString()})
+export async function activityPageFn({data}:Input<{domain:string;window?:string;before?:string;kind?:string;q?:string}>){
+  const period=data.window==="30m"?"realtime":data.window==="7d"?"7d":"24h"
+  const params=new URLSearchParams({period,paged:"1",limit:"200"})
+  if(data.before)params.set("before",data.before)
+  if(data.kind&&data.kind!=="all")params.set("kind",data.kind)
+  if(data.q?.trim())params.set("q",data.q.trim())
+  const res=await rpc<{rows:RawActivityRow[];hasMore:boolean;nextBefore:string}>(sitePath(data.domain)+"/activity?"+params.toString())
+  return {rows:res.rows.map(mapActivityRow),hasMore:res.hasMore,nextBefore:res.nextBefore||"",fetchedAt:new Date().toISOString()}
+}
+export async function activityFn({data}:Input<{domain:string;window?:string;kind?:string;q?:string}>){
+  const [page,{site,iconVersion}]=await Promise.all([activityPageFn({data}),siteSettingsOnly({data})])
+  return {rows:page.rows,timezone:site.timezone,siteName:site.name,iconVersion:iconVersion||0,hasMore:page.hasMore,nextBefore:page.nextBefore,fetchedAt:page.fetchedAt}
+}
 /** Uploads a site's own icon (PNG, JPG, GIF, WebP or ICO, up to 256 KB) and returns its new version. */
 export async function uploadSiteIconFn(domain:string,file:File){
   const response=await fetch(sitePath(domain)+"/icon",{method:"PUT",credentials:"same-origin",headers:{"X-Plost-Request":"1","Content-Type":file.type||"application/octet-stream"},body:file})
@@ -136,9 +150,11 @@ export type SystemStatus={
   eventCount:number
   queueLength:number
   queueCapacity:number
-  ingest:{botBlocked:number;excluded:number;rateLimited:number;dropped:number}
+  ingest:{botBlocked:number;excluded:number;rateLimited:number;dropped:number;pageviewSend?:number;pageviewImage?:number;pageviewBeacon?:number;pageviewOther?:number;pageviewDuplicates?:number;pageviewFailed?:number;pageviewWaitEnded?:number}
+  storage?:{totalBytes:number;walBytes:number;freelistBytes:number}
   geoip:{managed?:boolean;source:string;edition:string;loaded:boolean;updating:boolean}
   retentionDays:number
+  retention?:{deleted:number;failures:number;lastSuccessfulRun:number}
 }
 export const systemStatusFn=()=>rpc<SystemStatus>("/api/system/status")
 export const importCsvFn=(domain:string,csv:string)=>rpc<{ok:boolean;imported:number;alreadyImported:number;skipped:number;total:number}>("/api/import/csv","POST",{domain,csv})

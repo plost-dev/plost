@@ -7,27 +7,40 @@ import { SettingsForm, Field, FormActions } from "~/components/SettingsForm"
 import { PasswordInput } from "~/components/PasswordInput"
 import { Toggle } from "~/components/Toggle"
 import { Tile } from "~/components/Tile"
+import { formatTimestamp } from "~/lib/format"
 import { useT } from "~/lib/i18n"
 import { rpc } from "~/lib/rpc"
 import { timezoneOptions } from "~/lib/timezones"
 import { showToast } from "~/lib/toast"
 
+type NotificationLogEntry = { at: number; kind: string; channel: string; ok: boolean; summary?: string; error?: string }
 type Settings = {daily:boolean;provider:string;from:string;to:string;hour:number;timezone:string;smtpHost:string;smtpPort:number;smtpUser:string;smtpPassword:string;resendKey:string;telegram:boolean;botToken:string;chatId:string;downMinutes:number;webhook:boolean;webhookUrl:string;webhookSecret:string;expiryAlerts:boolean;certWarnDays:number;domainWarnDays:number;zeroTrafficHours:number;dailyTelegram:boolean;dailyWebhook:boolean;spikeMultiplier:number;anomalyAlerts?:boolean;aiEnabled?:boolean;aiBaseUrl?:string;aiModel?:string;aiApiKey?:string}
-type Config = {settings:Settings;hasSMTPPassword:boolean;hasResendKey:boolean;hasBotToken:boolean;hasWebhookUrl:boolean;hasWebhookSecret:boolean;hasAIKey?:boolean;editable:boolean;lastError:string}
+type Config = {settings:Settings;hasSMTPPassword:boolean;hasResendKey:boolean;hasBotToken:boolean;hasWebhookUrl:boolean;hasWebhookSecret:boolean;hasAIKey?:boolean;editable:boolean;lastError:string;recent?:NotificationLogEntry[]}
 export const Route = createFileRoute("/settings/notifications")({loader:async()=>{
  if (!(await rpc<{enabled:Record<string,boolean>}>("/api/plugins")).enabled.notifications) throw redirect({to:"/settings/plugins"})
  return rpc<Config>("/api/notifications")
 },component:Notifications})
+const KIND_LABELS: Record<string, string> = {
+  test: "测试通知",
+  daily: "每日汇总",
+  uptime: "可用率告警",
+  expiry: "到期提醒",
+  zero_traffic: "无流量告警",
+  spike: "流量突增告警",
+  anomaly: "异常波动告警",
+  alert: "站点告警",
+}
 function Notifications() {
  const {config:{enabled}}=usePlugins()
  const initial=Route.useLoaderData()
  const [config,setConfig]=useState(initial)
  const [s,set]=useState(initial.settings)
- const {t}=useT()
+ const {t,locale}=useT()
  const ZONES=useMemo(()=>timezoneOptions(s.timezone),[s.timezone])
  const update=<K extends keyof Settings>(key:K,value:Settings[K])=>set(old=>({...old,[key]:value}))
- const save=async()=>{await rpc("/api/notifications","PUT",s);const next=await rpc<Config>("/api/notifications");setConfig(next);set(next.settings);showToast("设置已保存")}
- const test=async(channel:string)=>{await rpc("/api/notifications/test","POST",{channel});showToast("测试通知已发送")}
+ const refresh=async()=>{const next=await rpc<Config>("/api/notifications");setConfig(next);return next}
+ const save=async()=>{await rpc("/api/notifications","PUT",s);const next=await refresh();set(next.settings);showToast("设置已保存")}
+ const test=async(channel:string)=>{try{await rpc("/api/notifications/test","POST",{channel});showToast("测试通知已发送")}finally{void refresh().catch(()=>{})}}
  const savedHint=t("已配置，留空保留")
  return <>
   <Tile icon="mail" title={t("通知推送")}>
@@ -87,6 +100,28 @@ function Notifications() {
    <SettingsForm onSubmit={async e=>{const submitter=(e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;if(submitter?.value)await test(submitter.value)}}>
     <FormActions><ActionButton type="submit" value="email" className="btn btn-secondary" disabled={!config.settings.daily}>{t("发送测试邮件")}</ActionButton><ActionButton type="submit" value="telegram" className="btn btn-secondary" disabled={!config.settings.telegram&&!config.settings.dailyTelegram}>{t("测试 Telegram")}</ActionButton><ActionButton type="submit" value="webhook" className="btn btn-secondary" disabled={!config.settings.webhook&&!config.settings.dailyWebhook}>{t("测试 Webhook")}</ActionButton></FormActions>
    </SettingsForm>
+  </Tile>
+  <Tile icon="activity" title={t("最近投递记录")}>
+   {!config.recent || config.recent.length === 0 ? (
+    <p className="text-sm text-gray-500">{t("暂无发送记录")}</p>
+   ) : (
+    <ul className="divide-y divide-gray-100 text-sm">
+     {config.recent.map((item, index) => (
+      <li key={`${item.at}-${item.kind}-${item.channel}-${index}`} className="settings-list-row flex min-w-0 flex-wrap items-center justify-between gap-2 py-2">
+       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <span className="font-medium text-gray-900">{t(KIND_LABELS[item.kind] || item.kind)}</span>
+        <span className="text-gray-500"> · {item.channel}</span>
+        {item.summary ? <span className="block text-xs text-gray-500">{item.summary}</span> : null}
+        {!item.ok && item.error ? <span className="block text-xs text-red-600">{t(item.error)}</span> : null}
+       </span>
+       <span className="flex shrink-0 items-center gap-2">
+        <span className={`squircle settings-badge${item.ok ? "" : " text-red-600"}`}>{t(item.ok ? "已发送" : "失败")}</span>
+        <time className="text-xs tabular-nums text-gray-500">{formatTimestamp(item.at * 1000, locale)}</time>
+       </span>
+      </li>
+     ))}
+    </ul>
+   )}
   </Tile>
  </>
 }

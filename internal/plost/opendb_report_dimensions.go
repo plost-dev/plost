@@ -2,10 +2,13 @@ package plost
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"slices"
 	"sort"
 	"sync"
+
+	"github.com/plost-dev/plost/internal/opendb"
 )
 
 type nativeDimensionsKey struct{}
@@ -108,14 +111,10 @@ func (a *App) primeNativeDimensions(ctx context.Context, site int64, r Range, q 
 
 func (a *App) readNativeDimensions(ctx context.Context, site int64, r Range, q url.Values, budget int64) (map[string][]Row, error) {
 	w, args := where(site, r, q)
-	rows, err := a.rdb.QueryContext(ctx, "SELECT name,session_visitor_id,user_id,referrer_source,country_code,browser,os,device,language,screen,pathname,title,hostname FROM events_v2 WHERE "+w, args...)
+	var onReady func()
 	if ready, ok := ctx.Value(nativeDimensionsReadyKey{}).(chan struct{}); ok {
-		close(ready)
+		onReady = func() { close(ready) }
 	}
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	type group struct{ ids []uint32 }
 	dimensions := append([]string{}, nativeVisitorDimensions...)
 	if q.Get("ui") == "1" {
@@ -130,27 +129,26 @@ func (a *App) readNativeDimensions(ctx context.Context, site int64, r Range, q u
 	var retained int64
 	var name, hash, user, path, title, hostname string
 	var dims [10]string
-	for rows.Next() {
-		if err = rows.Scan(&name, &hash, &user, &dims[0], &dims[1], &dims[2], &dims[3], &dims[4], &dims[5], &dims[6], &path, &title, &hostname); err != nil {
-			return nil, err
-		}
+	dest := []any{&name, &hash, &user, &dims[0], &dims[1], &dims[2], &dims[3], &dims[4], &dims[5], &dims[6], &path, &title, &hostname}
+	err := opendb.ScanProjectionReady(ctx, a.rdb, "SELECT name,session_visitor_id,user_id,referrer_source,country_code,browser,os,device,language,screen,pathname,title,hostname FROM events_v2 WHERE "+w, args, dest, onReady, func() error {
 		if name != "pageview" {
 			if _, ok := events[name]; !ok {
 				retained += 96 + int64(len(name))
 			}
 			events[name]++
 		} else {
-			if hash == "" {
-				hash = user
+			visitor := hash
+			if visitor == "" {
+				visitor = user
 			}
-			id, ok := visitors[hash]
+			id, ok := visitors[visitor]
 			if !ok {
 				if len(visitors) >= 8_000_000 {
-					return nil, nil
+					return errScanBudget
 				}
 				id = uint32(len(visitors)) + 1
-				visitors[hash] = id
-				retained += 96 + int64(len(hash))
+				visitors[visitor] = id
+				retained += 96 + int64(len(visitor))
 			}
 			if _, ok := pages[path]; !ok {
 				retained += 96 + int64(len(path))
@@ -173,13 +171,14 @@ func (a *App) readNativeDimensions(ctx context.Context, site int64, r Range, q u
 			}
 		}
 		if retained > budget {
-			return nil, nil
+			return errScanBudget
 		}
+		return nil
+	})
+	if errors.Is(err, errScanBudget) {
+		return nil, nil
 	}
-	if err = rows.Err(); err != nil {
-		return nil, err
-	}
-	if err = rows.Close(); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	result := make(map[string][]Row, len(groups)+2)

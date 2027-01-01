@@ -453,6 +453,7 @@ func (a *App) restoreBackup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	a.recordSecurityAudit(r.Context(), r, "backup_restored", filepath.Base(safety))
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: a.secure(r)})
 	_ = jsonResponse(w, map[string]any{"ok": true, "safetyBackup": filepath.Base(safety)})
 }

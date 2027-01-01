@@ -74,17 +74,17 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
     if((3 - next.length) + (revenueActive ? 1 : 0) < 1)return
     setHiddenSeries(next);saveHiddenSeries(next)
   }
-  const {dashboard,visible}=useVisibleReportGroups()
+  const {dashboard,visible,activated}=useVisibleReportGroups()
   const [filterKey,setFilterKey]=useState<keyof DashSearch|null>(null)
   const pageSelection=pagePart(pageTab,pageMode,eventMode)
   const query=dashboardQuery(dataSearch)
   const [currency,selectCurrency]=useState("")
   const panels=useReportParts(base,query,readonly,summary.asOf,[
-    visible.has("map") ? "map" : undefined,
-    visible.has("source") ? sourceParts[sourceTab] : undefined,
-    visible.has("page") ? pageSelection : undefined,
-    visible.has("location") ? locationParts[locationTab] : undefined,
-    visible.has("device") ? deviceParts[deviceTab] : undefined,
+    activated.has("map") ? "map" : undefined,
+    activated.has("source") ? sourceParts[sourceTab] : undefined,
+    activated.has("page") ? pageSelection : undefined,
+    activated.has("location") ? locationParts[locationTab] : undefined,
+    activated.has("device") ? deviceParts[deviceTab] : undefined,
     filterKey ? filterParts[filterKey] : undefined,
   ],loading,summary.snapshot)
   const live=useMapLive(base,query,readonly,visible.has("map")&&!loading)
@@ -128,10 +128,11 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
   function panelStatus(part:ReportPart|undefined){
     if(!part)return null
     const entry=panels.entries.get(part)
-    if(entry?.at===summary.asOf && entry.error)return <div role="status" className="flex flex-wrap items-center gap-2 p-3 text-sm">
+    if(entry?.ready)return null
+    if(entry?.error)return <div role="status" className="flex flex-wrap items-center gap-2 p-3 text-sm">
       <span>{t(entry.error)}</span><ActionButton type="button" className="btn btn-secondary" onClick={()=>panels.retry(part)}>{t("重试")}</ActionButton>
     </div>
-    return entry?.at===summary.asOf && entry.ready ? null : <DotsLoader label={t("加载中…")}/>
+    return <DotsLoader label={t("加载中…")}/>
   }
   const exportRequest=useRef<AbortController|null>(null)
   const [exporting,setExporting]=useState(false)
@@ -154,7 +155,10 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
     }
   }
   const go=(next:Partial<DashSearch>)=>onSearch(parseDashSearch({...search,...next}))
-  const countries=data.countries.map(r=>({...r,label:countryName(r.name,locale)}))
+  const countries=useMemo(
+    ()=>data.countries.map(r=>({...r,label:countryName(r.name,locale)})),
+    [data.countries,locale],
+  )
   const sources=sourceTab==="channel"?data.channels:sourceTab==="ai"?data.aiSources:sourceTab==="utm_source"?data.utm:sourceTab==="utm_medium"?data.utmMediums:sourceTab==="utm_campaign"?data.campaigns:data.sources
   const sourceKind=sourceTab==="source"?"source":sourceTab==="channel"?"channel":sourceTab==="ai"?"ai":"campaign"
   const utmLabel=sourceTab==="utm_medium"?"媒介":sourceTab==="utm_source"?"来源":sourceTab==="utm_campaign"?"活动":undefined
@@ -212,7 +216,7 @@ export function AnalyticsDashboard({summary,base,domain,search,dataSearch=search
       onExport={loading ? undefined : exportReport} exporting={exporting}/>
     <VisitorGraph computedAt={summary.computedAt} timezone={summary.site.timezone} overview={data.overview} compare={data.compare} seriesBy={data.seriesBy} compareSeriesBy={compareSeriesBy} compareEnabled={compareOn} onToggleCompare={dataSearch.period==="all"?undefined:toggleCompare} chartType={chartType} hiddenSeries={hiddenSeries} onToggleSeries={toggleSeries} revenue={revenue} onCurrency={selectCurrency} revenueSeries={revenueSeries} showRevenue={showRevenue} onToggleRevenue={()=>{const next=!showRevenue;if(!next&&hiddenSeries.length>=3)return;setShowRevenue(next)}} interval={dataSearch.interval} realtime={dataSearch.period==="realtime"} annotations={annotations} onAddAnnotation={!pulse||readonly?undefined:async(date,note)=>{const res=await addSiteAnnotationFn(domain,date,note);setAnnotations(res.annotations||[])}} onDeleteAnnotation={!pulse||readonly?undefined:async id=>{const res=await deleteSiteAnnotationFn(domain,id);setAnnotations(res.annotations||[])}} onZoom={date=>{const day=date.slice(0,10);if(dataSearch.interval==="month"){const start=parseDate(day);go({period:"custom",from:isoDate(new Date(start.getFullYear(),start.getMonth(),1)),to:isoDate(new Date(start.getFullYear(),start.getMonth()+1,0))})}else go({period:"custom",from:day,to:day})}}/>
     <div data-report-group="map" className="col-span-full min-w-0">
-      {panels.entries.get("map")?.error ? <Surface className="analytics-panel col-span-full">{panelStatus("map")}</Surface> : panels.entries.get("map")?.ready ? <MapCard outline={data.mapOutline} mapboxToken={data.mapboxToken} googleMapsKey={data.googleMapsKey} rows={countries} regions={data.regions} focus={search.country||""} onBack={()=>go({country:""})} live={live?.liveGeo} livePoints={live?.livePoints} liveRegions={live?.liveRegions} liveCount={live?.online ?? data.overview.live} onViewVisitors={!product||readonly?undefined:()=>setVisitorsOpen(true)} onCountryClick={code=>{setLocationTab("regions");go({country:code})}}/> : <MapSkeleton/>}
+      {panels.entries.get("map")?.ready ? <MapCard outline={data.mapOutline} mapboxToken={data.mapboxToken} googleMapsKey={data.googleMapsKey} rows={countries} regions={data.regions} focus={search.country||""} onBack={()=>go({country:""})} live={live?.liveGeo} livePoints={live?.livePoints} liveRegions={live?.liveRegions} liveCount={live?.online ?? data.overview.live} onViewVisitors={!product||readonly?undefined:()=>setVisitorsOpen(true)} onCountryClick={code=>{setLocationTab("regions");go({country:code})}}/> : panels.entries.get("map")?.error ? <Surface className="analytics-panel col-span-full">{panelStatus("map")}</Surface> : <MapSkeleton/>}
     </div>
     {product&&visitorsOpen&&!readonly?<Suspense fallback={null}><RecentVisitors domain={domain} onClose={()=>setVisitorsOpen(false)}/></Suspense>:null}
     <div data-report-group="source" className="grid min-w-0">

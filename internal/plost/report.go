@@ -628,29 +628,77 @@ func (a *App) siteReport(w http.ResponseWriter, r *http.Request) error {
 	}
 	return jsonResponse(w, report)
 }
+func escapeSQLLike(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(s)
+}
+
 func (a *App) activity(w http.ResponseWriter, r *http.Request) error {
 	s, err := readSite(r.Context(), a.db, r.PathValue("domain"))
 	if err != nil {
 		return failure(404, "网站不存在")
 	}
-	rng, err := parseRange(r.URL.Query(), s.Timezone)
+	query := r.URL.Query()
+	rng, err := parseRange(query, s.Timezone)
 	if err != nil {
 		return err
 	}
-	where, args := where(s.ID, rng, r.URL.Query())
-	rows, err := a.rdb.QueryContext(r.Context(), "SELECT timestamp,name,pathname,referrer_source,country_code,region,city,city_zh,browser,os,device,screen,utm_source,utm_medium,utm_campaign FROM events_v2 WHERE "+where+" ORDER BY timestamp DESC,id DESC LIMIT 201", args...)
+	limit := 200
+	if rawLimit := strings.TrimSpace(query.Get("limit")); rawLimit != "" {
+		n, convErr := strconv.Atoi(rawLimit)
+		if convErr != nil || n < 1 || n > 200 {
+			return failure(400, "limit 参数无效")
+		}
+		limit = n
+	}
+	whereSQL, args := where(s.ID, rng, query)
+	switch kind := strings.TrimSpace(query.Get("kind")); kind {
+	case "", "all":
+	case "pageview":
+		whereSQL += " AND name='pageview'"
+	case "custom":
+		whereSQL += " AND name<>'pageview'"
+	default:
+		return failure(400, "不支持的事件类型")
+	}
+	if before := strings.TrimSpace(query.Get("before")); before != "" {
+		tsRaw, idRaw, ok := strings.Cut(before, ":")
+		ts, e1 := strconv.ParseInt(tsRaw, 10, 64)
+		id, e2 := strconv.ParseInt(idRaw, 10, 64)
+		if !ok || e1 != nil || e2 != nil || ts < 0 || id <= 0 {
+			return failure(400, "分页游标无效")
+		}
+		whereSQL += " AND (timestamp < ? OR (timestamp = ? AND id < ?))"
+		args = append(args, ts, ts, id)
+	}
+	if q := strings.TrimSpace(query.Get("q")); q != "" {
+		if len(q) > 120 {
+			return failure(400, "搜索关键词过长")
+		}
+		pat := "%" + escapeSQLLike(strings.ToLower(q)) + "%"
+		cols := []string{"name", "pathname", "referrer_source", "country_code", "region", "city", "city_zh", "browser", "os", "device", "utm_source", "utm_medium", "utm_campaign"}
+		conds := make([]string, len(cols))
+		for i, col := range cols {
+			conds[i] = "lower(" + col + ") LIKE ? ESCAPE '\\'"
+			args = append(args, pat)
+		}
+		whereSQL += " AND (" + strings.Join(conds, " OR ") + ")"
+	}
+	rows, err := a.rdb.QueryContext(r.Context(), "SELECT id,timestamp,name,pathname,referrer_source,country_code,region,city,city_zh,browser,os,device,screen,utm_source,utm_medium,utm_campaign FROM events_v2 WHERE "+whereSQL+" ORDER BY timestamp DESC,id DESC LIMIT "+strconv.Itoa(limit+1), args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	result := []map[string]any{}
+	var lastAt, lastID int64
 	for rows.Next() {
-		var at int64
+		var id, at int64
 		var name, page, source, country, region, city, cityZh, browser, osName, device, screen, utmSource, utmMedium, utmCampaign string
-		if err := rows.Scan(&at, &name, &page, &source, &country, &region, &city, &cityZh, &browser, &osName, &device, &screen, &utmSource, &utmMedium, &utmCampaign); err != nil {
+		if err := rows.Scan(&id, &at, &name, &page, &source, &country, &region, &city, &cityZh, &browser, &osName, &device, &screen, &utmSource, &utmMedium, &utmCampaign); err != nil {
 			return err
 		}
 		result = append(result, map[string]any{
+			"id":          id,
 			"at":          at,
 			"name":        name,
 			"page":        page,
@@ -668,9 +716,21 @@ func (a *App) activity(w http.ResponseWriter, r *http.Request) error {
 			"utmCampaign": utmCampaign,
 			"channel":     eventingest.ClassifyChannel(source, utmMedium),
 		})
+		if len(result) == limit {
+			lastAt, lastID = at, id
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	hasMore := len(result) > limit
+	if query.Get("paged") == "1" {
+		nextBefore := ""
+		if hasMore {
+			result = result[:limit]
+			nextBefore = strconv.FormatInt(lastAt, 10) + ":" + strconv.FormatInt(lastID, 10)
+		}
+		return jsonResponse(w, map[string]any{"rows": result, "hasMore": hasMore, "nextBefore": nextBefore})
 	}
 	return jsonResponse(w, result)
 }
@@ -682,8 +742,12 @@ func (a *App) statsAPI(w http.ResponseWriter, r *http.Request) error {
 		return failure(401, "需要 Bearer API Key")
 	}
 	// An API key, or a share link's credential as before API keys existed.
-	s, err := a.apiKeySite(r.Context(), token)
-	if err != nil {
+	s, scope, err := a.apiKeySiteWithScope(r.Context(), token)
+	if err == nil {
+		if scope != "read" && scope != "all" {
+			return failure(403, "该 API Key 仅用于数据上报，不允许读取统计")
+		}
+	} else {
 		s, err = a.sharedSite(r, token)
 	}
 	if err != nil {
@@ -943,7 +1007,7 @@ func (a *App) openapi(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = jsonResponse(w, map[string]any{
 		"openapi": "3.1.0",
-		"info":    map[string]string{"title": "Plost Go statistics API", "version": "0.3.0"},
+		"info":    map[string]string{"title": "Plost Go statistics API", "version": "0.3.0", "description": "API keys support read (statistics & MCP), ingest (revenue & bot-hit), and all scopes."},
 		"paths": map[string]any{
 			"/api/v1/stats": map[string]any{
 				"get": map[string]any{

@@ -8,7 +8,7 @@ import { useT } from "~/lib/i18n"
 import { showToast } from "~/lib/toast"
 
 type Identity = { id: number; domain: string; name?: string | null }
-export function SortableSites<T extends Identity>({ sites, visibleIds, children }: { sites: T[]; visibleIds: number[]; children: (site: T) => ReactNode }) {
+export function SortableSites<T extends Identity>({ sites, visibleIds, disableSort = false, children }: { sites: T[]; visibleIds: number[]; disableSort?: boolean; children: (site: T) => ReactNode }) {
   const { t } = useT()
   const router = useRouter()
   const [ids, setIds] = useState(() => sites.map(site => site.id))
@@ -27,7 +27,9 @@ export function SortableSites<T extends Identity>({ sites, visibleIds, children 
 
   useEffect(() => { if (!dragging.current && !busy) setIds(sites.map(site => site.id)) }, [sites, busy])
   const known = new Map(sites.map(site => [site.id, site]))
-  const order = [...ids.filter(id => known.has(id)), ...sites.map(site => site.id).filter(id => !ids.includes(id))]
+  const order = disableSort
+    ? sites.map(site => site.id)
+    : [...ids.filter(id => known.has(id)), ...sites.map(site => site.id).filter(id => !ids.includes(id))]
   current.current = order
   const visible = new Set(visibleIds)
 
@@ -105,7 +107,7 @@ export function SortableSites<T extends Identity>({ sites, visibleIds, children 
     move(source, id)
   }
   function onKey(event: KeyboardEvent<HTMLLIElement>, site: T) {
-    if (event.target !== event.currentTarget) return
+    if (disableSort || event.target !== event.currentTarget) return
     if (event.key === "Escape") { event.preventDefault(); cancel(); setMenu(null); return }
     if (event.key === "Tab" && keyboard.current) { cancel(); return }
     if (event.key === " " || event.key === "Enter" && keyboard.current) {
@@ -159,12 +161,12 @@ export function SortableSites<T extends Identity>({ sites, visibleIds, children 
         event.preventDefault(); void save(); blockClickUntil.current = Date.now() + 400
       }}>
       {order.filter(id => visible.has(id)).map(id => { const site = known.get(id)!; return <li key={id} data-site-id={id}
-        className={`squircle management-site-item group relative${dragged === id ? " is-dragging" : ""}`} draggable={!busy}
-        tabIndex={0} aria-label={site.name || site.domain} aria-describedby="site-sort-help" aria-roledescription={t("可排序站点")}
+        className={`squircle management-site-item group relative${dragged === id ? " is-dragging" : ""}`} draggable={!busy && !disableSort}
+        tabIndex={0} aria-label={site.name || site.domain} aria-describedby={disableSort ? undefined : "site-sort-help"} aria-roledescription={disableSort ? undefined : t("可排序站点")}
         onKeyDown={event => onKey(event, site)} onDragStart={event => {
-          if (!begin(id)) { event.preventDefault(); return }
+          if (disableSort || !begin(id)) { event.preventDefault(); return }
           event.dataTransfer.setData("text/plain", String(id)); event.dataTransfer.effectAllowed = "move"
-        }} onDragOver={event => over(event, id)} onDragEnd={() => { cancel(); blockClickUntil.current = Date.now() + 400 }}
+        }} onDragOver={event => { if (!disableSort) over(event, id) }} onDragEnd={() => { cancel(); blockClickUntil.current = Date.now() + 400 }}
         onClickCapture={event => { if (Date.now() < blockClickUntil.current) { event.preventDefault(); event.stopPropagation() } }}
         onContextMenu={event => {
           event.preventDefault(); if (busy || dragging.current !== null) return
@@ -175,8 +177,8 @@ export function SortableSites<T extends Identity>({ sites, visibleIds, children 
     {createPortal(<div ref={contextMenu}><DropdownPanel open={!!menu} className="site-context-menu" style={{ position:"fixed", top:menu?.y || 0, left:menu?.x || 0 }} surfaceClassName="squircle site-context-surface">
       <div role="menu" aria-label={t("站点操作")}>
         <Link className="squircle" role="menuitem" to="/sites/$domain/settings" params={{ domain: menu?.site.domain || "" }} onClick={() => setMenu(null)}><UIIcon name="settings" />{t("站点设置")}</Link>
-        <button className="squircle" role="menuitem" type="button" disabled={busy || !menu || order.indexOf(menu.site.id) <= 0} onClick={() => void step(-1)}><UIIcon name="arrow-up" />{t("向前移动")}</button>
-        <button className="squircle" role="menuitem" type="button" disabled={busy || !menu || order.indexOf(menu.site.id) >= order.length - 1} onClick={() => void step(1)}><UIIcon name="arrow-down" />{t("向后移动")}</button>
+        <button className="squircle" role="menuitem" type="button" disabled={disableSort || busy || !menu || order.indexOf(menu.site.id) <= 0} onClick={() => void step(-1)}><UIIcon name="arrow-up" />{t("向前移动")}</button>
+        <button className="squircle" role="menuitem" type="button" disabled={disableSort || busy || !menu || order.indexOf(menu.site.id) >= order.length - 1} onClick={() => void step(1)}><UIIcon name="arrow-down" />{t("向后移动")}</button>
       </div>
     </DropdownPanel></div>, document.body)}
   </>

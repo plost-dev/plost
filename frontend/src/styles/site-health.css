@@ -1,10 +1,16 @@
 .health-cards { --health-value-height:46px; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--ui-grid-gap); }
 .health-card, .health-uptime { padding:var(--ui-card-padding); background:var(--surface); border:1px solid var(--color-gray-200); }
 .health-card { min-width:0; position:relative; overflow:hidden; }
-.health-tone-good { --health-tone:#1459e6; }
-.health-tone-bad { --health-tone:var(--color-gray-900); }
-.health-tone-warning { --health-tone:var(--color-gray-500); }
-.health-tone-unknown { --health-tone:var(--color-gray-400); }
+.health-tone-good { --health-tone:#16a34a; }
+.health-tone-warning { --health-tone:#eab308; }
+.health-tone-degraded { --health-tone:#b45309; }
+.health-tone-bad { --health-tone:#dc2626; }
+.health-tone-unknown { --health-tone:#a1a1aa; }
+html[data-theme="dark"] .health-tone-good { --health-tone:#4ade80; }
+html[data-theme="dark"] .health-tone-warning { --health-tone:#facc15; }
+html[data-theme="dark"] .health-tone-degraded { --health-tone:#d97706; }
+html[data-theme="dark"] .health-tone-bad { --health-tone:#f87171; }
+html[data-theme="dark"] .health-tone-unknown { --health-tone:#71717a; }
 .health-card-heading { display:flex; justify-content:space-between; align-items:center; font-size:13px; font-weight:500; color:var(--color-gray-500); }
 .health-card-heading .ui-icon { width:18px; height:18px; color:var(--health-tone); }
 .health-card-value { min-height:var(--health-value-height); margin-top:24px; font-size:40px; font-weight:600; line-height:1.15; letter-spacing:-.055em; font-variant-numeric:tabular-nums; color:var(--color-gray-900); }
@@ -18,13 +24,18 @@
 .health-uptime-heading strong { font-size:var(--ui-text-card); line-height:24px; font-weight:500; color:var(--color-gray-900); font-variant-numeric:tabular-nums; letter-spacing:-.025em; }
 .health-uptime-days { display:grid; grid-template-columns:repeat(90,minmax(0,1fr)); gap:3px; margin-top:18px; }
 .health-uptime-days span { height:28px; background:var(--health-tone); --sq-r:3px; }
-.health-uptime-days .health-tone-unknown { opacity:.22; }
 .health-cards-two { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .health-chart-legend { display:flex; align-items:center; flex-wrap:wrap; gap:16px; font-size:var(--ui-text-caption); color:var(--color-gray-500); margin-top:12px; }
 .health-chart-legend span { display:flex; align-items:center; gap:5px; }
 .health-chart-legend i { width:6px; height:6px; --sq-r:4px; background:var(--health-tone); }
-.health-uptime-days .health-tone-good,.health-chart-legend .health-tone-good { --health-tone:#1459e6; }
-html[data-theme="dark"] :is(.health-uptime-days,.health-chart-legend) .health-tone-good { --health-tone:#336dff; }
+:is(.health-uptime-days,.health-chart-legend) .health-tone-good { --health-tone:#22c55e; }
+:is(.health-uptime-days,.health-chart-legend) .health-tone-bad { --health-tone:#ef4444; }
+.health-uptime-days .health-tone-unknown { --health-tone:#e4e4e7; }
+.health-chart-legend .health-tone-unknown { --health-tone:#d4d4d8; }
+html[data-theme="dark"] :is(.health-uptime-days,.health-chart-legend) .health-tone-good { --health-tone:#22c55e; }
+html[data-theme="dark"] :is(.health-uptime-days,.health-chart-legend) .health-tone-bad { --health-tone:#f87171; }
+html[data-theme="dark"] .health-uptime-days .health-tone-unknown { --health-tone:#3f3f46; }
+html[data-theme="dark"] .health-chart-legend .health-tone-unknown { --health-tone:#52525b; }
 .health-chart-legend .health-check-count { margin-inline-start:auto; }
 .whoga-credit { display:inline-flex; align-items:center; gap:6px; font-size:12px; line-height:18px; color:var(--color-gray-500); text-decoration:none; white-space:nowrap; transition:color .15s; }
 .settings-content a.whoga-credit:hover, .whoga-credit:hover { color:var(--color-gray-900); text-decoration:none; }

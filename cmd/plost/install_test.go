@@ -43,7 +43,7 @@ func TestLocalInstall(t *testing.T) {
 	}
 	defer s.close()
 	w := installRequest(s, "GET", "/install", "", "")
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `name="plost-install" content="10000"`) {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `name="plost-install" content="10000"`) || !strings.Contains(w.Body.String(), `name="plost-install-opendb" content="`) {
 		t.Fatal("missing installer")
 	}
 	const origin = "http://" + localAddr

@@ -245,6 +245,12 @@ export UMAMI_DATABASE_URL='postgres://umami@db.example.com/umami?sslmode=require
 
 修改主模块的依赖后，在 `cmd/plost-import-umami` 里运行 `go mod tidy`。它的集成测试需要一个一次性的临时 PostgreSQL：把 `UMAMI_TEST_DATABASE_URL` 指向空库，不设置时自动跳过。
 
+## 离线应急恢复与安装升级
+
+- **重置管理员密码**：停止服务后运行 `./plost -reset-password -data /var/lib/plost -env-file /etc/plost/plost.env`，按隐藏输入提示填写新密码（8 个字符以上，不超过 72 字节）；支持 OpenDB、SQLite 和 PostgreSQL，并使全部现有会话失效。
+- **关闭两步验证**：停止服务后运行 `./plost -disable-2fa -data /var/lib/plost -env-file /etc/plost/plost.env`，清除 TOTP 密钥与恢复码并使全部现有会话失效。
+- **安装/升级脚本**：`sh deploy/install.sh` 会同步下载与校验 `plost` 二进制及配套 `libopendb_ffi` 动态库，避免只升级二进制而导致原生库不兼容。
+
 ## 原版界面与开发
 
 界面直接复用原单人版的 CSS、图标、字体、地图和报表组件。趋势图默认画访客和浏览量两个系列（与 Umami 一致），访问次数每小时几乎等于访客、画上去只会盖住一条线，所以默认不画，点图例里的「访问次数」可以打开，选择按浏览器保存；六个汇总值保留，汇总里仍有访问次数。API 文档入口位于设置侧栏，旧 `/docs/api` 地址仍可用。已删除的场景模板及业务报表不恢复。页脚采用后续更新的紧凑版本，两个 40px 图标区域相邻，Logo 与 GitHub 都为灰色，悬停白色。

@@ -39,3 +39,5 @@ export const disable2faFn=({data}:{data:{code:string;password:string}})=>rpc("/a
 export async function regenRecoveryFn({data}:{data:{code:string;password:string}}){const r=await rpc<{recoveryCodes:string[]}>("/api/account/totp","POST",{action:"recovery",...data});return {codes:r.recoveryCodes}}
 export const accountSessionsFn=()=>rpc<{total:number;others:number}>("/api/account/sessions")
 export const revokeOtherSessionsFn=()=>rpc<{ok:boolean;revoked:number}>("/api/account/sessions/revoke-others","POST")
+export type SecurityAuditEvent={at:number;action:string;detail?:string;client?:string}
+export const accountAuditFn=()=>rpc<{events:SecurityAuditEvent[]}>("/api/account/audit")

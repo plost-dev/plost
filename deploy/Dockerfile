@@ -10,13 +10,14 @@ COPY frontend/ ./
 RUN bun run build
 
 FROM golang:1.27-alpine AS backend
+ARG PLOST_VERSION=0.1.0-dev
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY --from=frontend /src/internal/plost/web ./internal/plost/web
-RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /out/plost ./cmd/plost
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${PLOST_VERSION}" -o /out/plost ./cmd/plost
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata \

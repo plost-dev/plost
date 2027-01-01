@@ -117,6 +117,7 @@
   }
   let ready = false;
   let maxScroll = 0;
+  let hasScrolled = false;
   let scrollSent = false;
   let scrollPath = location.pathname || "/";
   function updateMaxScroll() {
@@ -130,6 +131,7 @@
   }
   function flushScroll() {
     if (!trackScroll || scrollSent || document.prerendering) return;
+    if (!hasScrolled && !(window.scrollY > 0)) return;
     updateMaxScroll();
     if (maxScroll < 10) return;
     scrollSent = true;
@@ -144,6 +146,7 @@
     if (!initial) {
       flushScroll();
       maxScroll = 0;
+      hasScrolled = false;
       scrollSent = false;
       scrollPath = location.pathname || "/";
     }
@@ -214,6 +217,7 @@
     if (trackScroll) {
       let scrollTimer = 0;
       window.addEventListener("scroll", function () {
+        hasScrolled = true;
         if (scrollTimer) return;
         scrollTimer = window.setTimeout(function () { scrollTimer = 0; updateMaxScroll(); }, 250);
       }, { passive: true });

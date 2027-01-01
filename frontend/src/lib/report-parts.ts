@@ -6,14 +6,28 @@ import {rpc} from "./rpc"
 type Group = "map" | "source" | "page" | "location" | "device"
 const groups:Group[]=["map","source","page","location","device"]
 
+export function sameSet<T>(a:ReadonlySet<T>,b:ReadonlySet<T>):boolean{
+  return a.size===b.size && [...a].every(item=>b.has(item))
+}
+
+export function partsVersion(asOf:number,snapshot?:string):string{
+  return `${asOf}:${snapshot||""}`
+}
+
 /** Observe the permanent panel containers, including their loading states. */
 export function useVisibleReportGroups(){
   const dashboard=useRef<HTMLDivElement>(null)
   const [visible,setVisible]=useState<ReadonlySet<Group>>(()=>new Set())
+  const [activated,setActivated]=useState<ReadonlySet<Group>>(()=>new Set())
   useEffect(()=>{
     const el=dashboard.current
     if(!el)return
-    if(!("IntersectionObserver" in window)){setVisible(new Set(groups));return}
+    if(!("IntersectionObserver" in window)){
+      const all=new Set(groups)
+      setVisible(all)
+      setActivated(all)
+      return
+    }
     const observer=new IntersectionObserver(entries=>{
       setVisible(previous=>{
         const next=new Set(previous)
@@ -22,13 +36,20 @@ export function useVisibleReportGroups(){
           if(item.isIntersecting)next.add(group)
           else next.delete(group)
         }
-        return next
+        return sameSet(previous,next) ? previous : next
       })
-    })
+      setActivated(previous=>{
+        const next=new Set(previous)
+        for(const item of entries){
+          if(item.isIntersecting)next.add((item.target as HTMLElement).dataset.reportGroup as Group)
+        }
+        return sameSet(previous,next) ? previous : next
+      })
+    },{rootMargin:"400px 0px"})
     for(const panel of el.querySelectorAll("[data-report-group]"))observer.observe(panel)
     return ()=>observer.disconnect()
   },[])
-  return {dashboard,visible}
+  return {dashboard,visible,activated}
 }
 
 export type ReportPart =
@@ -47,49 +68,86 @@ export function pagePart(tab:string,mode:string,eventMode:string):ReportPart|und
   return tab==="entry"?"entryPages":tab==="exit"?"exitPages":tab==="title"?"titles":"pageVisitors"
 }
 
-type Entry={at:number,ready:boolean,error?:string}
-type PanelState={raw:GoParts;entries:Map<ReportPart,Entry>;flight:AbortController|null}
+export type Entry={version:string,ready:boolean,error?:string}
+export type Flight={controller:AbortController;version:string}
+export type PanelState={raw:GoParts;entries:Map<ReportPart,Entry>;flight:Flight|null}
 
-/** One visible batch at a time. A new summary can arrive while a long-range batch is still working. */
+export function applyReportPartError(state:PanelState,missing:ReadonlyArray<ReportPart>,version:string,err:Error & {status?:number}):void{
+  const status=err.status
+  if(status===401||status===403||status===404){state.raw={};state.entries.clear()}
+  for(const part of missing){
+    const prev=state.entries.get(part)
+    state.entries.set(part,{version,ready:prev?.ready??false,error:err.message})
+  }
+}
+
+export function mergeAdaptedParts(prev:{raw:GoParts;adapted:ReturnType<typeof adaptParts>}|null,raw:GoParts):ReturnType<typeof adaptParts>{
+  const next=adaptParts(raw)
+  if(!prev)return next
+  if(prev.raw.countries===raw.countries)next.countries=prev.adapted.countries
+  if(prev.raw.regions===raw.regions)next.regions=prev.adapted.regions
+  if(prev.raw.cities===raw.cities)next.cities=prev.adapted.cities
+  if(prev.raw.sources===raw.sources)next.sources=prev.adapted.sources
+  if(prev.raw.browsers===raw.browsers)next.browsers=prev.adapted.browsers
+  if(prev.raw.os===raw.os)next.os=prev.adapted.os
+  if(prev.raw.devices===raw.devices)next.devices=prev.adapted.devices
+  if(prev.raw.languages===raw.languages)next.languages=prev.adapted.languages
+  if(prev.raw.screens===raw.screens)next.screens=prev.adapted.screens
+  return next
+}
+
+/** One activated batch at a time. A new summary can arrive while a long-range batch is still working. */
 export function useReportParts(base:string,query:string,readonly:boolean,asOf:number,parts:ReadonlyArray<ReportPart|undefined>,paused:boolean,snapshot?:string){
   const router=useRouter()
-  // A new generation must discard both pending requests and hidden panels.
-  const state=useMemo<PanelState>(()=>({raw:{},entries:new Map(),flight:null}),[base,query,readonly,snapshot])
+  // Only a change in report scope discards loaded panels; rotating snapshots refresh in place.
+  const state=useMemo<PanelState>(()=>({raw:{},entries:new Map(),flight:null}),[base,query,readonly])
   const [revision,update]=useReducer((x:number)=>x+1,0)
+  const version=partsVersion(asOf,snapshot)
   const selection=[...new Set(parts.filter((p):p is ReportPart=>!!p))].sort().join(",")
-  useEffect(()=>()=>{state.flight?.abort();state.flight=null},[state])
+  useEffect(()=>()=>{state.flight?.controller.abort();state.flight=null},[state])
   useEffect(()=>{
-    if(paused||!selection){
-      state.flight?.abort()
+    if(paused){
+      state.flight?.controller.abort()
       state.flight=null
       return
     }
-    if(state.flight)return
+    if(!selection)return
+    if(state.flight){
+      if(state.flight.version!==version){
+        state.flight.controller.abort()
+        state.flight=null
+      }else{
+        return
+      }
+    }
     const wanted=selection.split(",") as ReportPart[]
-    const missing=wanted.filter(name=>state.entries.get(name)?.at!==asOf)
+    const missing=wanted.filter(name=>state.entries.get(name)?.version!==version)
     if(!missing.length)return
     const controller=new AbortController()
-    state.flight=controller
+    state.flight={controller,version}
     const url=base+"/parts?"+query+"&asOf="+asOf+"&parts="+missing.join(",")+(snapshot?"&snapshot="+encodeURIComponent(snapshot):"")
     void rpc<GoParts>(url,"GET",undefined,controller.signal).then(raw=>{
       if(controller.signal.aborted)return
       state.raw={...state.raw,...raw,details:{...state.raw.details,...raw.details}}
       const completed=missing.includes("map") ? [...missing,"countries","regions"] as ReportPart[] : missing
-      for(const part of completed)state.entries.set(part,{at:asOf,ready:true})
-    },(err:Error)=>{
+      for(const part of completed)state.entries.set(part,{version,ready:true})
+    },(err:Error & {status?:number})=>{
       if(controller.signal.aborted)return
-      const status=(err as Error & {status?:number}).status
-      if(status===401||status===403||status===404||status===409){state.raw={};state.entries.clear()}
-      if(status===409 && snapshot)void router.invalidate().catch(()=>{})
-      for(const part of missing)state.entries.set(part,{at:asOf,ready:state.entries.get(part)?.ready??false,error:err.message})
+      applyReportPartError(state,missing,version,err)
+      if(err.status===409 && snapshot)void router.invalidate().catch(()=>{})
     }).finally(()=>{
-      if(state.flight!==controller)return
+      if(state.flight?.controller!==controller)return
       state.flight=null
       update()
     })
-  },[state,base,query,selection,asOf,paused,revision,snapshot,router])
+  },[state,base,query,selection,asOf,version,paused,revision,snapshot,router])
   const raw=state.raw
-  const data=useMemo(()=>adaptParts(raw),[raw])
+  const adaptedRef=useRef<{raw:GoParts;adapted:ReturnType<typeof adaptParts>}|null>(null)
+  const data=useMemo(()=>{
+    const adapted=mergeAdaptedParts(adaptedRef.current,raw)
+    adaptedRef.current={raw,adapted}
+    return adapted
+  },[raw])
   const retry=useCallback((part:ReportPart)=>{state.entries.delete(part);update()},[state])
   return {data,entries:state.entries,retry}
 }
@@ -101,32 +159,64 @@ type MapLiveResponse = Pick<GoReport,"live"|"liveRegions"|"livePoints"> & {onlin
 export function useMapLive(base:string, query:string, readonly:boolean, enabled:boolean){
   const scope=useMemo(()=>({}),[base,query,readonly])
   const [last,setLast]=useState<{scope:object; data:MapLiveData}|null>(null)
+  const lastFetchRef=useRef<{scope:object; at:number; sig:string}>({scope,at:0,sig:""})
   useEffect(()=>{
     if(!enabled)return
     const controller=new AbortController()
     let pending=false
+    let timeoutId:number|undefined
+    let intervalId:number|undefined
+    let disposed=false
     async function refresh(){
-      if(document.visibilityState!=="visible"||pending)return
+      if(disposed||document.visibilityState!=="visible"||pending)return
       pending=true
       try{
         const result=await rpc<MapLiveResponse>(base+"/parts?"+query+"&parts=live","GET",undefined,controller.signal)
-        if(!controller.signal.aborted)setLast({scope,data:{
-          online:result.online, liveRegions:result.liveRegions, livePoints:result.livePoints,
-          liveGeo:(result.live||[]).flatMap(row=>Array.from({length:row.value},()=>({country:row.name}))),
-        }})
+        if(!controller.signal.aborted){
+          const nextData:MapLiveData={
+            online:result.online, liveRegions:result.liveRegions, livePoints:result.livePoints,
+            liveGeo:(result.live||[]).flatMap(row=>Array.from({length:row.value},()=>({country:row.name}))),
+          }
+          const sig=JSON.stringify(nextData)
+          const scopeChanged=lastFetchRef.current.scope!==scope
+          lastFetchRef.current.at=Date.now()
+          if(scopeChanged||lastFetchRef.current.sig!==sig){
+            lastFetchRef.current.scope=scope
+            lastFetchRef.current.sig=sig
+            setLast({scope,data:nextData})
+          }
+        }
       }catch(error){
         const status=(error as {status?:number}).status
-        if(!controller.signal.aborted && (status===401||status===403||status===404))setLast(null)
+        if(!controller.signal.aborted && (status===401||status===403||status===404)){
+          lastFetchRef.current.scope=scope
+          lastFetchRef.current.sig=""
+          setLast(null)
+        }
       }finally{
         pending=false
       }
     }
-    void refresh()
-    const timer=window.setInterval(refresh,10_000)
+    const remaining=lastFetchRef.current.scope===scope ? Math.max(0, 10_000-(Date.now()-lastFetchRef.current.at)) : 0
+    const startInterval=()=>{
+      if(disposed)return
+      intervalId=window.setInterval(()=>{void refresh()},10_000)
+    }
+    if(remaining===0){
+      void refresh()
+      startInterval()
+    }else{
+      timeoutId=window.setTimeout(()=>{
+        void refresh()
+        startInterval()
+      },remaining)
+    }
     document.addEventListener("visibilitychange",refresh)
     return ()=>{
+      disposed=true
       controller.abort()
-      window.clearInterval(timer)
+      if(timeoutId!==undefined)window.clearTimeout(timeoutId)
+      if(intervalId!==undefined)window.clearInterval(intervalId)
       document.removeEventListener("visibilitychange",refresh)
     }
   },[scope,base,query,enabled])

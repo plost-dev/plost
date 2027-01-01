@@ -11,8 +11,8 @@ html[data-theme="dark"] { --map-ocean: #242630; --map-empty: #3d4151; --map-bord
 .dashboard-health-inline::-webkit-scrollbar { display:none; }
 .health-inline-state { display:inline-flex; align-items:center; gap:6px; color:var(--color-gray-700); font-weight:500; }
 .health-inline-state i { width:7px; height:7px; border-radius:50%; background:var(--color-gray-400); }
-.health-inline-state.is-good i { background:#1459e6; }
-.health-inline-state.is-bad i { background:var(--color-gray-900); }
+.health-inline-state.is-good i { background:#22c55e; }
+.health-inline-state.is-bad i { background:#ef4444; }
 @media(max-width:767px) { .dashboard-health-inline { margin-inline-start:0; max-width:100%; } }
 .dash-identity > :first-child { flex:none; max-width:100%; }
 .dash-identity:has(.dash-active-filters) > :first-child { max-width:50%; }

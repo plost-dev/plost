@@ -19,8 +19,17 @@ type projection struct {
 // runs synchronously with the stream and must not query the same connection.
 // Drivers without batch access use normal database/sql conversion.
 func ScanProjection(ctx context.Context, db *sql.DB, query string, args, dest []any, visit func() error) error {
+	return ScanProjectionReady(ctx, db, query, args, dest, nil, visit)
+}
+
+// ScanProjectionReady behaves like ScanProjection and invokes onReady once
+// QueryContext returns (even on error), before any row callbacks run.
+func ScanProjectionReady(ctx context.Context, db *sql.DB, query string, args, dest []any, onReady func(), visit func() error) error {
 	p := &projection{dest: dest, visit: visit}
 	rows, err := db.QueryContext(context.WithValue(ctx, projectionKey{}, p), query, args...)
+	if onReady != nil {
+		onReady()
+	}
 	if err != nil {
 		return err
 	}
@@ -39,21 +48,37 @@ func ScanProjection(ctx context.Context, db *sql.DB, query string, args, dest []
 // Acknowledge delivery to the SQL driver before applying side effects so
 // it cannot retry a partially consumed query with spill enabled.
 func (p *projection) receive(c *streamCall, result, rows, cols uintptr) error {
-	if cols != uintptr(len(p.dest)) || rows > 65536/cols {
+	if cols != uintptr(len(p.dest)) || cols == 0 || cols > 65536 {
 		return errors.New("invalid OpenDB projection shape")
 	}
 	if !c.accept(Result{}) {
 		return c.ctx.Err()
 	}
-	n := int(rows * cols)
-	if cap(p.cells) < n {
-		p.cells = make([]nativeValue, n)
+	chunkRows := uintptr(65536) / cols
+	for first := uintptr(0); first < rows; first += chunkRows {
+		batchRows := rows - first
+		if batchRows > chunkRows {
+			batchRows = chunkRows
+		}
+		n := int(batchRows * cols)
+		if cap(p.cells) < n {
+			p.cells = make([]nativeValue, n)
+		}
+		cells := p.cells[:n]
+		if err := c.db.api.check(c.db.api.resultValues(result, first, batchRows, &cells[0], uintptr(n))); err != nil {
+			clear(cells)
+			return err
+		}
+		err := p.visitCells(cells, cols)
+		clear(cells)
+		if err != nil {
+			return err
+		}
 	}
-	cells := p.cells[:n]
-	defer clear(cells)
-	if err := c.db.api.check(c.db.api.resultValues(result, 0, rows, &cells[0], uintptr(n))); err != nil {
-		return err
-	}
+	return nil
+}
+
+func (p *projection) visitCells(cells []nativeValue, cols uintptr) error {
 	for len(cells) > 0 {
 		for j, dest := range p.dest {
 			v := &cells[j]

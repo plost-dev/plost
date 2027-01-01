@@ -7,7 +7,7 @@ import { Tile } from "./Tile"
 import { UIIcon } from "./UIIcon"
 import { API_DOCS_URL } from "~/lib/api-docs"
 import { type Site } from "~/lib/actions"
-import { createApiKeyFn, removeApiKeyFn, type ApiKey } from "~/lib/api-key-actions"
+import { createApiKeyFn, removeApiKeyFn, type ApiKey, type ApiKeyScope } from "~/lib/api-key-actions"
 import { formatTimestamp } from "~/lib/format"
 import { useT } from "~/lib/i18n"
 import { readSettings, useCachedState } from "~/lib/settings-cache"
@@ -22,6 +22,7 @@ export function ApiKeyPanel() {
   const [sites, setSites] = useCachedState<Site[]>("siteDomains", [])
   const [domain, setDomain] = useState(() => sites[0]?.domain || "")
   const [name, setName] = useState("")
+  const [scope, setScope] = useState<ApiKeyScope>("read")
   const [created, setCreated] = useState("")
   const { copied, copy } = useClipboardFeedback(2000)
   const [removing, setRemoving] = useState<ApiKey | null>(null)
@@ -69,7 +70,7 @@ export function ApiKeyPanel() {
   }, [load, setSites])
 
   return <>
-    <Tile icon="key" title="API Key" subtitle={t("每个密钥仅适用于一个站点。开启收入或爬虫插件后，密钥也可用于对应的数据上报。")}
+    <Tile icon="key" title="API Key" subtitle={t("每个密钥仅适用于一个站点，可按用途限制为只读统计或仅数据上报。")}
       titleAddon={<a className="settings-heading-link" href={API_DOCS_URL} target="_blank" rel="noreferrer">{t("查看 API 文档")}</a>}>
       {created ? <div className="space-y-4">
         <p role="status" className="text-sm font-medium text-gray-900">{t("API Key 已创建，请现在复制保存，关闭后无法再次查看。")}</p>
@@ -79,12 +80,17 @@ export function ApiKeyPanel() {
           <ActionButton className="btn btn-secondary" onClick={() => { setCreated(""); setError("") }}>{t("完成")}</ActionButton>
         </FormActions>
       </div> : sites.length ? <SettingsForm onSubmit={async () => {
-        const result = await createApiKeyFn({ domain, name: name.trim() })
+        const result = await createApiKeyFn({ domain, name: name.trim(), scope })
         setCreated(result.key); setName("")
         await load()
       }}>
         <Field label="站点"><Select aria-label={t("站点")}  className="squircle input" value={domain} onValueChange={value => setDomain(value)}>
           {sites.map(site => <option key={site.domain} value={site.domain}>{site.name && site.name !== site.domain ? `${site.name}（${site.domain}）` : site.domain}</option>)}
+        </Select></Field>
+        <Field label="权限范围"><Select aria-label={t("权限范围")} className="squircle input" value={scope} onValueChange={value => setScope(value as ApiKeyScope)}>
+          <option value="read">{t("只读（统计与 MCP）")}</option>
+          <option value="ingest">{t("仅上报（收入与 AI 爬虫）")}</option>
+          <option value="all">{t("完整（只读与上报）")}</option>
         </Select></Field>
         <Field label="名称" hint="写清用途，例如「博客侧栏」，以后便于识别和删除。">
           <input className="squircle input" value={name} maxLength={100} required autoComplete="off" onChange={e => setName(e.target.value)} />
@@ -96,13 +102,15 @@ export function ApiKeyPanel() {
     <Tile icon="lock" title="已申请的 API Key">
       {keys && keys.length === 0 ? <div className="settings-empty"><UIIcon name="key" /><span>{t("还没有申请 API Key。")}</span></div> : null}
       {keys && keys.length ? <ul className="divide-y divide-gray-100 text-sm">
-        {keys.map(key => <li key={key.id} className="settings-list-row flex min-w-0 flex-wrap items-center justify-between gap-3 py-2">
+        {keys.map(key => {
+          const scopeLabel = key.scope === "read" ? t("只读") : key.scope === "ingest" ? t("仅上报") : t("完整")
+          return <li key={key.id} className="settings-list-row flex min-w-0 flex-wrap items-center justify-between gap-3 py-2">
           <span className="min-w-0 flex-1">
-            <span className="block [overflow-wrap:anywhere]">{key.name} <span className="text-gray-500">· {key.domain}</span></span>
+            <span className="flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]"><span>{key.name}</span><span className="text-gray-500">· {key.domain}</span><span className="squircle settings-badge">{scopeLabel}</span></span>
             <span className="block text-xs text-gray-500"><code>plst_…{key.hint}</code> · {t("创建于 {0}", { 0: formatTimestamp(key.createdAt * 1000, locale) })} · {key.lastUsedAt ? t("最近使用 {0}", { 0: formatTimestamp(key.lastUsedAt * 1000, locale) }) : t("从未使用")}</span>
           </span>
           <ActionButton className="shrink-0 text-red-600 hover:text-red-700" onClick={() => { setError(""); setRemoving(key) }}>{t("删除")}</ActionButton>
-        </li>)}
+        </li>})}
       </ul> : null}
     </Tile>
     <ConfirmModal open={!!removing} title={t("删除这个 API Key")} confirmLabel={t("删除")} danger pending={pending} onClose={() => setRemoving(null)} onSubmit={async () => {

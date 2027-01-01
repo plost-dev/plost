@@ -4,16 +4,39 @@ import { ConfirmModal, Field, FormActions, SettingsForm } from "~/components/Set
 import { Tile } from "~/components/Tile"
 import { updateProfileFn } from "~/lib/actions"
 import {
+  accountAuditFn,
   accountSessionsFn,
   confirm2faFn,
   disable2faFn,
   initiate2faFn,
   regenRecoveryFn,
   revokeOtherSessionsFn,
+  type SecurityAuditEvent,
 } from "~/lib/auth-actions"
+import { formatTimestamp } from "~/lib/format"
 import { useT } from "~/lib/i18n"
 import { showToast } from "~/lib/toast"
 import { PasswordInput } from "~/components/PasswordInput"
+
+const AUDIT_LABELS: Record<string, string> = {
+  login_ok: "登录成功",
+  login_failed: "登录失败",
+  totp_failed: "两步验证失败",
+  password_changed: "修改密码",
+  email_changed: "修改邮箱",
+  totp_enabled: "开启两步验证",
+  totp_disabled: "关闭两步验证",
+  recovery_regenerated: "重新生成恢复码",
+  sessions_revoked: "退出其他设备",
+  passkey_login: "Passkey 登录",
+  passkey_added: "添加 Passkey",
+  passkey_deleted: "删除 Passkey",
+  api_key_created: "创建 API Key",
+  api_key_deleted: "删除 API Key",
+  backup_restored: "恢复备份",
+  cli_password_reset: "命令行重置密码",
+  cli_2fa_disabled: "命令行关闭两步验证",
+}
 
 export function AccountSecurity({
   user,
@@ -22,7 +45,7 @@ export function AccountSecurity({
   user: { email: string, totp_enabled?: boolean }
   onSaved: () => void
 }) {
-  const { t } = useT()
+  const { t, locale } = useT()
   const [email, setEmail] = useState("")
   const [emailPassword, setEmailPassword] = useState("")
   const [oldPassword, setOldPassword] = useState("")
@@ -39,11 +62,13 @@ export function AccountSecurity({
   const [secureCode, setSecureCode] = useState("")
   const [pending, setPending] = useState(false)
   const [sessions, setSessions] = useState<{ total: number, others: number } | null>(null)
+  const [audit, setAudit] = useState<SecurityAuditEvent[] | null>(null)
   const [revoking, setRevoking] = useState(false)
 
   useEffect(() => {
     let active = true
     void accountSessionsFn().then(res => { if (active) setSessions(res) }, () => {})
+    void accountAuditFn().then(res => { if (active) setAudit(res.events || []) }, () => { if (active) setAudit([]) })
     return () => { active = false }
   }, [])
 
@@ -246,6 +271,29 @@ export function AccountSecurity({
             {t("退出其他设备")}
           </ActionButton>
         </div>
+      </Tile>
+
+      <Tile
+        icon="activity"
+        title={t("最近安全活动")}
+        subtitle={t("仅记录时间、操作类型和浏览器/系统摘要，不保存原始 IP。")}
+      >
+        {!audit || audit.length === 0 ? (
+          <p className="text-sm text-gray-500">{t("暂无安全活动记录")}</p>
+        ) : (
+          <ul className="divide-y divide-gray-100 text-sm">
+            {audit.map((item, index) => (
+              <li key={`${item.at}-${item.action}-${index}`} className="settings-list-row flex min-w-0 flex-wrap items-center justify-between gap-2 py-2">
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  <span className="font-medium text-gray-900">{t(AUDIT_LABELS[item.action] || item.action)}</span>
+                  {item.detail ? <span className="text-gray-500"> · {item.detail}</span> : null}
+                  {item.client ? <span className="block text-xs text-gray-500">{item.client}</span> : null}
+                </span>
+                <time className="shrink-0 text-xs tabular-nums text-gray-500">{formatTimestamp(item.at * 1000, locale)}</time>
+              </li>
+            ))}
+          </ul>
+        )}
       </Tile>
 
       <ConfirmModal

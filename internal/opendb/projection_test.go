@@ -73,3 +73,44 @@ func TestScanProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestScanProjectionReadyLargeBatch(t *testing.T) {
+	db := sqlDB(t)
+	if _, err := db.Exec("CREATE TABLE proj_big(id INTEGER PRIMARY KEY, label TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	const total = 1500
+	for i := int64(1); i <= total; i++ {
+		if _, err := tx.Exec("INSERT INTO proj_big VALUES(?,?)", i, fmt.Sprintf("v-%d", i%17)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	var label string
+	readyCalls := 0
+	seen := 0
+	err = ScanProjectionReady(t.Context(), db, "SELECT id,label FROM proj_big", nil, []any{&id, &label}, func() {
+		readyCalls++
+	}, func() error {
+		seen++
+		return nil
+	})
+	if err != nil || readyCalls != 1 || seen != total {
+		t.Fatalf("err=%v ready=%d seen=%d", err, readyCalls, seen)
+	}
+	readyCalls = 0
+	err = ScanProjectionReady(t.Context(), db, "SELECT missing FROM proj_big", nil, []any{&id}, func() {
+		readyCalls++
+	}, func() error { return nil })
+	if err == nil || readyCalls != 1 {
+		t.Fatalf("expected error and single onReady, err=%v ready=%d", err, readyCalls)
+	}
+}

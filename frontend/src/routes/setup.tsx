@@ -38,6 +38,7 @@ function SetupPage() {
             {installing ? <>
               <header><BrandMark /><span>{t("第 2 步，共 2 步")}</span></header>
               <h1 className="page-heading">{t("创建管理员")}</h1>
+              <p className="mt-1 text-xs leading-5 text-gray-500">{t("创建完成后请去掉 -install，保留相同的 -data 与 -env-file 参数启动。")}</p>
             </> : (
             <header className={`login-band login-band--${effect}`}>
               <LoginBandEffect effect={effect} />

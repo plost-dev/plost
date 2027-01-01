@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 
 	"github.com/plost-dev/plost/internal/opendb"
 )
@@ -186,6 +187,12 @@ func verifyOpenDBCopy(ctx context.Context, src backupQueryable, dst *sql.DB) err
 		if order == "" {
 			return errors.New("portable table has no primary key")
 		}
+		if idCol := slices.Index(columns, "id"); slices.Contains(portableIdentityTables, table) && order == `"id"` && idCol >= 0 {
+			if err = verifyOpenDBCopyByIDChunked(ctx, src, dst, table, names, len(columns), idCol, 8192); err != nil {
+				return fmt.Errorf("verify %s: %w", table, err)
+			}
+			continue
+		}
 		query := "SELECT " + names + " FROM " + table + " ORDER BY " + order
 		left, err := src.QueryContext(ctx, query)
 		if err != nil {
@@ -205,6 +212,104 @@ func verifyOpenDBCopy(ctx context.Context, src backupQueryable, dst *sql.DB) err
 	}
 	return nil
 }
+
+func verifyOpenDBCopyByIDChunked(ctx context.Context, src backupQueryable, dst *sql.DB, table, names string, width, idCol, chunkSize int) error {
+	left, err := src.QueryContext(ctx, "SELECT "+names+" FROM "+table+" ORDER BY \"id\"")
+	if err != nil {
+		return err
+	}
+	defer left.Close()
+	chunk := make([][]any, 0, chunkSize)
+	y := make([]any, width)
+	yp := make([]any, width)
+	for i := range y {
+		yp[i] = &y[i]
+	}
+	var prevMaxID, maxID int64
+	havePrev := false
+	flush := func() error {
+		if len(chunk) == 0 {
+			return nil
+		}
+		var right *sql.Rows
+		if !havePrev {
+			right, err = dst.QueryContext(ctx, "SELECT "+names+" FROM "+table+" WHERE id<=? ORDER BY id", maxID)
+		} else {
+			right, err = dst.QueryContext(ctx, "SELECT "+names+" FROM "+table+" WHERE id>? AND id<=? ORDER BY id", prevMaxID, maxID)
+		}
+		if err != nil {
+			return err
+		}
+		defer right.Close()
+		for _, want := range chunk {
+			if !right.Next() {
+				if e := right.Err(); e != nil {
+					return e
+				}
+				return errors.New("row count differs")
+			}
+			if e := right.Scan(yp...); e != nil {
+				return e
+			}
+			for i := range want {
+				if !portableValueEqual(want[i], y[i]) {
+					return errors.New("copied column differs")
+				}
+			}
+		}
+		if right.Next() {
+			return errors.New("row count differs")
+		}
+		if e := right.Err(); e != nil {
+			return e
+		}
+		prevMaxID = maxID
+		havePrev = true
+		chunk = chunk[:0]
+		return nil
+	}
+	for left.Next() {
+		vals := make([]any, width)
+		ptrs := make([]any, width)
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err = left.Scan(ptrs...); err != nil {
+			return err
+		}
+		id, ok := vals[idCol].(int64)
+		if !ok {
+			return errors.New("invalid portable id column")
+		}
+		maxID = id
+		chunk = append(chunk, vals)
+		if len(chunk) == chunkSize {
+			if err = flush(); err != nil {
+				return err
+			}
+		}
+	}
+	if err = left.Err(); err != nil {
+		return err
+	}
+	if err = flush(); err != nil {
+		return err
+	}
+	var extra int64
+	if havePrev {
+		err = dst.QueryRowContext(ctx, "SELECT count(*) FROM "+table+" WHERE id>?", prevMaxID).Scan(&extra)
+	} else {
+		err = dst.QueryRowContext(ctx, "SELECT count(*) FROM "+table).Scan(&extra)
+	}
+	if err != nil {
+		return err
+	}
+	if extra != 0 {
+		return errors.New("row count differs")
+	}
+	return nil
+}
+
 func comparePortableRows(a, b *sql.Rows, width int) error {
 	x, y := make([]any, width), make([]any, width)
 	xp, yp := make([]any, width), make([]any, width)
@@ -214,6 +319,9 @@ func comparePortableRows(a, b *sql.Rows, width int) error {
 	}
 	for a.Next() {
 		if !b.Next() {
+			if err := b.Err(); err != nil {
+				return err
+			}
 			return errors.New("row count differs")
 		}
 		if err := a.Scan(xp...); err != nil {

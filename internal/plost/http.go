@@ -170,6 +170,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /api/account/totp", a.api(a.manageTOTP, true))
 	mux.HandleFunc("GET /api/account/sessions", a.api(a.accountSessions, true))
 	mux.HandleFunc("POST /api/account/sessions/revoke-others", a.api(a.revokeOtherSessions, true))
+	mux.HandleFunc("GET /api/account/audit", a.api(a.accountAudit, true))
 	mux.HandleFunc("GET /api/plugins", a.api(a.pluginSettings, true))
 	mux.HandleFunc("PUT /api/plugins", a.api(a.pluginSettings, true))
 	mux.HandleFunc("GET /api/preferences", a.api(a.preferences, false))
@@ -372,12 +373,16 @@ func (a *App) Handler() http.Handler {
 }
 
 // ServeInstallPage serves only the local installer's frontend before a database exists.
-func ServeInstallPage(w http.ResponseWriter, r *http.Request, limit int) {
+func ServeInstallPage(w http.ResponseWriter, r *http.Request, limit int, openDBReady bool) {
 	switch p := r.URL.Path; {
 	case p == "/install":
 		b, _ := assets.ReadFile("web/index.html")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		marker := "<meta name=\"plost-install\" content=\"" + strconv.Itoa(limit) + "\">"
+		openDBState := "missing"
+		if openDBReady {
+			openDBState = "ready"
+		}
+		marker := "<meta name=\"plost-install\" content=\"" + strconv.Itoa(limit) + "\"><meta name=\"plost-install-opendb\" content=\"" + openDBState + "\">"
 		_, _ = w.Write(bytes.Replace(b, []byte("</head>"), []byte(marker+"</head>"), 1))
 	case p == "/theme.js" || p == "/favicon.svg" || strings.HasPrefix(p, "/assets/") || strings.HasPrefix(p, "/fonts/") || strings.HasPrefix(p, "/icons/"):
 		serveAsset(w, r, strings.TrimPrefix(p, "/"))

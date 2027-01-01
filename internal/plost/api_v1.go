@@ -20,12 +20,19 @@ func (a *App) authenticateV1(w http.ResponseWriter, r *http.Request, bucket stri
 	if token == authHeader || token == "" {
 		return Site{}, "", failure(401, "需要 Bearer API Key")
 	}
-	site, err := a.apiKeySite(r.Context(), token)
+	site, scope, err := a.apiKeySiteWithScope(r.Context(), token)
 	if err != nil {
 		return Site{}, "", failure(401, "API Key 无效或已删除")
 	}
 	if d := r.URL.Query().Get("domain"); d != "" && d != site.Domain {
 		return Site{}, "", failure(403, "凭证不允许读取这个网站")
+	}
+	if bucket == "revenue" || bucket == "bot-hit" {
+		if scope != "ingest" && scope != "all" {
+			return Site{}, "", failure(403, "该 API Key 仅限只读，不允许上报数据")
+		}
+	} else if scope != "read" && scope != "all" {
+		return Site{}, "", failure(403, "该 API Key 仅用于数据上报，不允许读取统计")
 	}
 	switch bucket {
 	case "revenue", "mcp", "bot-hit":
@@ -342,9 +349,12 @@ func (a *App) badgeAPI(w http.ResponseWriter, r *http.Request) error {
 		if token == "" {
 			return failure(401, "API Key 无效或已删除")
 		}
-		s, err := a.apiKeySite(r.Context(), token)
+		s, scope, err := a.apiKeySiteWithScope(r.Context(), token)
 		if err != nil {
 			return failure(401, "API Key 无效或已删除")
+		}
+		if scope != "read" && scope != "all" {
+			return failure(403, "该 API Key 仅用于数据上报，不允许读取统计")
 		}
 		if siteParam != "" && siteParam != s.Domain {
 			return failure(403, "凭证不允许读取这个网站")

@@ -3,7 +3,11 @@ package plost
 import (
 	"database/sql"
 	"errors"
+	"runtime/debug"
 	"strconv"
+	"strings"
+
+	"github.com/plost-dev/plost/internal/opendb"
 )
 
 // This is an actual native OpenDB schema transaction. SQLite is neither opened
@@ -67,12 +71,30 @@ func migrateOpenDB(db *sql.DB) error {
 	return tx.Commit()
 }
 
+func openDBThreadLimit() int {
+	limit := debug.SetMemoryLimit(-1)
+	switch {
+	case limit > 0 && limit <= 128<<20:
+		return 2
+	case limit > 0 && limit < 512<<20:
+		return 4
+	default:
+		return 0
+	}
+}
+
 func configureOpenDB(db *sql.DB) error {
 	if _, err := db.Exec("PRAGMA synchronous = NORMAL"); err != nil {
 		return err
 	}
 	if _, err := db.Exec("PRAGMA wal_autocheckpoint = 4096"); err != nil {
 		return err
+	}
+	if _, err := db.Exec("PRAGMA threads = " + strconv.Itoa(openDBThreadLimit())); err != nil {
+		var native *opendb.Error
+		if !errors.As(err, &native) || native.Code != 5 || !strings.Contains(native.Message, "unsupported PRAGMA: threads") {
+			return err
+		}
 	}
 	return nil
 }

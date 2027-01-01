@@ -1,5 +1,8 @@
 .select-trigger { display:flex; align-items:center; justify-content:space-between; gap:12px; text-align:start; cursor:pointer; }
 .select-trigger .select-value { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.select-trigger .select-value-fixed { display:grid; align-items:center; }
+.select-trigger .select-value-fixed > span { grid-area:1 / 1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.select-trigger .select-value-sizer { visibility:hidden; height:0; pointer-events:none; user-select:none; }
 .select-trigger:disabled { cursor:default; }
 .select-popup { z-index:180; }
 .select-options { position:relative; display:flex; flex-direction:column; gap:4px; max-height:calc(var(--select-room,320px) - 10px); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }

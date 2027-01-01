@@ -7,7 +7,7 @@ import { PasswordInput } from "./PasswordInput"
 const databases = { opendb: "OpenDB", postgres: "PostgreSQL", sqlite: "SQLite" }
 type Driver = keyof typeof databases
 
-export function InstallDatabase({ limit }: { limit: number }) {
+export function InstallDatabase({ limit, openDBReady = true }: { limit: number; openDBReady?: boolean }) {
   const { t } = useT()
   const [pv, setPV] = useState("")
   const [manual, setManual] = useState<Driver>()
@@ -19,7 +19,9 @@ export function InstallDatabase({ limit }: { limit: number }) {
   const selected = manual ?? recommended
   const n = limit.toLocaleString("en-US")
   const hints = {
-    opendb: t("日均 PV 不超过 {n}，数据保存在本机。", { n }),
+    opendb: openDBReady
+      ? t("日均 PV 不超过 {n}，数据保存在本机。", { n })
+      : t("未检测到本机原生库，请先放置 libopendb_ffi 或改选 SQLite。"),
     postgres: t("日均 PV 超过 {n}，需准备专用空数据库。", { n }),
     sqlite: t("内置本地数据库，无需安装原生库。"),
   }

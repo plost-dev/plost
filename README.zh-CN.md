@@ -277,7 +277,11 @@ cd ..
 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o plost ./cmd/plost
 ```
 
-`./build.sh` 用 `CGO_ENABLED=0` 交叉编译 `plost` 和 `plost-import-umami`，目标是 `darwin/arm64`、`linux/amd64`、`linux/arm64`。先设 `PLOST_REBUILD_UI=1` 会在编译前重建界面。
+- **安装与升级脚本**：`sh deploy/install.sh` 可自动识别 Linux（`amd64`/`arm64`）或 macOS（`arm64`），核验 `SHA256SUMS.txt` 后原子安装/升级 `plost` 与配套 `libopendb_ffi` 动态库。
+- **离线账号恢复**：先停止 Plost，再运行 `./plost -reset-password -data /var/lib/plost -env-file /etc/plost/plost.env` 或 `./plost -disable-2fa -data /var/lib/plost -env-file /etc/plost/plost.env`。支持 OpenDB、SQLite 和 PostgreSQL，会清空现有会话并写入不含原始 IP 的 CLI 安全记录。
+- **API Key 权限拆分**：支持 `read`（只读统计、徽章、对账与 MCP）、`ingest`（仅限收入与 AI 爬虫上报）和 `all`（兼容旧密钥）三种作用域。
+
+`./build.sh` 用 `CGO_ENABLED=0` 交叉编译 `plost` 和 `plost-import-umami`，目标是 `darwin/arm64`、`linux/amd64`、`linux/arm64`，并通过 `-X main.version` 注入 Git 版本号。先设 `PLOST_REBUILD_UI=1` 会在编译前重建界面。
 
 ```sh
 go test ./...

@@ -16,9 +16,12 @@ func (a *App) metricsAPI(w http.ResponseWriter, r *http.Request) error {
 	if token == r.Header.Get("Authorization") {
 		return failure(401, "需要 Bearer API Key")
 	}
-	site, err := a.apiKeySite(r.Context(), token)
+	site, scope, err := a.apiKeySiteWithScope(r.Context(), token)
 	if err != nil {
 		return failure(401, "API Key 无效或已删除")
+	}
+	if scope != "read" && scope != "all" {
+		return failure(403, "该 API Key 仅用于数据上报，不允许读取统计")
 	}
 	q := r.URL.Query()
 	for key, values := range q {

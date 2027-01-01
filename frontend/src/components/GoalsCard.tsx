@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { ActionButton } from "./ActionButton"
 import { ReportDialog } from "./ReportDialog"
 import { Surface } from "./Surface"
@@ -76,50 +76,70 @@ export function GoalsCard({
   const [formError, setFormError] = useState("")
 
   const queryKey = JSON.stringify(search)
+  const scopeKey = `${base}|${queryKey}`
+  const journeysVersion = `${scopeKey}|${asOf}|${refreshTick}`
+  const loadedGoalsScope = useRef("")
+  const loadedJourneysScope = useRef("")
+  const loadedJourneysVersion = useRef("")
 
   useEffect(() => {
     setJourneys(null)
-  }, [base, queryKey, asOf, refreshTick])
+    setJourneysError("")
+    loadedJourneysScope.current = ""
+    loadedJourneysVersion.current = ""
+  }, [base, queryKey])
 
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true)
-    setError("")
+    const firstLoad = loadedGoalsScope.current !== scopeKey
+    if (firstLoad) {
+      setLoading(true)
+      setError("")
+    }
     void siteGoalsFn(base, search, controller.signal).then(
       res => {
         if (controller.signal.aborted) return
+        loadedGoalsScope.current = scopeKey
         setTotalVisitors(res.totalVisitors || 0)
         setGoals(res.goals || [])
+        setError("")
         setLoading(false)
       },
       err => {
         if (controller.signal.aborted) return
-        setError(err instanceof Error ? err.message : "加载失败")
+        if (firstLoad) setError(err instanceof Error ? err.message : "加载失败")
         setLoading(false)
       },
     )
     return () => controller.abort()
-  }, [base, queryKey, asOf, refreshTick])
+  }, [base, queryKey, scopeKey, asOf, refreshTick])
 
   useEffect(() => {
-    if ((tab !== "journeys" && tab !== "retention") || journeys) return
+    if (tab !== "journeys" && tab !== "retention") return
+    if (loadedJourneysVersion.current === journeysVersion) return
     const controller = new AbortController()
-    setJourneysLoading(true)
-    setJourneysError("")
+    const firstLoad = loadedJourneysScope.current !== scopeKey
+    if (firstLoad) {
+      setJourneysLoading(true)
+      setJourneysError("")
+    }
     void siteJourneysFn(base, search, controller.signal).then(
       res => {
         if (controller.signal.aborted) return
+        loadedJourneysScope.current = scopeKey
+        loadedJourneysVersion.current = journeysVersion
         setJourneys(res)
+        setJourneysError("")
         setJourneysLoading(false)
       },
       err => {
         if (controller.signal.aborted) return
-        setJourneysError(err instanceof Error ? err.message : "加载失败")
+        if (firstLoad) setJourneysError(err instanceof Error ? err.message : "加载失败")
         setJourneysLoading(false)
       },
     )
     return () => controller.abort()
-  }, [tab, journeys, base, queryKey, asOf, refreshTick])
+  }, [tab, base, queryKey, scopeKey, journeysVersion, asOf, refreshTick])
 
   function openAddModal() {
     setFormError("")

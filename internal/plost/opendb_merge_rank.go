@@ -74,32 +74,24 @@ func (a *App) nativeRanking(ctx context.Context, site int64, r Range, q url.Valu
 	defer runs.close()
 	w, args := where(site, r, q)
 	fields := column
+	var label, visitor, user string
+	dest := []any{&label}
 	if distinct {
 		fields += ",session_visitor_id,user_id"
+		dest = append(dest, &visitor, &user)
 	}
-	rows, err := a.rdb.QueryContext(ctx, "SELECT "+fields+" FROM events_v2 WHERE "+w+extra, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var label, visitor, user string
-	for rows.Next() {
+	err = opendb.ScanProjection(ctx, a.rdb, "SELECT "+fields+" FROM events_v2 WHERE "+w+extra, args, dest, func() error {
+		key := ""
 		if distinct {
-			if err = rows.Scan(&label, &visitor, &user); err != nil {
-				return nil, err
+			key = visitor
+			if key == "" {
+				key = user
 			}
-			if visitor == "" {
-				visitor = user
-			}
-			visitor = nativeKey(visitor)
-		} else if err = rows.Scan(&label); err != nil {
-			return nil, err
+			key = nativeKey(key)
 		}
-		if err = runs.add(label, visitor); err != nil {
-			return nil, err
-		}
-	}
-	if err = rows.Err(); err != nil {
+		return runs.add(label, key)
+	})
+	if err != nil {
 		return nil, err
 	}
 	return runs.rank(distinct, limit)
@@ -269,25 +261,16 @@ func (a *App) nativeHourCounts(ctx context.Context, site int64, r Range, q url.V
 	runs := a.newNativeRuns(ctx)
 	defer runs.close()
 	w, args := where(site, r, q)
-	rows, err := a.rdb.QueryContext(ctx, "SELECT timestamp,session_visitor_id,user_id FROM events_v2 WHERE "+w+" AND name='pageview'", args...)
-	if err != nil {
-		return counts, err
-	}
-	defer rows.Close()
 	var at int64
 	var hash, user string
-	for rows.Next() {
-		if err = rows.Scan(&at, &hash, &user); err != nil {
-			return counts, err
+	err := opendb.ScanProjection(ctx, a.rdb, "SELECT timestamp,session_visitor_id,user_id FROM events_v2 WHERE "+w+" AND name='pageview'", args, []any{&at, &hash, &user}, func() error {
+		v := hash
+		if v == "" {
+			v = user
 		}
-		if hash == "" {
-			hash = user
-		}
-		if err = runs.add(string(rune(time.Unix(at, 0).In(loc).Hour())), nativeKey(hash)); err != nil {
-			return counts, err
-		}
-	}
-	if err = rows.Err(); err != nil {
+		return runs.add(string(rune(time.Unix(at, 0).In(loc).Hour())), nativeKey(v))
+	})
+	if err != nil {
 		return counts, err
 	}
 	err = runs.each(func(x runItem) error {

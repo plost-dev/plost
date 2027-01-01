@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Check shell scripts
+        run: sh -n build.sh deploy/install.sh
+      - name: Build and audit frontend
+        working-directory: frontend
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+          bun run audit:css
+      - name: Run full verification
+        run: ./tools/verify.sh

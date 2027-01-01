@@ -148,7 +148,7 @@ func (a *App) notificationsGet(w http.ResponseWriter, r *http.Request) error {
 	return jsonResponse(w, map[string]any{
 		"settings": c, "hasSMTPPassword": hasSMTP, "hasResendKey": hasResend, "hasBotToken": hasBot,
 		"hasWebhookUrl": hasWebhookURL, "hasWebhookSecret": hasWebhookSecret, "hasAIKey": hasAIKey,
-		"editable": a.cfg.EnvFile != "", "lastError": lastError,
+		"editable": a.cfg.EnvFile != "", "lastError": lastError, "recent": a.readNotificationLog(r.Context()),
 	})
 }
 func (a *App) notificationsPut(w http.ResponseWriter, r *http.Request) error {
@@ -337,8 +337,14 @@ func (a *App) notificationsTest(w http.ResponseWriter, r *http.Request) error {
 		return failure(400, "请先保存并开启通知")
 	}
 	if err := a.sendNotification(r.Context(), c, in.Channel, "Plost test / 测试通知", "Plost notification configured successfully. / Plost 通知配置成功。"); err != nil {
+		a.mu.RLock()
+		a.recordNotificationLog(r.Context(), "test", in.Channel, "测试通知", false, "通知发送失败，请检查配置和网络")
+		a.mu.RUnlock()
 		return failure(502, "通知发送失败，请检查配置和网络")
 	}
+	a.mu.RLock()
+	a.recordNotificationLog(r.Context(), "test", in.Channel, "测试通知", true, "")
+	a.mu.RUnlock()
 	return jsonResponse(w, map[string]bool{"ok": true})
 }
 func (a *App) sendNotification(ctx context.Context, c notificationSettings, channel, subject, body string) error {
@@ -465,6 +471,85 @@ func (a *App) sendSMTP(ctx context.Context, c notificationSettings, subject, bod
 	return client.Quit()
 }
 
+const (
+	notificationLogSetting = "notification_log_v1"
+	maxNotificationLog     = 20
+)
+
+type notificationLogEntry struct {
+	At      int64  `json:"at"`
+	Kind    string `json:"kind"`
+	Channel string `json:"channel"`
+	OK      bool   `json:"ok"`
+	Summary string `json:"summary,omitempty"`
+	Error   string `json:"error,omitempty"`
+}
+
+func notificationKind(key string) string {
+	switch {
+	case strings.HasPrefix(key, "daily"):
+		return "daily"
+	case strings.HasPrefix(key, "uptime"):
+		return "uptime"
+	case strings.HasPrefix(key, "expiry"):
+		return "expiry"
+	case strings.HasPrefix(key, "zero"):
+		return "zero_traffic"
+	case strings.HasPrefix(key, "spike"):
+		return "spike"
+	case strings.HasPrefix(key, "anomaly"):
+		return "anomaly"
+	default:
+		return "alert"
+	}
+}
+
+func (a *App) readNotificationLogLocked(ctx context.Context) []notificationLogEntry {
+	var raw string
+	if a.db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key=?", notificationLogSetting).Scan(&raw) != nil || raw == "" {
+		return []notificationLogEntry{}
+	}
+	var entries []notificationLogEntry
+	if json.Unmarshal([]byte(raw), &entries) != nil || entries == nil {
+		return []notificationLogEntry{}
+	}
+	return entries
+}
+
+func (a *App) readNotificationLog(ctx context.Context) []notificationLogEntry {
+	a.auditMu.Lock()
+	defer a.auditMu.Unlock()
+	return a.readNotificationLogLocked(ctx)
+}
+
+func (a *App) recordNotificationLog(ctx context.Context, kind, channel, summary string, ok bool, errMsg string) {
+	a.auditMu.Lock()
+	defer a.auditMu.Unlock()
+	entries := a.readNotificationLogLocked(ctx)
+	summary = strings.TrimSpace(summary)
+	if len(summary) > 120 {
+		summary = summary[:120]
+	}
+	next := make([]notificationLogEntry, 0, min(len(entries)+1, maxNotificationLog))
+	next = append(next, notificationLogEntry{
+		At:      unixNow(),
+		Kind:    kind,
+		Channel: channel,
+		OK:      ok,
+		Summary: summary,
+		Error:   errMsg,
+	})
+	for _, entry := range entries {
+		if len(next) >= maxNotificationLog {
+			break
+		}
+		next = append(next, entry)
+	}
+	if encoded, err := json.Marshal(next); err == nil {
+		_, _ = a.db.ExecContext(ctx, "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", notificationLogSetting, string(encoded))
+	}
+}
+
 // Jobs retry failures after five minutes; only accepted sends advance durable state.
 func (a *App) deliverNotification(ctx context.Context, c notificationSettings, key, state, channel, subject, body string, now time.Time) bool {
 	epoch, ready := func() (uint64, bool) {
@@ -492,9 +577,11 @@ func (a *App) deliverNotification(ctx context.Context, c notificationSettings, k
 	}
 	if err != nil {
 		_, _ = a.db.ExecContext(ctx, "UPDATE notification_delivery SET error=? WHERE key=?", "通知发送失败，请检查配置和网络", key)
+		a.recordNotificationLog(ctx, notificationKind(key), channel, subject, false, "通知发送失败，请检查配置和网络")
 		return false
 	}
 	_, err = a.db.ExecContext(ctx, "UPDATE notification_delivery SET sent=?,error='' WHERE key=?", state, key)
+	a.recordNotificationLog(ctx, notificationKind(key), channel, subject, true, "")
 	return err == nil
 }
 func (a *App) runNotifications() {

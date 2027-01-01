@@ -159,7 +159,14 @@ func (d *DB) streamWithOptions(ctx context.Context, query string, args []any, ac
 		}
 	}()
 	memBudget, maxRows := streamMemoryLimits()
-	options := nativeStreamOptions{BatchRows: 128, MemoryBudget: uintptr(memBudget), MaxBufferedRows: uintptr(maxRows), Cancellation: token, Callback: streamCallback, Context: id}
+	batchRows := uintptr(512)
+	if ctx.Value(projectionKey{}) != nil {
+		batchRows = 1024
+	}
+	if uint64(batchRows) > maxRows {
+		batchRows = uintptr(maxRows)
+	}
+	options := nativeStreamOptions{BatchRows: batchRows, MemoryBudget: uintptr(memBudget), MaxBufferedRows: uintptr(maxRows), Cancellation: token, Callback: streamCallback, Context: id}
 	var delivered uint64
 	var code int32
 	var directory []byte

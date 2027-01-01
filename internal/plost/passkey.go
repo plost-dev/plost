@@ -239,6 +239,7 @@ func (a *App) passkeyRegisterFinish(w http.ResponseWriter, r *http.Request) erro
 		}
 		return err
 	}
+	a.recordSecurityAudit(r.Context(), r, "passkey_added", name)
 	return jsonResponse(w, map[string]bool{"ok": true})
 }
 
@@ -266,6 +267,7 @@ func (a *App) passkeyDelete(w http.ResponseWriter, r *http.Request) error {
 	if n, _ := res.RowsAffected(); n != 1 {
 		return failure(404, "Passkey 不存在")
 	}
+	a.recordSecurityAudit(r.Context(), r, "passkey_deleted", strconv.FormatInt(id, 10))
 	return jsonResponse(w, map[string]bool{"ok": true})
 }
 
@@ -330,5 +332,6 @@ func (a *App) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) error {
 	if err = a.setSession(w, r, false); err != nil {
 		return err
 	}
+	a.recordSecurityAudit(r.Context(), r, "passkey_login", "")
 	return jsonResponse(w, map[string]bool{"ok": true})
 }

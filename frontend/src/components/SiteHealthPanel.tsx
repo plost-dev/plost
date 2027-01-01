@@ -35,7 +35,7 @@ function ExpiryCard({kind, date, error, stale, lastSuccessAt, now, registeredAt,
 }
 
 function uptimeTone(percent: number | null) {
-  return percent === null ? "unknown" : percent >= 99.9 ? "good" : percent >= 95 ? "warning" : "bad"
+  return percent === null ? "unknown" : percent >= 99.9 ? "good" : percent >= 98 ? "warning" : percent >= 90 ? "degraded" : "bad"
 }
 
 /** A full-width row of the last 90 days, oldest on the left; each square is one calendar day in the site's timezone. */
@@ -62,7 +62,7 @@ export function SiteUptimeStrip({report}: {report: SiteCheckReport}) {
       {days.map(day => <span key={day.date} role="listitem" className={`squircle health-tone-${uptimeTone(day.percent)}`}
         title={`${day.date} · ${day.percent === null ? t("未检查") : `${percent(day.percent)} · ${t("{0} 次检查，{1} 次失败", {0: day.total, 1: day.failed})}`}`}/>)}
     </div>
-    <div className="health-chart-legend"><span><i className="squircle health-tone-good"/>{t("正常")}</span><span><i className="squircle health-tone-warning"/>{t("部分异常")}</span><span><i className="squircle health-tone-bad"/>{t("异常")}</span><span><i className="squircle health-tone-unknown"/>{t("未检查")}</span><span className="health-check-count">{t("共 {0} 次检查", {0: total})}</span></div>
+    <div className="health-chart-legend"><span><i className="squircle health-tone-good"/>{t("正常")}</span><span><i className="squircle health-tone-warning"/><i className="squircle health-tone-degraded"/>{t("部分异常")}</span><span><i className="squircle health-tone-bad"/>{t("异常")}</span><span><i className="squircle health-tone-unknown"/>{t("未检查")}</span><span className="health-check-count">{t("共 {0} 次检查", {0: total})}</span></div>
   </Surface>
 }
 

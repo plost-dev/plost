@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/url"
 	"sync"
+
+	"github.com/plost-dev/plost/internal/opendb"
 )
 
 // Two bits per event record the session endpoints found while computing the
@@ -87,37 +89,25 @@ func (a *App) historyPageRanks(ctx context.Context, site int64, r Range, q url.V
 	runs := a.newNativeRuns(ctx)
 	defer runs.close()
 	w, args := where(site, r, q)
-	rows, err := a.rdb.QueryContext(ctx, "SELECT id,pathname,session_visitor_id,user_id FROM events_v2 WHERE "+w+" AND name='pageview'", args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	var path, hash, user string
 	var id int64
 	var buf []byte
-	for rows.Next() {
-		if err = rows.Scan(&id, &path, &hash, &user); err != nil {
-			return nil, err
-		}
+	err = opendb.ScanProjection(ctx, a.rdb, "SELECT id,pathname,session_visitor_id,user_id FROM events_v2 WHERE "+w+" AND name='pageview'", args, []any{&id, &path, &hash, &user}, func() error {
 		if id < 1 || id > ends.maxID {
-			return nil, errors.New("invalid history event ID")
+			return errors.New("invalid history event ID")
 		}
 		flag := ends.flags(id)
-		if hash == "" {
-			hash = user
+		v := hash
+		if v == "" {
+			v = user
 		}
-		visitor := nativeKey(hash)
+		visitor := nativeKey(v)
 		buf = binary.AppendUvarint(buf[:0], uint64(len(visitor)))
 		buf = append(buf, visitor...)
 		buf = append(buf, flag)
-		if err = runs.add(path, string(buf)); err != nil {
-			return nil, err
-		}
-	}
-	if err = rows.Err(); err != nil {
-		return nil, err
-	}
-	if err = rows.Close(); err != nil {
+		return runs.add(path, string(buf))
+	})
+	if err != nil {
 		return nil, err
 	}
 	return runs.historyRanks()

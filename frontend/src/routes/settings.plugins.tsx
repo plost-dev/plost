@@ -8,12 +8,18 @@ import { ActionButton, ActionLink } from "~/components/ActionButton"
 import { usePlugins, type PluginChange } from "~/lib/plugins"
 import { showToast } from "~/lib/toast"
 
-export const Route = createFileRoute("/settings/plugins")({component: Plugins})
+export const Route = createFileRoute("/settings/plugins")({
+  validateSearch: (search: Record<string, unknown>): { site?: string } => ({
+    site: typeof search.site === "string" && search.site.trim() ? search.site.trim() : undefined,
+  }),
+  component: Plugins,
+})
 
 function Plugins() {
   const {t} = useT()
   const {config,save} = usePlugins()
-  const [domain,setDomain] = useState("")
+  const {site: initialSite} = Route.useSearch()
+  const [domain,setDomain] = useState(() => initialSite && Object.hasOwn(config.sites, initialSite) ? initialSite : "")
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState("")
   const reports = [
@@ -23,11 +29,11 @@ function Plugins() {
     ["events",t("自动事件"),t("记录按钮点击、表单提交和滚动深度")],
     ["vitals",t("网站性能"),t("采集并分析 Core Web Vitals")],
     ["ai",t("AI 分析"),t("AI 流量洞察、报表摘要和对话")],
-    ["bots",t("AI 爬虫与 GEO"),t("爬虫分析、GEO 体检和 Cloudflare Worker 接入")],
+    ["bots",t("AI 爬虫与 GEO"),t("爬虫分析、GEO 体检和 Cloudflare Worker 接入（启用 AI 分析可解锁深度诊断）")],
     ["seo",t("搜索引擎与 SEO"),t("搜索平台同步、关键词导入和链接推送")],
   ]
   const integrations = [
-    ["notifications",t("通知推送"),t("通过邮件、Telegram 或 Webhook 发送简报和告警")],
+    ["notifications",t("通知推送"),t("通过邮件、Telegram 或 Webhook 发送简报和告警（可与 AI 分析、异常与标注联动）")],
     ["maps",t("第三方地图"),t("使用 Mapbox 或 Google Maps 替换内置地图")],
     ["import",t("数据导入"),t("从 Umami 或 CSV 迁移访问记录")],
     ["cloud",t("云备份"),t("通过 S3 或 Cloudflare R2 上传和恢复备份")],

@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"sort"
 	"time"
+
+	"github.com/plost-dev/plost/internal/opendb"
 )
 
 var errSummaryBudget = errors.New("calendar summary exceeded its in-memory budget")
@@ -15,11 +17,6 @@ var errSummaryBudget = errors.New("calendar summary exceeded its in-memory budge
 // An empty bounds slice requests only the overview for the comparison period.
 func (a *App) nativeCalendarSummary(ctx context.Context, site int64, r Range, q url.Values, bounds []time.Time, budget int64) (Overview, []Point, error) {
 	w, args := where(site, r, q)
-	rows, err := a.rdb.QueryContext(ctx, "SELECT timestamp,session_visitor_id,user_id,session_id FROM events_v2 WHERE "+w+" AND name='pageview'", args...)
-	if err != nil {
-		return Overview{}, nil, err
-	}
-	defer rows.Close()
 	points := make([]Point, max(0, len(bounds)-1))
 	daily := make([]map[int]struct{}, len(points))
 	for i := range points {
@@ -33,18 +30,16 @@ func (a *App) nativeCalendarSummary(ctx context.Context, site int64, r Range, q 
 	var retained, at int64
 	var hash, user, session string
 	var total Overview
-	for rows.Next() {
-		if err = rows.Scan(&at, &hash, &user, &session); err != nil {
-			return Overview{}, nil, err
+	err := opendb.ScanProjection(ctx, a.rdb, "SELECT timestamp,session_visitor_id,user_id,session_id FROM events_v2 WHERE "+w+" AND name='pageview'", args, []any{&at, &hash, &user, &session}, func() error {
+		visitor := hash
+		if visitor == "" {
+			visitor = user
 		}
-		if hash == "" {
-			hash = user
-		}
-		id, ok := visitors[hash]
+		id, ok := visitors[visitor]
 		if !ok {
 			id = len(visitors)
-			visitors[hash] = id
-			retained += 96 + int64(len(hash))
+			visitors[visitor] = id
+			retained += 96 + int64(len(visitor))
 		}
 		if len(points) > 0 {
 			i := bucket(at)
@@ -70,11 +65,12 @@ func (a *App) nativeCalendarSummary(ctx context.Context, site int64, r Range, q 
 		g.count++
 		visits[session] = g
 		if retained > budget {
-			return Overview{}, nil, errSummaryBudget
+			return errSummaryBudget
 		}
 		total.Pageviews++
-	}
-	if err = rows.Err(); err != nil {
+		return nil
+	})
+	if err != nil {
 		return Overview{}, nil, err
 	}
 	total.Visitors = int64(len(visitors))

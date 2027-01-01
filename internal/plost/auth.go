@@ -169,11 +169,13 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	match := bcrypt.CompareHashAndPassword([]byte(password), []byte(in.Password))
 	if err != nil || match != nil {
+		a.recordSecurityAudit(r.Context(), r, "login_failed", "")
 		return failure(401, "邮箱或密码错误")
 	}
 	if err := a.setSession(w, r, secret != ""); err != nil {
 		return err
 	}
+	a.recordSecurityAudit(r.Context(), r, "login_ok", "")
 	return jsonResponse(w, map[string]bool{"ok": true, "requiresTOTP": secret != ""})
 }
 
@@ -207,6 +209,9 @@ func (a *App) revokeOtherSessions(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 	revoked, _ := res.RowsAffected()
+	if revoked > 0 {
+		a.recordSecurityAudit(r.Context(), r, "sessions_revoked", strconv.FormatInt(revoked, 10))
+	}
 	return jsonResponse(w, map[string]any{"ok": true, "revoked": revoked})
 }
 
@@ -313,6 +318,12 @@ func (a *App) profile(w http.ResponseWriter, r *http.Request) error {
 		if err = a.setSession(w, r, false); err != nil {
 			return err
 		}
+		if passwordChange {
+			a.recordSecurityAudit(r.Context(), r, "password_changed", "")
+		}
+		if emailChange {
+			a.recordSecurityAudit(r.Context(), r, "email_changed", "")
+		}
 	}
 	return jsonResponse(w, map[string]bool{"ok": true})
 }
@@ -389,6 +400,7 @@ func (a *App) verifyTOTP(w http.ResponseWriter, r *http.Request) error {
 		return failure(401, "请重新登录")
 	}
 	if !consumeCode(tx, strings.TrimSpace(in.Code)) {
+		a.recordSecurityAudit(r.Context(), r, "totp_failed", "")
 		return failure(400, "验证码错误或已使用")
 	}
 	if _, err = tx.ExecContext(r.Context(), "DELETE FROM sessions WHERE token_hash=?", digest(c.Value)); err != nil {
@@ -485,6 +497,14 @@ func (a *App) manageTOTP(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err = a.setSession(w, r, false); err != nil {
 		return err
+	}
+	switch in.Action {
+	case "enable":
+		a.recordSecurityAudit(r.Context(), r, "totp_enabled", "")
+	case "disable":
+		a.recordSecurityAudit(r.Context(), r, "totp_disabled", "")
+	case "recovery":
+		a.recordSecurityAudit(r.Context(), r, "recovery_regenerated", "")
 	}
 	return jsonResponse(w, map[string]any{"ok": true, "recoveryCodes": codes})
 }

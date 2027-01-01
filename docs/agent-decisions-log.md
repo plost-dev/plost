@@ -391,3 +391,15 @@
 - 在 `settings.css` 增加 `.dropdown-chevron.t-acc[data-open="false"|"true"] > .t-acc-chevron` 防护规则，防止嵌套在已展开 `.t-acc` 容器内的 `DropdownChevron` 被外层规则反向翻转（不修改 `motion.css`）。
 - 移除顶栏 `SiteSwitcher` 下拉底部的分隔线与「全部站点」链接（点击左侧 `O` Logo 即可回到 `/dashboard` 全部站点）。
 - 活动日志（`ActivityLog.tsx`）改为纯平铺单行展示，取消 `<details>` 折叠展开与重复明细卡片：有省/市时并入「国家/地区」列（悬停显示完整省市），有 UTM 时在来源旁显示轻量标签（悬停显示完整 `utm_source/medium/campaign`），屏幕分辨率拼入设备摘要；保留 `RecentVisitors.tsx` 共用的 `.activity-record-details`。
+
+## 2026-12-31 单机版上线前 10 项完善
+
+- 离线管理员应急恢复 CLI：新增 `-reset-password` 与 `-disable-2fa`（`internal/plost/recovery.go`、`cmd/plost/recovery.go`），在独占目录锁下支持 OpenDB/SQLite/PostgreSQL 三引擎恢复，清会话与恢复码并记录无原始 IP 的 CLI 安全事件。
+- API Key 作用域拆分：`api_keys` 通过 `additionalColumns` 增加 `scope`（`read` / `ingest` / `all`，空值默认 `all` 保持向后兼容），在 `authenticateV1`、`statsAPI`、`metricsAPI`、`badgeAPI` 强制隔离；前端创建时默认 `read` 并显示徽章。
+- 安全活动与通知投递记录：在 `settings` 新增有界 `security_audit_v1`（20 条，仅时间、事件、浏览器/OS 摘要）与 `notification_log_v1`（20 条，仅时间、类型、渠道、结果与脱敏错误），不新增持久化表以保持 `portableTables` 兼容。
+- 系统状态页补全：OpenDB 暴露 `wal_bytes`/`freelist_bytes`（`opendb_storage_stats()`），补显数据保留清理计数/时间与 `/api/send`、`/e` 救回、去重、写入失败指标。
+- 活动日志后端游标分页与搜索：`/api/sites/{domain}/activity` 支持 `paged=1`、`before=<ts>:<id>`、`kind` 与 `q`（`LIKE ... ESCAPE '\'`），保留原有数组返回兼容；前端增加防抖搜索、「加载更早记录」与「导出原始 CSV」按钮。
+- 安装向导前置探测：`/install` 注入 `plost-install-opendb` 元标记并在缺失 `libopendb_ffi` 时直接提示；`/setup?installed=1` 补充去掉 `-install` 的重启说明。
+- 插件联动与站点级开关：`settings.plugins.tsx` 支持 `?site=<domain>` 预选并在 `bots`/`notifications` 说明联动；站点常规设置增加「站点插件」卡片与 `font-mono` 等宽输入框对齐。
+- 多站点首页筛选与排序：`dashboard.tsx` 在多于 1 个站点时增加「全部 / 仅看在线」和排序下拉（`litestats:site-sort`），非默认顺序或筛选时禁用拖拽但不改变已保存顺序。
+- 发版工程化：`build.sh` 与 `deploy/Dockerfile` 注入 `main.version`；新增 `.github/workflows/ci.yml`、`.github/workflows/release.yml`（构建多平台二进制 + 配套 `libopendb_ffi` + `SHA256SUMS.txt`）及 `deploy/install.sh`；同步补齐 12 种语言词条。

@@ -162,6 +162,7 @@ type App struct {
 	siteDrafts    map[string]*siteDraft
 	annotationsMu sync.Mutex
 	goalsMu       sync.Mutex
+	auditMu       sync.Mutex
 }
 
 func Open(cfg Config) (*App, error) {
@@ -364,7 +365,7 @@ CREATE TABLE IF NOT EXISTS passkeys(
  created_at INTEGER NOT NULL,last_used_at INTEGER NOT NULL DEFAULT 0);
 `
 
-var additionalColumns = []struct{ table, name, kind string }{{"site_check_results", "check_version", "INTEGER NOT NULL DEFAULT 0"}, {"site_check_settings", "content", "TEXT NOT NULL DEFAULT ''"}, {"users", "avatar", "TEXT NOT NULL DEFAULT ''"}, {"users", "login_effect", "TEXT NOT NULL DEFAULT ''"}, {"shared_links", "slug", "TEXT NOT NULL DEFAULT ''"}, {"shared_links", "enabled", "INTEGER NOT NULL DEFAULT 1"}, {"events_v2", "source_id", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "session_visitor_id", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "via", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "region", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "city", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "city_zh", "TEXT NOT NULL DEFAULT ''"}}
+var additionalColumns = []struct{ table, name, kind string }{{"api_keys", "scope", "TEXT NOT NULL DEFAULT 'all'"}, {"site_check_results", "check_version", "INTEGER NOT NULL DEFAULT 0"}, {"site_check_settings", "content", "TEXT NOT NULL DEFAULT ''"}, {"users", "avatar", "TEXT NOT NULL DEFAULT ''"}, {"users", "login_effect", "TEXT NOT NULL DEFAULT ''"}, {"shared_links", "slug", "TEXT NOT NULL DEFAULT ''"}, {"shared_links", "enabled", "INTEGER NOT NULL DEFAULT 1"}, {"events_v2", "source_id", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "session_visitor_id", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "via", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "region", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "city", "TEXT NOT NULL DEFAULT ''"}, {"events_v2", "city_zh", "TEXT NOT NULL DEFAULT ''"}}
 
 func migrate(db *sql.DB) error {
 	var v int

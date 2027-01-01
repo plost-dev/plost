@@ -536,11 +536,11 @@ export function MapCard({
   mapboxToken = "",
   googleMapsKey = "",
   rows,
-  regions = [],
+  regions = NONE,
   focus = "",
-  live = [],
-  livePoints = [],
-  liveRegions = [],
+  live = NONE,
+  livePoints = NONE,
+  liveRegions = NONE,
   liveCount = 0,
   outline = "regions",
   onViewVisitors,
@@ -586,6 +586,7 @@ export function MapCard({
     return seen.size
   }, [regions, focusCode])
 
+  const unplaced = useMemo(() => unplacedLive(live, livePoints), [live, livePoints])
   const liveStatus = <><span className="map-live-dot" aria-hidden="true"/><strong>{liveCount}</strong><span>{t("当前访客")}</span></>
 
   return (
@@ -608,7 +609,7 @@ export function MapCard({
             </div>
           </div>
           {/* Visitors placed by city get their own dots; the rest stay at their country. */}
-          <VisitorMap key={googleMapsKey || mapboxToken} token={mapboxToken} googleKey={googleMapsKey} rows={rows} regions={regions} focus={focus} live={unplacedLive(live, livePoints)} points={livePoints} liveRegions={liveRegions} showFlags={showFlags} onToggleFlags={() => changeFlags(!showFlags)} outline={outline} onCountryClick={onCountryClick} onBack={onBack} />
+          <VisitorMap key={googleMapsKey || mapboxToken} token={mapboxToken} googleKey={googleMapsKey} rows={rows} regions={regions} focus={focus} live={unplaced} points={livePoints} liveRegions={liveRegions} showFlags={showFlags} onToggleFlags={() => changeFlags(!showFlags)} outline={outline} onCountryClick={onCountryClick} onBack={onBack} />
 
         </Surface>
       </div>

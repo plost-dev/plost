@@ -9,9 +9,10 @@ declare module "@tanstack/react-router" {interface Register {router:ReturnType<t
 const root = createRoot(document.getElementById("root")!)
 const install = document.querySelector<HTMLMetaElement>('meta[name="plost-install"]')
 if (install) {
+  const openDBReady = document.querySelector<HTMLMetaElement>('meta[name="plost-install-opendb"]')?.content !== "missing"
   const locale = browserLocale()
   void loadLocale(locale).then(() => {
-    root.render(<I18nProvider locale={locale}><InstallDatabase limit={Number(install.content)} /></I18nProvider>)
+    root.render(<I18nProvider locale={locale}><InstallDatabase limit={Number(install.content)} openDBReady={openDBReady} /></I18nProvider>)
   })
 } else {
   root.render(<RouterProvider router={getRouter()} />)

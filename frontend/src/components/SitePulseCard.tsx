@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { ActionButton } from "./ActionButton"
 import { ReportDialog } from "./ReportDialog"
 import { Surface } from "./Surface"
@@ -54,22 +54,30 @@ export function SitePulseCard({
   const [annNote, setAnnNote] = useState("")
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState("")
+  const loadedBase = useRef("")
 
   useEffect(() => {
     const controller = new AbortController()
-    if (!refreshing) setLoading(true)
-    setError("")
+    const firstLoad = loadedBase.current !== base
+    if (firstLoad) {
+      setLoading(true)
+      setError("")
+    }
     void siteAnomaliesFn(base, controller.signal).then(
       res => {
         if (controller.signal.aborted) return
+        loadedBase.current = base
         setAnomalies(res.anomalies || [])
         setCheckedAt(res.checkedAt || "")
+        setError("")
         setLoading(false)
         setRefreshing(false)
       },
       err => {
         if (controller.signal.aborted) return
-        setError(err instanceof Error ? err.message : "加载失败")
+        const msg = err instanceof Error ? err.message : "加载失败"
+        if (firstLoad) setError(msg)
+        else if (refreshing) showToast(msg, "error")
         setLoading(false)
         setRefreshing(false)
       },

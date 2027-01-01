@@ -1,7 +1,7 @@
 import {afterEach, expect, mock, test} from "bun:test"
 import {dashboardQuery, dashboardSummary, fullDashboard, reportBase} from "../src/lib/actions"
 import {compactDashSearch} from "../src/lib/range"
-import {pagePart} from "../src/lib/report-parts"
+import {applyReportPartError, mergeAdaptedParts, pagePart, partsVersion, sameSet, type PanelState} from "../src/lib/report-parts"
 import {applySettled, settle} from "../src/lib/settled"
 
 const site = {id:1, domain:"test.invalid", name:"Test", timezone:"Asia/Shanghai", public:false, createdAt:1}
@@ -113,4 +113,55 @@ test("computeTrendLayout renders compareLines in line mode, scales to compare pe
   })
   expect(barLayout.compareLines).toEqual([])
   expect(Math.max(...barLayout.yTickVals)).toBeLessThan(40)
+})
+
+test("partsVersion tracks asOf and snapshot, and sameSet compares set contents",()=>{
+  expect(partsVersion(100)).toBe("100:")
+  expect(partsVersion(100,"abc")).toBe("100:abc")
+  expect(partsVersion(100,"abc")).not.toBe(partsVersion(100,"def"))
+  expect(partsVersion(100,"abc")).not.toBe(partsVersion(160,"abc"))
+  expect(sameSet(new Set(["map","source"]),new Set(["source","map"]))).toBe(true)
+  expect(sameSet(new Set(["map"]),new Set(["map","source"]))).toBe(false)
+  expect(sameSet(new Set(["map"]),new Set(["source"]))).toBe(false)
+})
+
+test("applyReportPartError keeps ready panels on 503/409 and clears them on 401/403/404",()=>{
+  const makeState=():PanelState=>({
+    raw:{countries:[{name:"US",value:5}]},
+    entries:new Map([["map",{version:"1:",ready:true}]]),
+    flight:null,
+  })
+  for(const status of [503,409]){
+    const state=makeState()
+    applyReportPartError(state,["map"],"2:",Object.assign(new Error("boom"),{status}))
+    expect(state.raw.countries).toEqual([{name:"US",value:5}])
+    expect(state.entries.get("map")).toEqual({version:"2:",ready:true,error:"boom"})
+  }
+  for(const status of [401,403,404]){
+    const state=makeState()
+    applyReportPartError(state,["map"],"2:",Object.assign(new Error("denied"),{status}))
+    expect(state.raw).toEqual({})
+    expect(state.entries.get("map")).toEqual({version:"2:",ready:false,error:"denied"})
+  }
+})
+
+test("mergeAdaptedParts preserves unchanged country and region array references",()=>{
+  const initialRaw={
+    countries:[{name:"US",value:3}],
+    regions:[{country:"US",name:"CA",value:2}],
+    sources:[{name:"Direct",value:3}],
+  }
+  const first=mergeAdaptedParts(null,initialRaw)
+  const withBrowsersRaw={...initialRaw,browsers:[{name:"Chrome",value:3}]}
+  const second=mergeAdaptedParts({raw:initialRaw,adapted:first},withBrowsersRaw)
+  expect(second.countries).toBe(first.countries)
+  expect(second.regions).toBe(first.regions)
+  expect(second.sources).toBe(first.sources)
+  expect(second.browsers).toEqual([{name:"Chrome",value:3}])
+
+  const changedGeoRaw={...withBrowsersRaw,countries:[{name:"US",value:4}],regions:[{country:"US",name:"NY",value:1}]}
+  const third=mergeAdaptedParts({raw:withBrowsersRaw,adapted:second},changedGeoRaw)
+  expect(third.countries).not.toBe(second.countries)
+  expect(third.regions).not.toBe(second.regions)
+  expect(third.countries).toEqual([{name:"US",value:4}])
 })

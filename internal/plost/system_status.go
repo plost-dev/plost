@@ -29,7 +29,19 @@ func (a *App) systemStatusGet(w http.ResponseWriter, r *http.Request) error {
 	geo := a.geoViewOf(ctx)
 	retentionDays := a.retentionDays(ctx)
 
-	return jsonResponse(w, map[string]any{
+	var storage map[string]int64
+	if a.isOpenDB() {
+		var total, wal, free int64
+		if a.db.QueryRowContext(ctx, "SELECT total_bytes,wal_bytes,freelist_bytes FROM opendb_storage_stats()").Scan(&total, &wal, &free) == nil {
+			storage = map[string]int64{
+				"totalBytes":    total,
+				"walBytes":      wal,
+				"freelistBytes": free,
+			}
+		}
+	}
+
+	payload := map[string]any{
 		"version":          a.cfg.Version,
 		"engine":           a.cfg.DatabaseEngine,
 		"goVersion":        runtime.Version(),
@@ -70,5 +82,9 @@ func (a *App) systemStatusGet(w http.ResponseWriter, r *http.Request) error {
 			"failures":          a.retentionFailures.Load(),
 			"lastSuccessfulRun": a.retentionSuccess.Load(),
 		},
-	})
+	}
+	if storage != nil {
+		payload["storage"] = storage
+	}
+	return jsonResponse(w, payload)
 }

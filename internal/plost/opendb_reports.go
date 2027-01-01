@@ -2,13 +2,17 @@ package plost
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"runtime/debug"
 	"sort"
 	"time"
 
 	eventingest "github.com/plost-dev/plost/internal/ingest"
+	"github.com/plost-dev/plost/internal/opendb"
 )
+
+var errScanBudget = errors.New("native scan exceeded its in-memory budget")
 
 func nativeQueryBudget() int64 {
 	limit := debug.SetMemoryLimit(-1)
@@ -30,32 +34,20 @@ func (a *App) readNativeVisitGroups(ctx context.Context, site int64, r Range, q 
 }
 func (a *App) readNativeVisitGroupsWithBudget(ctx context.Context, site int64, r Range, q url.Values, budget int64, visit func(int64, int64, int64) error) error {
 	w, args := where(site, r, q)
-	rows, err := a.rdb.QueryContext(ctx, "SELECT session_id,timestamp FROM events_v2 WHERE "+w+" AND name='pageview'", args...)
+	var onReady func()
 	if ready, ok := ctx.Value(nativeVisitReadyKey{}).(chan struct{}); ok {
-		close(ready)
+		onReady = func() { close(ready) }
 	}
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
 	groups := make(map[string]nativeVisitRecord)
 	var retained int64
 	var session string
 	var at int64
-	for rows.Next() {
-		if err = rows.Scan(&session, &at); err != nil {
-			return err
-		}
+	err := opendb.ScanProjectionReady(ctx, a.rdb, "SELECT session_id,timestamp FROM events_v2 WHERE "+w+" AND name='pageview'", args, []any{&session, &at}, onReady, func() error {
 		group, exists := groups[session]
 		if !exists {
 			retained += 128 + int64(len(session))
 			if retained > budget {
-				// Nothing has been delivered yet, so fallback cannot duplicate groups.
-				groups = nil
-				if err = rows.Close(); err != nil {
-					return err
-				}
-				return a.readNativeVisitGroupsSQL(ctx, site, r, q, visit)
+				return errScanBudget
 			}
 			group = nativeVisitRecord{count: 1, first: at, last: at}
 		} else {
@@ -68,11 +60,14 @@ func (a *App) readNativeVisitGroupsWithBudget(ctx context.Context, site int64, r
 			}
 		}
 		groups[session] = group
+		return nil
+	})
+	if errors.Is(err, errScanBudget) {
+		// Nothing has been delivered yet, so fallback cannot duplicate groups.
+		groups = nil
+		return a.readNativeVisitGroupsSQL(ctx, site, r, q, visit)
 	}
-	if err = rows.Err(); err != nil {
-		return err
-	}
-	if err = rows.Close(); err != nil {
+	if err != nil {
 		return err
 	}
 	i := 0
@@ -204,11 +199,6 @@ func (a *App) nativePageEnds(ctx context.Context, site int64, r Range, q url.Val
 }
 func (a *App) nativePageEndsWithBudget(ctx context.Context, site int64, r Range, q url.Values, budget int64) ([]Row, []Row, error) {
 	w, args := where(site, r, q)
-	rows, err := a.rdb.QueryContext(ctx, "SELECT session_id,pathname,session_visitor_id,user_id,timestamp,id FROM events_v2 WHERE "+w+" AND name='pageview'", args...)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer rows.Close()
 	type point struct {
 		at, id        int64
 		path, visitor string
@@ -228,15 +218,13 @@ func (a *App) nativePageEndsWithBudget(ctx context.Context, site int64, r Range,
 	var retained int64
 	var session, path, hash, user string
 	var at, id int64
-	for rows.Next() {
-		if err = rows.Scan(&session, &path, &hash, &user, &at, &id); err != nil {
-			return nil, nil, err
-		}
-		if hash == "" {
-			hash = user
+	err := opendb.ScanProjection(ctx, a.rdb, "SELECT session_id,pathname,session_visitor_id,user_id,timestamp,id FROM events_v2 WHERE "+w+" AND name='pageview'", args, []any{&session, &path, &hash, &user, &at, &id}, func() error {
+		visitor := hash
+		if visitor == "" {
+			visitor = user
 		}
 		e, exists := state[session]
-		p := point{at, id, path, hash}
+		p := point{at, id, path, visitor}
 		if !exists {
 			e = ends{p, p}
 			retained += 192 + int64(len(session))
@@ -266,14 +254,15 @@ func (a *App) nativePageEndsWithBudget(ctx context.Context, site int64, r Range,
 		retained += bytes(e)
 		state[session] = e
 		if retained > budget {
-			if err = rows.Close(); err != nil {
-				return nil, nil, err
-			}
-			state = nil
-			return a.mergePageEnds(ctx, site, r, q)
+			return errScanBudget
 		}
+		return nil
+	})
+	if errors.Is(err, errScanBudget) {
+		state = nil
+		return a.mergePageEnds(ctx, site, r, q)
 	}
-	if err = rows.Err(); err != nil {
+	if err != nil {
 		return nil, nil, err
 	}
 	type pair struct{ path, visitor string }

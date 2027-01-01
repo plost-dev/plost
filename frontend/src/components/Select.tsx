@@ -15,9 +15,9 @@ function choicesFrom(children: ReactNode): Choice[] {
 }
 
 /** One accessible combobox for the workspace's former native selects. Arrowing previews; Enter commits. */
-export function Select({ value, onValueChange, children, className = "squircle input", disabled, title, name, id, "aria-label": label }: {
+export function Select({ value, onValueChange, children, className = "squircle input", disabled, fixedWidth = false, title, name, id, "aria-label": label }: {
   value: string | number; onValueChange: (value: string) => void; children: ReactNode; className?: string;
-  disabled?: boolean; title?: string; name?: string; id?: string; "aria-label": string
+  disabled?: boolean; fixedWidth?: boolean; title?: string; name?: string; id?: string; "aria-label": string
 }) {
   const options = useMemo(() => choicesFrom(children), [children])
   const selected = options.findIndex(option => option.value === String(value))
@@ -131,7 +131,16 @@ export function Select({ value, onValueChange, children, className = "squircle i
       role="combobox" aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={listId}
       aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined} onKeyDown={onKeyDown} onBlur={close}
       onClick={() => open ? close() : show(false)}>
-      <span className="select-value">{options[selected]?.label || String(value)}</span><DropdownChevron open={open} />
+      {fixedWidth ? (
+        <span className="select-value select-value-fixed">
+          <span className="select-value-label">{options[selected]?.label || String(value)}</span>
+          {options.map(option => (
+            <span key={option.value} className="select-value-sizer" aria-hidden="true">{option.label}</span>
+          ))}
+        </span>
+      ) : (
+        <span className="select-value">{options[selected]?.label || String(value)}</span>
+      )}<DropdownChevron open={open} />
     </button>
     {createPortal(<div ref={popup} className="select-popup-root">
       <DropdownPanel open={open} className="select-popup" style={geometry} surfaceClassName="squircle select-menu">
@@ -141,7 +150,7 @@ export function Select({ value, onValueChange, children, className = "squircle i
             className="squircle select-option" onPointerMove={() => setActive(option.disabled ? -1 : index)} onPointerLeave={() => setActive(current => current === index ? -1 : current)} onMouseDown={event => event.preventDefault()}
             onClick={event => { event.preventDefault(); event.stopPropagation(); choose(index) }}>
             <span>{option.label}</span>
-            {index === selected ? <BrandDot className="select-indicator" /> : null}
+            {index === selected ? <BrandDot className="select-indicator" /> : fixedWidth ? <span className="select-indicator" aria-hidden="true" /> : null}
           </button>)}
         </div>
       </DropdownPanel>

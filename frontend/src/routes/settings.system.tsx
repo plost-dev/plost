@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { ActionButton } from "~/components/ActionButton"
 import { Tile } from "~/components/Tile"
 import { type SystemStatus } from "~/lib/actions"
-import { formatBytes } from "~/lib/format"
+import { formatBytes, formatTimestamp } from "~/lib/format"
 import { intlLocale, useT } from "~/lib/i18n"
 import { readSettings, useCachedState } from "~/lib/settings-cache"
 
@@ -104,8 +104,23 @@ function SystemStatusPanel() {
           <StatusRow label={t("站点总数")} value={status ? num.format(status.siteCount) : "—"} />
           <StatusRow label={t("事件总数")} value={status ? num.format(status.eventCount) : "—"} />
           <StatusRow label={t("数据库大小")} value={status ? formatBytes(status.dbSizeBytes) : "—"} />
+          {status?.storage ? (
+            <>
+              <StatusRow label={t("WAL 占用")} value={formatBytes(status.storage.walBytes)} />
+              <StatusRow label={t("可复用空闲页")} value={formatBytes(status.storage.freelistBytes)} />
+            </>
+          ) : null}
           <StatusRow label={t("磁盘可用空间")} value={status && status.diskTotalBytes > 0 ? `${formatBytes(status.diskFreeBytes)} / ${formatBytes(status.diskTotalBytes)}` : "—"} />
           <StatusRow label={t("数据保留策略")} value={retentionLabel} />
+          {status && (status.retentionDays > 0 || (status.retention?.deleted ?? 0) > 0) ? (
+            <>
+              <StatusRow label={t("已清理过期事件")} value={num.format(status.retention?.deleted ?? 0)} />
+              <StatusRow
+                label={t("最近清理时间")}
+                value={status.retention?.lastSuccessfulRun ? formatTimestamp(status.retention.lastSuccessfulRun * 1000, locale) : "—"}
+              />
+            </>
+          ) : null}
           <StatusRow label={t("IP 数据库状态")} value={geoLabel} />
         </div>
       </Tile>
@@ -116,6 +131,10 @@ function SystemStatusPanel() {
           <StatusRow label={t("已按站点规则忽略")} value={status ? num.format(status.ingest.excluded) : "—"} />
           <StatusRow label={t("触发采集限流")} value={status ? num.format(status.ingest.rateLimited) : "—"} />
           <StatusRow label={t("队列满丢弃")} value={status ? num.format(status.ingest.dropped) : "—"} />
+          <StatusRow label={t("标准采集（/api/send）")} value={status ? num.format(status.ingest.pageviewSend ?? 0) : "—"} />
+          <StatusRow label={t("降级救回（/e）")} value={status ? num.format((status.ingest.pageviewImage ?? 0) + (status.ingest.pageviewBeacon ?? 0)) : "—"} />
+          <StatusRow label={t("重复事件去重")} value={status ? num.format(status.ingest.pageviewDuplicates ?? 0) : "—"} />
+          <StatusRow label={t("写入失败")} value={status ? num.format(status.ingest.pageviewFailed ?? 0) : "—"} />
         </div>
       </Tile>
     </>

@@ -29,6 +29,8 @@ func main() {
 	geoip := flag.String("geoip-db", "", "MaxMind-format database (GeoLite2 City or Country) you keep up to date yourself; without it Plost downloads and updates one (Settings → IP database)")
 	install := flag.Bool("install", false, "Choose a database in a local browser before creating the administrator (new -env-file required)")
 	configure := flag.Bool("configure", false, "Choose storage for a new installation and save to -env-file")
+	resetPassword := flag.Bool("reset-password", false, "Reset the administrator password offline and invalidate all sessions")
+	disable2FA := flag.Bool("disable-2fa", false, "Disable administrator two-factor authentication offline and invalidate all sessions")
 	database := flag.String("database", "", "Storage engine: opendb, sqlite or postgres. Left out, an existing data directory keeps its engine and a new one uses opendb")
 	nativeLibrary := flag.String("opendb-library", "", "Native OpenDB shared-library path (or PLOST_OPENDB_LIBRARY); by default the library beside this program is used")
 	showVersion := flag.Bool("version", false, "Print version")
@@ -40,11 +42,30 @@ func main() {
 		fmt.Println("Plost", version)
 		return
 	}
-	if *install && *configure {
-		log.Fatal("Use either -install or -configure")
+	modes := 0
+	for _, on := range []bool{*install, *configure, *resetPassword, *disable2FA} {
+		if on {
+			modes++
+		}
+	}
+	if modes > 1 {
+		log.Fatal("Use only one of -install, -configure, -reset-password or -disable-2fa")
 	}
 	if *configure {
 		if err := runConfigure(*envFile, *data); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if *resetPassword || *disable2FA {
+		cfg := plost.Config{OpenDBLibrary: *nativeLibrary, DatabaseEngine: *database, DataDir: *data, EnvFile: *envFile}
+		var err error
+		if *resetPassword {
+			err = runResetPassword(cfg)
+		} else {
+			err = runDisable2FA(cfg)
+		}
+		if err != nil {
 			log.Fatal(err)
 		}
 		return

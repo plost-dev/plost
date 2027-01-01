@@ -89,7 +89,8 @@ func (s *localInstaller) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/install", http.StatusSeeOther)
 			return
 		}
-		plost.ServeInstallPage(w, r, dailyPVThreshold)
+		openDBReady := s.cfg.OpenDBLibrary != "" || plost.FindOpenDBLibrary() != ""
+		plost.ServeInstallPage(w, r, dailyPVThreshold, openDBReady)
 		return
 	}
 	if r.Method != "POST" || r.URL.Path != "/api/install" {

@@ -1,6 +1,6 @@
 import { Select } from "~/components/Select"
 import { faviconSourceURL, preloadFavicon, refreshFavicon } from "~/lib/favicon"
-import { ActionButton, ActionUpload } from "~/components/ActionButton"
+import { ActionButton, ActionLink, ActionUpload } from "~/components/ActionButton"
 import { SiteFavicon } from "~/components/SiteFavicon"
 import { SettingsForm, Field, FormActions } from "~/components/SettingsForm"
 import { createFileRoute, getRouteApi, useRouter } from "@tanstack/react-router"
@@ -9,6 +9,7 @@ import { Toggle } from "~/components/Toggle"
 import { Tile } from "~/components/Tile"
 import { SiteInfoPanel, WhoGaCredit } from "~/components/SiteHealthPanel"
 import { useT } from "~/lib/i18n"
+import { usePlugins } from "~/lib/plugins"
 import { showToast } from "~/lib/toast"
 import { timezoneOptions } from "~/lib/timezones"
 import { cleanDomainInput } from "~/lib/domain-input"
@@ -46,7 +47,7 @@ function GeneralPage() {
         showToast("设置已保存")
       }}>
         <Field label={t("站点名称")}><input className="squircle input" title={t("在站点列表中显示，留空则默认使用域名。")} placeholder={domain} value={name} onChange={event => setName(event.target.value)} /></Field>
-        <Field label={t("站点域名")}><input className="squircle input" value={newDomain} onChange={event => setNewDomain(event.target.value)}
+        <Field label={t("站点域名")}><input className="squircle input font-mono" value={newDomain} onChange={event => setNewDomain(event.target.value)}
           onPaste={event => { event.preventDefault(); setNewDomain(cleanDomainInput(event.clipboardData.getData("text"))) }}
           onBlur={() => setNewDomain(cleanDomainInput(newDomain))} required /></Field>
         <Field label={t("报表时区")}><Select aria-label={t("报表时区")}  className="squircle input" value={timezone} onValueChange={value => setTimezone(value)}>
@@ -54,15 +55,69 @@ function GeneralPage() {
           {ZONES.map(zone => <option key={zone.value} value={zone.value}>{t(zone.label)}</option>)}
         </Select></Field>
         {data.health ? <div className="settings-field"><span className="settings-label">{t("站点检查")}</span><Toggle checked={healthEnabled} onChange={setHealthEnabled}>{t("开启检查")}</Toggle></div> : null}
-        {data.health && healthEnabled ? <Field label={t("检查路径")}><input className="squircle input" required maxLength={2048} value={healthPath} onChange={event=>setHealthPath(event.target.value)} placeholder="/" autoCapitalize="none" autoCorrect="off" spellCheck={false}/></Field> : null}
+        {data.health && healthEnabled ? <Field label={t("检查路径")}><input className="squircle input font-mono" required maxLength={2048} value={healthPath} onChange={event=>setHealthPath(event.target.value)} placeholder="/" autoCapitalize="none" autoCorrect="off" spellCheck={false}/></Field> : null}
         {data.health && healthEnabled ? <Field label={t("页面必须包含")} hint={t("留空只检查 HTTP 状态；匹配服务器返回的内容，不执行 JavaScript")}><input className="squircle input" maxLength={512} value={healthContent} onChange={event=>setHealthContent(event.target.value)} /></Field> : null}
         <FormActions><ActionButton className="btn btn-primary" type="submit">{t("保存设置")}</ActionButton></FormActions>
       </SettingsForm>
     </Tile>
     {data.health ? <Tile icon="shield" title={t("站点信息")} actions={<WhoGaCredit/>}><SiteInfoPanel report={data.health}/></Tile> : null}
     <SiteTrafficRulesTile domain={domain} />
+    <SitePluginsTile domain={domain} />
     <SiteIconTile domain={domain} initial={data.iconVersion || 0} />
   </>
+}
+
+const SITE_PLUGIN_LABELS: ReadonlyArray<readonly [string, string]> = [
+  ["revenue", "收入分析"],
+  ["product", "产品分析"],
+  ["pulse", "异常与标注"],
+  ["events", "自动事件"],
+  ["vitals", "网站性能"],
+  ["ai", "AI 分析"],
+  ["bots", "AI 爬虫与 GEO"],
+  ["seo", "搜索引擎与 SEO"],
+]
+
+function SitePluginsTile({ domain }: { domain: string }) {
+  const { t } = useT()
+  const { config, save } = usePlugins()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const installed = SITE_PLUGIN_LABELS.filter(([id]) => Object.hasOwn(config.enabled, id))
+  if (installed.length === 0) return null
+  async function toggle(id: string, next: boolean) {
+    setBusy(true)
+    setError("")
+    try {
+      await save(id, next, domain)
+      showToast("设置已保存")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("保存失败"))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Tile
+      icon="plug"
+      title={t("站点插件")}
+      actions={<ActionLink className="btn btn-secondary" to="/settings/plugins" search={{ site: domain }}>{t("插件管理")}</ActionLink>}
+    >
+      {error ? <p role="alert" className="mb-3 text-sm text-red-600">{t(error)}</p> : null}
+      <div className="divide-y divide-gray-200">
+        {installed.map(([id, label]) => {
+          const locked = !config.enabled[id]
+          const checked = !!config.sites[domain]?.includes(id)
+          return (
+            <div key={id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0 text-sm">
+              <span className="text-gray-900">{t(label)}{locked ? <span className="ms-2 text-xs text-gray-500">({t("全局已暂停")})</span> : null}</span>
+              <Toggle checked={checked} disabled={busy || locked} onChange={next => void toggle(id, next)} hideLabel>{t(label)}</Toggle>
+            </div>
+          )
+        })}
+      </div>
+    </Tile>
+  )
 }
 
 function splitRuleLines(text: string) {
@@ -111,7 +166,7 @@ function SiteTrafficRulesTile({ domain }: { domain: string }) {
       showToast("设置已保存")
     }}>
       <Field wide label={t("排除 IP 或网段")} hint={t("每行一个 IP 或 CIDR 网段，仅在采集时于内存匹配，不保存原始 IP")}>
-        <textarea className="squircle input" rows={3} disabled={!loaded} placeholder="192.0.2.1&#10;198.51.100.0/24" value={excludeIPs} onChange={e => setExcludeIPs(e.target.value)} autoCapitalize="none" spellCheck={false} />
+        <textarea className="squircle input font-mono" rows={3} disabled={!loaded} placeholder="192.0.2.1&#10;198.51.100.0/24" value={excludeIPs} onChange={e => setExcludeIPs(e.target.value)} autoCapitalize="none" spellCheck={false} />
       </Field>
       {currentIP ? (
         <div className="settings-field wide is-wide flex flex-wrap items-center gap-2 text-xs text-gray-500">
@@ -122,13 +177,13 @@ function SiteTrafficRulesTile({ domain }: { domain: string }) {
         </div>
       ) : null}
       <Field wide label={t("排除路径前缀")} hint={t("每行一个以 / 开头的路径前缀，如 /admin 或 /preview")}>
-        <textarea className="squircle input" rows={3} disabled={!loaded} placeholder="/admin&#10;/preview" value={excludePaths} onChange={e => setExcludePaths(e.target.value)} autoCapitalize="none" spellCheck={false} />
+        <textarea className="squircle input font-mono" rows={3} disabled={!loaded} placeholder="/admin&#10;/preview" value={excludePaths} onChange={e => setExcludePaths(e.target.value)} autoCapitalize="none" spellCheck={false} />
       </Field>
       <Field wide label={t("排除来源域名")} hint={t("每行一个垃圾引荐域名，来自这些域名的访问将直接忽略")}>
-        <textarea className="squircle input" rows={3} disabled={!loaded} placeholder="spam-referrer.example" value={excludeReferrers} onChange={e => setExcludeReferrers(e.target.value)} autoCapitalize="none" spellCheck={false} />
+        <textarea className="squircle input font-mono" rows={3} disabled={!loaded} placeholder="spam-referrer.example" value={excludeReferrers} onChange={e => setExcludeReferrers(e.target.value)} autoCapitalize="none" spellCheck={false} />
       </Field>
       <Field wide label={t("允许的子域名或别名域名")} hint={t("每行一个主机名或 *.example.com 通配符，合并统计到当前站点")}>
-        <textarea className="squircle input" rows={3} disabled={!loaded} placeholder={`blog.${domain}&#10;*.${domain}`} value={allowedHosts} onChange={e => setAllowedHosts(e.target.value)} autoCapitalize="none" spellCheck={false} />
+        <textarea className="squircle input font-mono" rows={3} disabled={!loaded} placeholder={`blog.${domain}&#10;*.${domain}`} value={allowedHosts} onChange={e => setAllowedHosts(e.target.value)} autoCapitalize="none" spellCheck={false} />
       </Field>
       <FormActions><ActionButton className="btn btn-primary" type="submit" disabled={!loaded}>{t("保存设置")}</ActionButton></FormActions>
     </SettingsForm>

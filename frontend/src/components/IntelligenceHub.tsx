@@ -581,6 +581,8 @@ export function IntelligenceHub({
   const [botAIAnalyzing, setBotAIAnalyzing] = useState(false)
 
   const queryKey = JSON.stringify(search)
+  const hasInitialRevenue = initialRevenue !== undefined
+  const loadedScopes = useRef(new Set<string>())
 
   useEffect(() => {
     setSummary(null)
@@ -593,39 +595,59 @@ export function IntelligenceHub({
     setGeoFix(null)
     setDialog(null)
     setDialogError("")
+    for (const k of [...loadedScopes.current]) {
+      if (!k.startsWith("geo:") && !k.startsWith("visitors:")) loadedScopes.current.delete(k)
+    }
   }, [base, queryKey])
 
   useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true)
     setError("")
+  }, [tab, base, queryKey])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const fetchKey =
+      tab === "geo" ? `geo:${base}`
+      : tab === "visitors" ? `visitors:${domain}|${visitorWindow}`
+      : `${tab}:${base}|${queryKey}`
+    const firstLoad = !loadedScopes.current.has(fetchKey)
+    if (firstLoad) {
+      setLoading(true)
+      setError("")
+    }
+    const finish = () => {
+      loadedScopes.current.add(fetchKey)
+      setError("")
+      setLoading(false)
+    }
     const fail = (err: unknown) => {
       if (controller.signal.aborted) return
-      setError(err instanceof Error ? err.message : "加载失败")
+      if (firstLoad) setError(err instanceof Error ? err.message : "加载失败")
       setLoading(false)
     }
     if (tab === "ai") {
       void siteAIInsightsFn(base, search, controller.signal).then(res => {
-        if (!controller.signal.aborted) { setAiInsights(res); setLoading(false) }
+        if (!controller.signal.aborted) { setAiInsights(res); finish() }
       }, fail)
     } else if (tab === "bots") {
       void siteAIBotsFn(base, search, controller.signal).then(res => {
-        if (!controller.signal.aborted) { setAiBots(res); setLoading(false) }
+        if (!controller.signal.aborted) { setAiBots(res); finish() }
       }, fail)
     } else if (tab === "geo") {
       void siteGEOAuditFn(base, controller.signal).then(res => {
-        if (!controller.signal.aborted) { setGeoAudit(res.report); setLoading(false) }
+        if (!controller.signal.aborted) { setGeoAudit(res.report); finish() }
       }, fail)
     } else if (tab === "vitals") {
       void siteVitalsFn(base, search, controller.signal).then(res => {
-        if (!controller.signal.aborted) { setVitals(res); setLoading(false) }
+        if (!controller.signal.aborted) { setVitals(res); finish() }
       }, fail)
     } else if (tab === "revenue") {
-      if (initialRevenue !== undefined) {
+      if (hasInitialRevenue) {
+        setError("")
         setLoading(false)
       } else {
         void siteRevenueFn(base, search, controller.signal).then(res => {
-          if (!controller.signal.aborted) { setRevenue(res); setLoading(false) }
+          if (!controller.signal.aborted) { setRevenue(res); finish() }
         }, fail)
       }
     } else if (tab === "visitors") {
@@ -633,16 +655,16 @@ export function IntelligenceHub({
         setLoading(false)
       } else {
         void recentVisitorsFn({ data: { domain, window: visitorWindow } }).then(res => {
-          if (!controller.signal.aborted) { setVisitorsData(res); setLoading(false) }
+          if (!controller.signal.aborted) { setVisitorsData(res); finish() }
         }, fail)
       }
     } else {
       void siteSEOOverviewFn(base, search, controller.signal).then(res => {
-        if (!controller.signal.aborted) { setSeo(res); setLoading(false) }
+        if (!controller.signal.aborted) { setSeo(res); finish() }
       }, fail)
     }
     return () => controller.abort()
-  }, [tab, base, domain, queryKey, asOf, seoReload, visitorWindow, initialRevenue, readonly])
+  }, [tab, base, domain, queryKey, asOf, seoReload, visitorWindow, hasInitialRevenue, readonly])
 
   function openDialog(next: HubDialog) {
     setDialogError("")

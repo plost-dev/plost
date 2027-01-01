@@ -25,6 +25,8 @@ const icons: Record<string, string> = {
   plug: "plug",
   download: "download",
   upload: "upload",
+  "sort-desc": "arrow-down-wide-short",
+  "sort-asc": "arrow-up-short-wide",
   shield: "shield",
   save: "floppy-disk",
   plus: "plus",

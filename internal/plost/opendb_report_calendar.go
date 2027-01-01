@@ -2,9 +2,12 @@ package plost
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"sort"
 	"time"
+
+	"github.com/plost-dev/plost/internal/opendb"
 )
 
 // Count every pageview and distinct normalized visitor in its actual calendar
@@ -14,43 +17,37 @@ func (a *App) nativeCalendarCountsWithBudget(ctx context.Context, site int64, r 
 	pv, uv := make([]int64, len(bounds)-1), make([]int64, len(bounds)-1)
 	seen := make([]map[string]struct{}, len(pv))
 	w, args := where(site, r, q)
-	rows, err := a.rdb.QueryContext(ctx, "SELECT timestamp,session_visitor_id,user_id FROM events_v2 WHERE "+w+" AND name='pageview'", args...)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer rows.Close()
 	var retained int64
 	var at int64
 	var hash, user string
-	for rows.Next() {
-		if err = rows.Scan(&at, &hash, &user); err != nil {
-			return nil, nil, err
-		}
+	err := opendb.ScanProjection(ctx, a.rdb, "SELECT timestamp,session_visitor_id,user_id FROM events_v2 WHERE "+w+" AND name='pageview'", args, []any{&at, &hash, &user}, func() error {
 		i := sort.Search(len(pv), func(i int) bool { return at < bounds[i+1].Unix() })
 		if i == len(pv) || at < bounds[0].Unix() {
-			continue
+			return nil
 		}
 		pv[i]++
-		if hash == "" {
-			hash = user
+		visitor := hash
+		if visitor == "" {
+			visitor = user
 		}
-		if _, exists := seen[i][hash]; !exists {
-			retained += 96 + int64(len(hash))
+		if _, exists := seen[i][visitor]; !exists {
+			retained += 96 + int64(len(visitor))
 			if retained > budget {
-				seen = nil
-				if err = rows.Close(); err != nil {
-					return nil, nil, err
-				}
-				return a.nativeCalendarCountsSQL(ctx, site, r, q, bounds)
+				return errScanBudget
 			}
 			if seen[i] == nil {
 				seen[i] = make(map[string]struct{})
 			}
-			seen[i][hash] = struct{}{}
+			seen[i][visitor] = struct{}{}
 			uv[i]++
 		}
+		return nil
+	})
+	if errors.Is(err, errScanBudget) {
+		seen = nil
+		return a.nativeCalendarCountsSQL(ctx, site, r, q, bounds)
 	}
-	if err = rows.Err(); err != nil {
+	if err != nil {
 		return nil, nil, err
 	}
 	return pv, uv, ctx.Err()
